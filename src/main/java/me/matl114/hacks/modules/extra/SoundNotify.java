@@ -19,6 +19,7 @@ import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.Regex;
+import me.matl114.hacks.utils.config.WeakHolder;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.hooks.BaritoneHooks;
 import me.matl114.hooks.impl.baritone.BaritoneFuture;
@@ -30,7 +31,7 @@ import me.matl114.hacks.utils.DamageUtils;
 import me.matl114.versioned.api.VDataFlag;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
@@ -72,12 +73,12 @@ public class SoundNotify extends BaseModule {
             flagBuilder(entityLogPath.add("player-enter-range")).build();
     public final FlagRef playerLeave =
             flagBuilder(entityLogPath.add("player-leave-range")).build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> entityLogSound = soundBuilder(entityLogPath, ENTITY_LOG_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> entityLogSound = soundBuilder(entityLogPath, ENTITY_LOG_SOUND);
 
     private final ModulePath totemPath = path.add("totem");
     public final FlagRef selfTotem = flagBuilder(totemPath.add("self-pop")).build();
     public final FlagRef otherTotem = flagBuilder(totemPath.add("other-pop")).build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> totemSound = soundBuilder(totemPath, TOTEM_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> totemSound = soundBuilder(totemPath, TOTEM_SOUND);
 
     private final ModulePath effectWarnPath = path.add("effect-warn");
     public final FlagRef effectWarn = flagBuilder(effectWarnPath.addEnable()).build();
@@ -89,7 +90,7 @@ public class SoundNotify extends BaseModule {
             .defaultValue(200)
             .validator(Configs.INT_NONNEGATIVE)
             .build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> effectWarnSound = soundBuilder(effectWarnPath, EFFECT_WARN_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> effectWarnSound = soundBuilder(effectWarnPath, EFFECT_WARN_SOUND);
 
     private final ModulePath messagePath = path.add("message-detection");
     public final FlagRef messageDetection = flagBuilder(messagePath.addEnable()).build();
@@ -100,7 +101,7 @@ public class SoundNotify extends BaseModule {
     // Private-message detection stays inactive until a server-specific format is defined.
     public final FlagRef privateMessageSound =
             flagBuilder(messagePath.add("private-message-sound")).build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> messageDetectionSound = soundBuilder(messagePath, MESSAGE_DETECTION_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> messageDetectionSound = soundBuilder(messagePath, MESSAGE_DETECTION_SOUND);
 
     private final ModulePath itemSearchPath = path.add("item-search");
     public final FlagRef itemSearch = flagBuilder(itemSearchPath.addEnable()).build();
@@ -111,7 +112,7 @@ public class SoundNotify extends BaseModule {
                             "^(.*ton_skull|netherite.*|.*_star|.*_apple|.*potion|tot.*|end_c.*l|obsi.*|.*anchor|expe.*|mace|ely.*|.*shulker.*|trident)$"),
                     BuiltInRegistries.ITEM))
             .build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> itemSearchSound = soundBuilder(itemSearchPath, ITEM_SEARCH_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> itemSearchSound = soundBuilder(itemSearchPath, ITEM_SEARCH_SOUND);
 
     private final ModulePath durabilityPath = path.add("durability");
     public final FlagRef durabilityWarn =
@@ -125,50 +126,62 @@ public class SoundNotify extends BaseModule {
             .defaultValue(0.1)
             .validator(Configs.doubleRange(0.0D, 1.0D))
             .build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> durabilitySound = soundBuilder(durabilityPath, DURABILITY_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> durabilitySound = soundBuilder(durabilityPath, DURABILITY_SOUND);
 
     private final ModulePath baritonePath = path.add("baritone");
     public final FlagRef baritoneLanding =
             flagBuilder(baritonePath.add("landing")).build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> baritoneSound = soundBuilder(baritonePath, BARITONE_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> baritoneSound = soundBuilder(baritonePath, BARITONE_SOUND);
 
     private final ModulePath attackPath = path.add("attack");
     public final FlagRef clientMaceAttack =
             flagBuilder(attackPath.add("client-mace")).build();
     public final FlagRef serverMaceAttack =
             flagBuilder(attackPath.add("server-mace")).build();
-    public final NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> attackSound = soundBuilder(attackPath, ATTACK_SOUND);
+    public final NBTRef<WeakHolder<SoundEvent>> attackSound = soundBuilder(attackPath, ATTACK_SOUND);
 
-    public static final Optional<Holder<SoundEvent>> ENTITY_LOG_SOUND = registerSound("event.entity-log.notify");
-    public static final Optional<Holder<SoundEvent>> TOTEM_SOUND = registerSound("event.totem.notify");
+    public static final Optional<Holder<SoundEvent>> ENTITY_LOG_SOUND = localSound("event.entity-log.notify");
+    public static final Optional<Holder<SoundEvent>> TOTEM_SOUND = localSound("event.totem.notify");
     public static final Optional<Holder<SoundEvent>> EFFECT_WARN_SOUND =
-            registerSound("event.effect-warn.notify");
+            localSound("event.effect-warn.notify");
     public static final Optional<Holder<SoundEvent>> MESSAGE_DETECTION_SOUND =
-            registerSound("event.message-detection.notify");
+            localSound("event.message-detection.notify");
     public static final Optional<Holder<SoundEvent>> ITEM_SEARCH_SOUND =
-            registerSound("event.item-search.notify");
-    public static final Optional<Holder<SoundEvent>> DURABILITY_SOUND = registerSound("event.durability.notify");
-    public static final Optional<Holder<SoundEvent>> BARITONE_SOUND = registerSound("event.baritone.notify");
-    public static final Optional<Holder<SoundEvent>> ATTACK_SOUND = registerSound("event.attack.notify");
+            localSound("event.item-search.notify");
+    public static final Optional<Holder<SoundEvent>> DURABILITY_SOUND = localSound("event.durability.notify");
+    public static final Optional<Holder<SoundEvent>> BARITONE_SOUND = localSound("event.baritone.notify");
+    public static final Optional<Holder<SoundEvent>> ATTACK_SOUND = localSound("event.attack.notify");
     public static final Optional<Holder<SoundEvent>> SEARCH_LABEL_SOUND =
-            registerSound("event.search-label.notify");
-    public static final Optional<Holder<SoundEvent>> TEST_SOUND = registerSound("event.test");
+            localSound("event.search-label.notify");
+    public static final Optional<Holder<SoundEvent>> TEST_SOUND = localSound("event.test");
 
-    private static Optional<Holder<SoundEvent>> registerSound(String path) {
+    // 仅在客户端本地播放，不写入 BuiltInRegistries.SOUND_EVENT，避免开局域网时触发注册表同步校验
+    private static Optional<Holder<SoundEvent>> localSound(String path) {
         Identifier id = Identifier.fromNamespaceAndPath(MOD_ID, path);
-        try {
-            return Optional.of(Registry.registerForHolder(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id)));
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
+        return Optional.of(Holder.direct(SoundEvent.createVariableRangeEvent(id)));
     }
 
-    private NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> soundBuilder(
+    public static WeakHolder<SoundEvent> soundHolder(Optional<Holder<SoundEvent>> defaultSound) {
+        return new WeakHolder<>(
+                Registries.SOUND_EVENT.identifier(),
+                defaultSound.map(h -> h.value().location()).orElse(WeakHolder.DEFAULT_KEY));
+    }
+
+    public static Optional<Holder<SoundEvent>> resolveSound(WeakHolder<SoundEvent> holder) {
+        if (holder == null || holder.location() == null || WeakHolder.DEFAULT_KEY.equals(holder.location())) {
+            return Optional.empty();
+        }
+        Identifier id = holder.location();
+        return BuiltInRegistries.SOUND_EVENT
+                .get(id)
+                .<Holder<SoundEvent>>map(h -> h)
+                .or(() -> Optional.of(Holder.direct(SoundEvent.createVariableRangeEvent(id))));
+    }
+
+    private NBTRef<WeakHolder<SoundEvent>> soundBuilder(
             ModulePath soundPath, Optional<Holder<SoundEvent>> defaultSound) {
-        return builder(soundPath.add("sound"), me.matl114.hacks.utils.config.Holder.<SoundEvent>parameter())
-                .defaultValue(me.matl114.hacks.utils.config.Holder.of(
-                        BuiltInRegistries.SOUND_EVENT,
-                        defaultSound.map(Holder::value).orElse(null)))
+        return builder(soundPath.add("sound"), WeakHolder.<SoundEvent>parameter())
+                .defaultValue(soundHolder(defaultSound))
                 .build();
     }
 
@@ -455,11 +468,7 @@ public class SoundNotify extends BaseModule {
         };
     }
 
-    private Optional<Holder<SoundEvent>> configuredSound(NBTRef<me.matl114.hacks.utils.config.Holder<SoundEvent>> soundRef) {
-        me.matl114.hacks.utils.config.Holder<SoundEvent> holder = soundRef.get();
-        if (holder == null || holder.entry() == null) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(holder.registry().wrapAsHolder(holder.entry()));
+    private Optional<Holder<SoundEvent>> configuredSound(NBTRef<WeakHolder<SoundEvent>> soundRef) {
+        return resolveSound(soundRef.get());
     }
 }

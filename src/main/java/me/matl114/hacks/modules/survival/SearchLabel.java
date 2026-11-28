@@ -15,7 +15,7 @@ import me.matl114.hacks.modules.extra.EventNotify;
 import me.matl114.hacks.modules.extra.SoundNotify;
 import me.matl114.hacks.modules.task.ServerStorage;
 import me.matl114.hacks.utils.config.EntrySet;
-import me.matl114.hacks.utils.config.Holder;
+import me.matl114.hacks.utils.config.WeakHolder;
 import me.matl114.hacks.utils.world.ChunkStorage;
 import me.matl114.hooks.impl.xaerowaypoints.IXWaypoint;
 import me.matl114.managers.Configs;
@@ -126,11 +126,9 @@ public class SearchLabel extends BaseModule {
     public final FlagRef notifySound =
             flagBuilder(searchControl.add("sound-when-update-label")).build();
 
-    public final NBTRef<Holder<SoundEvent>> searchLabelSound = builder(
-                    searchControl.add("sound"), Holder.<SoundEvent>parameter())
-            .defaultValue(Holder.of(
-                    BuiltInRegistries.SOUND_EVENT,
-                    SoundNotify.SEARCH_LABEL_SOUND.map(net.minecraft.core.Holder::value).orElse(null)))
+    public final NBTRef<WeakHolder<SoundEvent>> searchLabelSound = builder(
+                    searchControl.add("sound"), WeakHolder.<SoundEvent>parameter())
+            .defaultValue(SoundNotify.soundHolder(SoundNotify.SEARCH_LABEL_SOUND))
             .build();
 
     public final FlagRef log =
@@ -250,8 +248,7 @@ public class SearchLabel extends BaseModule {
                 EventNotify.INSTANCE.notify("[SlimefunHelper]自动标点", createLabel(record));
             }
             if (notifySound.get()) {
-                SoundNotify.INSTANCE.playSound(
-                        Optional.ofNullable(this.searchLabelSound.get().entry()).map(BuiltInRegistries.SOUND_EVENT::wrapAsHolder));
+                SoundNotify.INSTANCE.playSound(SoundNotify.resolveSound(this.searchLabelSound.get()));
             }
             if (log.get()) {
                 logI18N("message.module.search-label.label-update", createLabel(record));

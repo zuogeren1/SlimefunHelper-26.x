@@ -2,10 +2,13 @@ package me.matl114.hacks.utils.config;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.With;
 import me.matl114.managers.config.NBTParsable;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.config.NBTType;
+import me.matl114.managers.config.Ref;
 import me.matl114.utils.ItemStackUtils;
 import me.matl114.utils.config.WrapperFactory;
 import me.matl114.utils.config.kv.RegistryAttrKeyValue;
@@ -13,6 +16,8 @@ import me.matl114.utils.config.kv.TypeConvertAttrKeyValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -42,6 +47,10 @@ public record WeakHolder<T>(Identifier registry, Identifier location) implements
                     optionalLookup = registryLookup.lookup(ResourceKey.createRegistryKey(registry));
                 } else {
                     optionalLookup = Optional.empty();
+                }
+                if (optionalLookup.isEmpty()) {
+                    optionalLookup =
+                            Optional.ofNullable((Registry<Object>) BuiltInRegistries.REGISTRY.getValue(registry));
                 }
                 var wrapper = new TypeConvertAttrKeyValue<>(
                         w,
@@ -87,5 +96,24 @@ public record WeakHolder<T>(Identifier registry, Identifier location) implements
 
     public Optional<Holder<T>> getEntry() {
         return ItemStackUtils.registry().get(toRegistryKey()).map(s -> s);
+    }
+
+    @Override
+    public <W> Optional<WeakHolder<T>> tryTypeConvert(Ref<W> ref) {
+        if (ref instanceof NBTRef<?> nbtRef) {
+            if (nbtRef.resolved && nbtRef.get() instanceof me.matl114.hacks.utils.config.Holder<?> holder) {
+                return WeakHolder.<T>parse(holder.asString())
+                        .result()
+                        .filter(parsed -> Objects.equals(parsed.registry(), this.registry));
+            }
+            if (!nbtRef.resolved
+                    && Objects.equals("holder", nbtRef.enumType)
+                    && nbtRef.enumValue instanceof StringTag stringTag) {
+                return WeakHolder.<T>parse(stringTag.value())
+                        .result()
+                        .filter(parsed -> Objects.equals(parsed.registry(), this.registry));
+            }
+        }
+        return Optional.empty();
     }
 }
