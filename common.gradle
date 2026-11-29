@@ -238,12 +238,26 @@ def pluginProps = new Properties()
 if (pluginPropsFile.isFile()) {
 	pluginPropsFile.withInputStream { pluginProps.load(it) }
 }
+def pluginTomlFile = rootProject.file('plugin/stonecutter.properties.toml')
+def pluginBaseName = pluginProps.getProperty('archives_base_name')
+def pluginModVersion = pluginProps.getProperty('mod_version')
+if ((pluginBaseName == null || pluginModVersion == null) && pluginTomlFile.isFile()) {
+	def tomlText = pluginTomlFile.getText('UTF-8')
+	if (pluginBaseName == null) {
+		def m = (tomlText =~ /(?m)^\s*mod\.archives_base_name\s*=\s*"([^"]+)"/)
+		if (m.find()) pluginBaseName = m.group(1)
+	}
+	if (pluginModVersion == null) {
+		def m = (tomlText =~ /(?m)^\s*mod\.version\s*=\s*"([^"]+)"/)
+		if (m.find()) pluginModVersion = m.group(1)
+	}
+}
 
 // 只拷当前 mod_version 的那一个 jar：build/libs 里会同时留着历史版本的产物，
 // 按 '*.jar' 全量拷贝会把旧包一起带进 mods。Fabric 对同 id 的多个候选不报错，
 // 只按版本挑一个，旧包会静默参与解析（版本号相同时挑哪个取决于目录顺序）。
-def pluginJarName = pluginPropsFile.isFile()
-		? "${pluginProps.getProperty('archives_base_name')}-${project.minecraft_version}-${pluginProps.getProperty('mod_version')}.jar"
+def pluginJarName = (pluginBaseName != null && pluginModVersion != null)
+		? "${pluginBaseName}-${project.minecraft_version}-${pluginModVersion}.jar"
 		: null
 def pluginJarFile = pluginJarName == null ? null : new File(pluginJarDir, pluginJarName)
 
