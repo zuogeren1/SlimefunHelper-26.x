@@ -4,12 +4,14 @@ import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-//#if MC < 260300
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.Aquifer;
+//#if MC >= 260300
+//$$ import java.util.BitSet;
+//#else
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.DensityFunction;
 //#endif
 
@@ -25,57 +27,6 @@ import net.minecraft.world.level.levelgen.DensityFunction;
  * a final (carved) block, so noise-only checks never pay for carving.
  * Not thread-safe: use one per worker thread.
  */
-//#if MC >= 260300
-//$$ /**
-//$$  * 26.3 没有可用的逐格地形采样（见 {@link OverworldTerrainContext}），本类只保留调用方需要的形状：
-//$$  * 不产生任何地形读数，{@link #surfaceEstimate} 返回 {@link Integer#MIN_VALUE}，
-//$$  * 让依赖它的地牢预测整块跳过，而不是给出看似有效、实则全假的读数。
-//$$  */
-//$$ public final class TerrainChunkCache {
-//$$     private final OverworldTerrainContext context;
-//$$     public TerrainChunkCache(OverworldTerrainContext context, int capacity) {
-//$$         if (capacity <= 0) {
-//$$             throw new IllegalArgumentException("Capacity must be positive");
-//$$         }
-//$$         this.context = Objects.requireNonNull(context);
-//$$     }
-//$$     public OverworldTerrainContext context() {
-//$$         return context;
-//$$     }
-//$$     /** 26.3 未适配地形采样：任何读数都按「无数据」返回。 */
-//$$     public BlockState getBlockState(BlockPos pos) {
-//$$         return Blocks.VOID_AIR.defaultBlockState();
-//$$     }
-//$$     /** 26.3 未适配地形采样：密度场读数不存在，一律按「可能非固体」回答。 */
-//$$     public boolean mayBeSolid(BlockPos pos) {
-//$$         return false;
-//$$     }
-//$$     public void setPrimaryChunk(int chunkX, int chunkZ) {}
-//$$     public void setPrimaryChunk(int chunkX, int chunkZ, int minY, int maxY) {}
-//$$     public int surfaceEstimate(int chunkX, int chunkZ) {
-//$$         return Integer.MIN_VALUE;
-//$$     }
-//$$     public long noiseChunks() {
-//$$         return 0L;
-//$$     }
-//$$     public long carveLayers() {
-//$$         return 0L;
-//$$     }
-//$$     public long aquifers() {
-//$$         return 0L;
-//$$     }
-//$$     public long noiseCells() {
-//$$         return 0L;
-//$$     }
-//$$     public long cellSamplers() {
-//$$         return 0L;
-//$$     }
-//$$     public void prefetch(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {}
-//$$     public long bandMisses() {
-//$$         return 0L;
-//$$     }
-//$$ }
-//#else
 public final class TerrainChunkCache {
     private static final BlockState VOID_AIR = Blocks.VOID_AIR.defaultBlockState();
     private static final BlockState STONE = Blocks.STONE.defaultBlockState();
@@ -121,6 +72,15 @@ public final class TerrainChunkCache {
         LazyChunk chunk = chunk(pos.getX() >> 4, pos.getZ() >> 4);
         // NOISE status: what the density functions and aquifer put here before carving.
         BlockState noise = chunk.noise(pos.getX(), pos.getY(), pos.getZ());
+        //#if MC >= 260300
+        //$$ int index = ((pos.getY() - WORLD_MIN_Y) * 16 + (pos.getZ() & 15)) * 16 + (pos.getX() & 15);
+        //$$ if (!chunk.carveLayer().get(index) || !context.carverReplaceable(noise)) {
+        //$$     return noise;
+        //$$ }
+        //$$ BlockState carved = chunk.aquifer(pos.getY())
+        //$$         .computeSubstance(pos.getX(), pos.getY(), pos.getZ(), 0.0);
+        //$$ return carved == null ? noise : carved;
+        //#else
         // CARVERS status, replayed on an all-stone chunk (see OverworldTerrainContext.carveLayer):
         // stone means no carver reached this point; LAVA means a carver reached it below the lava
         // level; CARVED means a carver reached it and would ask the aquifer what to place.
@@ -141,6 +101,7 @@ public final class TerrainChunkCache {
             return carved == null ? noise : carved;
         }
         return carved;
+        //#endif
     }
 
     /**
@@ -254,7 +215,11 @@ public final class TerrainChunkCache {
         /** Neighbour cells by index; several may share one batch region. */
         private CellRegion[] cells;
 
+        //#if MC >= 260300
+        //$$ private BitSet carveLayer;
+        //#else
         private ProtoChunk carveLayer;
+        //#endif
         private Aquifer aquifer;
         /** Heights {@link #aquifer} was built for, {@code [aquiferMinY, aquiferMaxY)}. */
         private int aquiferMinY;
@@ -417,7 +382,11 @@ public final class TerrainChunkCache {
          * Which points carvers reach in this chunk. It does not depend on the chunk's noise, so it
          * is computed once and combined with noise per block in {@link #getBlockState}.
          */
+        //#if MC >= 260300
+        //$$ private BitSet carveLayer() {
+        //#else
         private ProtoChunk carveLayer() {
+        //#endif
             if (carveLayer == null) {
                 carveLayer = context.carveLayer(new ChunkPos(chunkX, chunkZ));
                 carveLayers++;
@@ -426,4 +395,3 @@ public final class TerrainChunkCache {
         }
     }
 }
-//#endif

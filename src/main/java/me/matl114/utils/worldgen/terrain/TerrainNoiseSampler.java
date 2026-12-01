@@ -1,8 +1,89 @@
 package me.matl114.utils.worldgen.terrain;
 
 //#if MC >= 260300
-//$$ // 26.3 把 NoiseChunk 改成「一次建好 DensityVolume + DensitySampler」的形式，只剩 volume()/aquifer()/cachingSamplers()，
-//$$ // 不再暴露逐格采样状态机，无法按行驱动；因此本类不提供 26.3 实现，依赖它的地形/地牢预测在 26.3 降级为「不支持」。
+//$$ import net.minecraft.resources.Identifier;
+//$$ import net.minecraft.util.context.ContextMap;
+//$$ import net.minecraft.world.level.block.state.BlockState;
+//$$ import net.minecraft.world.level.levelgen.Aquifer;
+//$$ import net.minecraft.world.level.levelgen.Beardifier;
+//$$ import net.minecraft.world.level.levelgen.NoiseChunk;
+//$$ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+//$$ import net.minecraft.world.level.levelgen.RandomState;
+//$$ import net.minecraft.world.level.levelgen.blending.Blender;
+//$$ import net.minecraft.world.level.levelgen.densityfunction.DensitySampler;
+//$$ import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+//$$ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+//$$ import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
+//$$
+//$$ final class TerrainNoiseSampler {
+//$$     private static final int CELL_HEIGHT = 8;
+//$$
+//$$     private TerrainNoiseSampler() {}
+//$$
+//$$     static NoiseBlocks sample(
+//$$             RandomState randomState,
+//$$             NoiseGeneratorSettings settings,
+//$$             Aquifer.FluidPicker fluidPicker,
+//$$             int startX,
+//$$             int startZ,
+//$$             int width,
+//$$             int minY,
+//$$             int maxY) {
+//$$         // Whole cells preserve the floating-point accumulation order of vanilla interpolation.
+//$$         int sampleMinY = Math.floorDiv(minY, CELL_HEIGHT) * CELL_HEIGHT;
+//$$         int sampleMaxY = Math.ceilDiv(maxY, CELL_HEIGHT) * CELL_HEIGHT;
+//$$         DensityVolume volume = new DensityVolume(width, sampleMaxY - sampleMinY, width, startX, sampleMinY, startZ);
+//$$         try (NoiseChunk sampler = new NoiseChunk(randomState, null, settings, fluidPicker, Blender.empty(), volume)) {
+//$$             Aquifer aquifer = sampler.aquifer();
+//$$             DensitySampler.Bound density = sampler.cachingSamplers().get(settings.noiseRouter().finalDensity());
+//$$             BlockState defaultBlock = settings.defaultBlock();
+//$$             NoiseBlocks.Builder blocks = new NoiseBlocks.Builder(width, minY, maxY);
+//$$             try (ScopedDensityBuffer values = density.sampleVolume(volume)) {
+//$$                 for (int z = 0; z < volume.sizeZ(); z++) {
+//$$                     int blockZ = volume.blockZ(z);
+//$$                     for (int x = 0; x < volume.sizeX(); x++) {
+//$$                         int blockX = volume.blockX(x);
+//$$                         for (int y = maxY - 1; y >= minY; y--) {
+//$$                             float value = values.get(volume.indexUnchecked(x, y - sampleMinY, z));
+//$$                             BlockState state = aquifer.computeSubstance(blockX, y, blockZ, value);
+//$$                             blocks.set(x, y, z, state == null ? defaultBlock : state);
+//$$                         }
+//$$                     }
+//$$                 }
+//$$             }
+//$$             return blocks.build();
+//$$         }
+//$$     }
+//$$
+//$$     static Aquifer aquifer(
+//$$             RandomState randomState,
+//$$             NoiseGeneratorSettings settings,
+//$$             Aquifer.FluidPicker fluidPicker,
+//$$             int startX,
+//$$             int startZ,
+//$$             int width,
+//$$             int minY,
+//$$             int maxY) {
+//$$         if (settings.aquifers().isEmpty()) {
+//$$             return Aquifer.createDisabled(fluidPicker);
+//$$         }
+//$$         // Deferred carving queries must not keep a buffer pool returned by NoiseChunk.close().
+//$$         SamplerContext context = SamplerContext.builder()
+//$$                 .setUserFields(ContextMap.builder().set(Beardifier.CONTEXT_KEY, null).build())
+//$$                 .enableCaches()
+//$$                 .build();
+//$$         return settings.aquifers().orElseThrow().create(
+//$$                 randomState.samplersWithContext(context),
+//$$                 randomState.getOrCreateRandomFactory(Identifier.withDefaultNamespace("aquifer")),
+//$$                 new DensityVolume(width, maxY - minY, width, startX, minY, startZ),
+//$$                 fluidPicker);
+//$$     }
+//$$
+//$$     static double preliminarySurface(RandomState randomState, NoiseGeneratorSettings settings, int x, int z) {
+//$$         return randomState.getSampler(settings.aquifers().orElseThrow().surfaceLevel())
+//$$                 .sampleValue(SamplerContext.EMPTY_UNCACHED, x, 0, z);
+//$$     }
+//$$ }
 //#else
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Aquifer;

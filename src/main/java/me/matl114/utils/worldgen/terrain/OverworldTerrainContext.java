@@ -19,7 +19,24 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
-//#if MC < 260300
+//#if MC >= 260300
+//$$ import java.util.BitSet;
+//$$ import net.minecraft.SharedConstants;
+//$$ import net.minecraft.core.QuartPos;
+//$$ import net.minecraft.world.level.ChunkPos;
+//$$ import net.minecraft.world.level.biome.Biome;
+//$$ import net.minecraft.world.level.biome.BiomeResolver;
+//$$ import net.minecraft.world.level.block.Blocks;
+//$$ import net.minecraft.world.level.chunk.CarvingMask;
+//$$ import net.minecraft.world.level.dimension.DimensionType;
+//$$ import net.minecraft.world.level.levelgen.Aquifer;
+//$$ import net.minecraft.world.level.levelgen.LegacyRandomSource;
+//$$ import net.minecraft.world.level.levelgen.NoiseSettings;
+//$$ import net.minecraft.world.level.levelgen.WorldGenerationContext;
+//$$ import net.minecraft.world.level.levelgen.WorldgenRandom;
+//$$ import net.minecraft.world.level.levelgen.carver.WorldCarver;
+//$$ import org.jetbrains.annotations.Nullable;
+//#else
 import java.util.List;
 import net.minecraft.core.Registry;
 import net.minecraft.core.QuartPos;
@@ -53,18 +70,11 @@ import org.jetbrains.annotations.Nullable;
  * rather than any server registry. Instances are immutable and safe to share between threads,
  * like the generator state a server shares between its worldgen workers.
  *
- * <p>{@link #generateChunk} reproduces the chunk statuses that run before features:
- * {@code NOISE} (density functions, noise caves and aquifers, via vanilla's
- * {@code NoiseBasedChunkGenerator.populateNoise}) and {@code CARVERS} (the same loop as
- * {@code NoiseBasedChunkGenerator.carve}). Not reproduced: structure terrain adaptation
- * ({@code Beardifier}), {@code SURFACE} rules (they only swap solid blocks), structure pieces and
- * features of earlier generation steps.
- *
- * <p>Only the noise and carver state shared by other worldgen users is kept on 26.3: that version
- * rewrote {@code NoiseChunk} around {@code DensityVolume}/{@code DensitySampler} and replaced
- * {@code ConfiguredWorldCarver} with {@code WorldCarver.CarverOutput}, so per-block terrain
- * sampling and carver replay are not implemented there and dungeon prediction is only complete on
- * 26.1.2 / 26.2.
+ * <p>Reproduces pre-feature noise blocks (density functions, noise caves and aquifers) and
+ * carver masks using the vanilla algorithms for each version. The noise and carving passes remain
+ * separate so callers can defer aquifer queries until a carved block is actually read.
+ * Not reproduced: structure terrain adaptation, surface rules (they only swap solid blocks),
+ * structure pieces and features of earlier generation steps.
  */
 public final class OverworldTerrainContext {
     public static final int BOTTOM_Y = -64;
@@ -78,7 +88,10 @@ public final class OverworldTerrainContext {
 //$$     private final RandomState randomState;
 //$$     private final NoiseBasedChunkGenerator generator;
 //$$     private final LevelHeightAccessor heightLimitView;
+//$$     private final Aquifer.FluidPicker fluidLevelSampler;
 //$$     private final Map<Block, Boolean> cannotReplace = new ConcurrentHashMap<>();
+//$$     private final Map<Block, Boolean> carverReplaceable = new ConcurrentHashMap<>();
+//$$
 //$$     private OverworldTerrainContext(long seed) {
 //$$         this.seed = seed;
 //$$         this.registries = DefaultWorldgenRegistryManager.registry();
@@ -95,36 +108,146 @@ public final class OverworldTerrainContext {
 //$$                 registries.lookupOrThrow(Registries.NOISE), seed, generatorSettings.value());
 //$$         this.generator = new NoiseBasedChunkGenerator(biomeSource, generatorSettings);
 //$$         this.heightLimitView = LevelHeightAccessor.create(BOTTOM_Y, HEIGHT);
+//$$         this.fluidLevelSampler = createFluidLevelSampler(generatorSettings.value());
 //$$     }
+//$$
 //$$     public static OverworldTerrainContext create(long seed) {
 //$$         return new OverworldTerrainContext(seed);
 //$$     }
-//$$     /**
-//$$      * 26.3 把雕刻器重构成 {@code WorldCarver}/{@code CarverOutput}，这里没有回放实现，
-//$$      * 一律按「不可雕刻」处理；地牢预测只在 26.1.2 / 26.2 完整。
-//$$      */
-//$$     public boolean carverReplaceable(BlockState state) {
-//$$         return false;
+//$$
+//$$     private static Aquifer.FluidPicker createFluidLevelSampler(NoiseGeneratorSettings settings) {
+//$$         Aquifer.FluidStatus lava = new Aquifer.FluidStatus(-54, Blocks.LAVA.defaultBlockState());
+//$$         int seaLevel = settings.seaLevel();
+//$$         Aquifer.FluidStatus sea = new Aquifer.FluidStatus(seaLevel, settings.defaultFluid());
+//$$         Aquifer.FluidStatus empty = new Aquifer.FluidStatus(DimensionType.MIN_Y * 2, Blocks.AIR.defaultBlockState());
+//$$         return (x, y, z) -> {
+//$$             if (SharedConstants.DEBUG_DISABLE_FLUID_GENERATION) {
+//$$                 return empty;
+//$$             }
+//$$             return y < Math.min(-54, seaLevel) ? lava : sea;
+//$$         };
 //$$     }
-//$$     /** Whether {@code Feature.setBlockStateIf} with {@code FEATURES_CANNOT_REPLACE} must skip this block. */
+//$$
+//$$     public NoiseBlocks noiseChunk(int chunkX, int chunkZ) {
+//$$         return sampleChunk(chunkX, chunkZ, BOTTOM_Y, BOTTOM_Y + HEIGHT).blocks();
+//$$     }
+//$$
+//$$     public record ChunkNoise(NoiseBlocks blocks, @Nullable Aquifer aquifer) {}
+//$$
+//$$     public ChunkNoise sampleChunk(int chunkX, int chunkZ, int minY, int maxY) {
+//$$         return new ChunkNoise(noiseRegion(chunkX * 16, chunkZ * 16, 16, minY, maxY), null);
+//$$     }
+//$$
+//$$     public Aquifer aquifer(int chunkX, int chunkZ) {
+//$$         NoiseSettings shape = settings.value().noiseSettings().clampToHeightAccessor(heightLimitView);
+//$$         return TerrainNoiseSampler.aquifer(
+//$$                 randomState,
+//$$                 settings.value(),
+//$$                 fluidLevelSampler,
+//$$                 chunkX * 16,
+//$$                 chunkZ * 16,
+//$$                 16,
+//$$                 shape.minY(),
+//$$                 shape.minY() + shape.height());
+//$$     }
+//$$
+//$$     /** Cache tiles are independent of the density sampler's interpolation grid. */
+//$$     public int cellWidth() {
+//$$         return 4;
+//$$     }
+//$$
+//$$     public NoiseBlocks noiseCell(int cellStartX, int cellStartZ, int minY, int maxY) {
+//$$         return noiseRegion(cellStartX, cellStartZ, cellWidth(), minY, maxY);
+//$$     }
+//$$
+//$$     public NoiseBlocks noiseCells(int startX, int startZ, int cellsPerSide, int minY, int maxY) {
+//$$         return noiseRegion(startX, startZ, cellsPerSide * cellWidth(), minY, maxY);
+//$$     }
+//$$
+//$$     private NoiseBlocks noiseRegion(int startX, int startZ, int width, int minY, int maxY) {
+//$$         NoiseSettings shape = settings.value().noiseSettings().clampToHeightAccessor(heightLimitView);
+//$$         // Shared interpolation rows must keep the same floating-point accumulation origin.
+//$$         int bandMin = Math.max(shape.minY(), Math.floorDiv(minY, 16) * 16);
+//$$         int bandMax = Math.min(
+//$$                 shape.minY() + shape.height(), Math.ceilDiv(Math.max(maxY, bandMin + 1), 16) * 16);
+//$$         if (bandMin >= bandMax) {
+//$$             throw new IllegalArgumentException("Noise height band is outside the generator bounds");
+//$$         }
+//$$         return TerrainNoiseSampler.sample(
+//$$                 randomState, settings.value(), fluidLevelSampler, startX, startZ, width, bandMin, bandMax);
+//$$     }
+//$$
+//$$     public double preliminarySurface(int x, int z) {
+//$$         return TerrainNoiseSampler.preliminarySurface(randomState, settings.value(), x, z);
+//$$     }
+//$$
+//$$     public BitSet carveLayer(ChunkPos pos) {
+//$$         WorldGenerationContext context = new WorldGenerationContext(generator, heightLimitView);
+//$$         CarvingMask mask = new CarvingMask(
+//$$                 context.getMinGenY() + 1, context.getMinGenY() + context.getGenDepth() - 1 - 7);
+//$$         BiomeResolver biomeResolver = biomeSource.createUncachedResolver(randomState);
+//$$         WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+//$$         for (int dx = -8; dx <= 8; dx++) {
+//$$             for (int dz = -8; dz <= 8; dz++) {
+//$$                 ChunkPos source = new ChunkPos(pos.x() + dx, pos.z() + dz);
+//$$                 Holder<Biome> biome = biomeResolver.getNoiseBiome(
+//$$                         QuartPos.fromBlock(source.getMinBlockX()), 0, QuartPos.fromBlock(source.getMinBlockZ()));
+//$$                 int index = 0;
+//$$                 for (Holder<WorldCarver> holder : generator.getBiomeGenerationSettings(biome).getCarvers()) {
+//$$                     WorldCarver carver = holder.value();
+//$$                     random.setLargeFeatureSeed(seed + index, source.x(), source.z());
+//$$                     if (carver.isStartChunk(random)) {
+//$$                         carver.carve(context, random, pos, source, mask);
+//$$                     }
+//$$                     index++;
+//$$                 }
+//$$             }
+//$$         }
+//$$         BitSet carved = new BitSet(HEIGHT * 16 * 16);
+//$$         mask.visit((localX, localZ, bottomY, topY) -> {
+//$$             for (int y = bottomY; y <= topY; y++) {
+//$$                 carved.set(((y - BOTTOM_Y) * 16 + localZ) * 16 + localX);
+//$$             }
+//$$         });
+//$$         return carved;
+//$$     }
+//$$
+//$$     public boolean carverReplaceable(BlockState state) {
+//$$         return carverReplaceable.computeIfAbsent(Objects.requireNonNull(state).getBlock(), block -> !registries
+//$$                 .lookupOrThrow(Registries.BLOCK)
+//$$                 .wrapAsHolder(block)
+//$$                 .is(BlockTags.UNCARVABLE));
+//$$     }
+//$$
+//$$     public Holder<Biome> getBiome(int blockX, int blockY, int blockZ) {
+//$$         return biomeSource.createUncachedResolver(randomState)
+//$$                 .getNoiseBiome(QuartPos.fromBlock(blockX), QuartPos.fromBlock(blockY), QuartPos.fromBlock(blockZ));
+//$$     }
+//$$
+//$$     /** Whether Feature.setBlockStateIf with FEATURES_CANNOT_REPLACE must skip this block. */
 //$$     public boolean featuresCannotReplace(BlockState state) {
 //$$         return cannotReplace.computeIfAbsent(Objects.requireNonNull(state).getBlock(), block -> registries
 //$$                 .lookupOrThrow(Registries.BLOCK)
 //$$                 .wrapAsHolder(block)
 //$$                 .is(BlockTags.FEATURES_CANNOT_REPLACE));
 //$$     }
+//$$
 //$$     public long seed() {
 //$$         return seed;
 //$$     }
+//$$
 //$$     public BiomeSource biomeSource() {
 //$$         return biomeSource;
 //$$     }
+//$$
 //$$     public RandomState randomState() {
 //$$         return randomState;
 //$$     }
+//$$
 //$$     public NoiseBasedChunkGenerator generator() {
 //$$         return generator;
 //$$     }
+//$$
 //$$     public LevelHeightAccessor heightLimitView() {
 //$$         return heightLimitView;
 //$$     }
