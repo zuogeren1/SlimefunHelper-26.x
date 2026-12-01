@@ -56,6 +56,15 @@ public enum LootVersion implements ConfigEnum {
         return this == V1_21_11 || this == V26_1 || this == V26_2 || this == V26_3;
     }
 
+    /**
+     * Surface ({@code on_land_surface}) and Nether ({@code in_nether}) ruined portal setups have
+     * {@code air_pocket_probability = 0.5} through 26.2 and {@code 0.0} starting in 26.3, where
+     * {@code RuinedPortalStructure.sample(random, 0.0F)} skips drawing {@code nextFloat()}.
+     */
+    public boolean hasSurfaceAndNetherRuinedPortalAirPocketRoll() {
+        return this != V26_3;
+    }
+
     @Override
     public String getConfigEnumType() {
         return "loot_version";

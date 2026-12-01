@@ -306,7 +306,7 @@ public final class Populator {
                 .noneMatch(id -> id.getPath().startsWith("ruined_portal"))) {
             return Optional.empty();
         }
-        return Optional.of(RuinedPortalVariant.generateVanilla(seed, structure, biomeId));
+        return Optional.of(RuinedPortalVariant.generateVanilla(seed, structure, biomeId, lootVersion));
     }
 
     /** Selects the portal setup from the seed-derived Overworld biome sample used by Cubiomes. */
@@ -423,7 +423,8 @@ public final class Populator {
             if (structureId.equals(RUINED_PORTAL_NETHER) != nether) {
                 continue;
             }
-            RuinedPortalVariant portal = RuinedPortalVariant.generateVanillaForStructure(seed, structure, structureId);
+            RuinedPortalVariant portal =
+                    RuinedPortalVariant.generateVanillaForStructure(seed, structure, structureId, lootVersion);
             int originY = originHeight.applyAsInt(portal);
             BlockPos origin =
                     new BlockPos(Math.toIntExact(structure.blockX()), originY, Math.toIntExact(structure.blockZ()));

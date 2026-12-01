@@ -1,11 +1,13 @@
 package me.matl114.utils.worldgen.structures;
 
+import java.util.Objects;
 import java.util.Set;
+import me.matl114.utils.worldgen.loot.LootVersion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ChunkPos;
 
-/** Cubiomes 1.21.x ruined portal template and placement flags. */
+/** Ruined portal template, placement flags and RNG layout matching vanilla RuinedPortalStructure. */
 public record RuinedPortalVariant(
         Identifier template,
         String biomeCategory,
@@ -15,7 +17,30 @@ public record RuinedPortalVariant(
         boolean airPocket,
         boolean giant,
         VerticalPlacement verticalPlacement,
-        RuinedPortalTemplateData templateData) {
+        RuinedPortalTemplateData templateData,
+        boolean hasAirPocketRoll) {
+    public RuinedPortalVariant(
+            Identifier template,
+            String biomeCategory,
+            int rotation,
+            boolean mirrored,
+            boolean underground,
+            boolean airPocket,
+            boolean giant,
+            VerticalPlacement verticalPlacement,
+            RuinedPortalTemplateData templateData) {
+        this(
+                template,
+                biomeCategory,
+                rotation,
+                mirrored,
+                underground,
+                airPocket,
+                giant,
+                verticalPlacement,
+                templateData,
+                defaultAirPocketRoll());
+    }
     private static final Set<String> OCEANS = Set.of(
             "cold_ocean",
             "deep_cold_ocean",
@@ -59,17 +84,35 @@ public record RuinedPortalVariant(
         } else if (family.equals("jungle")) {
             airPocket = random.nextFloat() < 0.5F;
         }
-        return finishGeneration(random, family, underground, airPocket);
+        return finishGeneration(random, family, underground, airPocket, true);
     }
 
-    /** Generates the actual 1.21.11 vanilla variant, including its Nether air-pocket draw. */
     public static RuinedPortalVariant generateVanilla(long seed, StructurePosition structure, Identifier biomeId) {
         return generateVanillaForStructure(seed, structure, structureIdForBiome(biomeId));
+    }
+
+    public static RuinedPortalVariant generateVanilla(
+            long seed, StructurePosition structure, Identifier biomeId, LootVersion lootVersion) {
+        return generateVanillaForStructure(seed, structure, structureIdForBiome(biomeId), lootVersion);
     }
 
     /** Generates one vanilla portal type before its final-height biome-tag check. */
     public static RuinedPortalVariant generateVanillaForStructure(
             long seed, StructurePosition structure, Identifier structureId) {
+        return generateVanillaForStructure(seed, structure, structureId, defaultAirPocketRoll());
+    }
+
+    public static RuinedPortalVariant generateVanillaForStructure(
+            long seed, StructurePosition structure, Identifier structureId, LootVersion lootVersion) {
+        return generateVanillaForStructure(
+                seed,
+                structure,
+                structureId,
+                Objects.requireNonNull(lootVersion).hasSurfaceAndNetherRuinedPortalAirPocketRoll());
+    }
+
+    private static RuinedPortalVariant generateVanillaForStructure(
+            long seed, StructurePosition structure, Identifier structureId, boolean airPocketRoll) {
         String family =
                 switch (structureId.getPath()) {
                     case "ruined_portal" -> "plains";
@@ -87,17 +130,25 @@ public record RuinedPortalVariant(
         if (family.equals("plains") || family.equals("mountains")) {
             underground = random.nextFloat() < 0.5F;
             airPocket = underground;
-            if (!underground) {
+            if (!underground && airPocketRoll) {
                 airPocket = random.nextFloat() < 0.5F;
             }
-        } else if (family.equals("jungle") || family.equals("nether_wastes")) {
+        } else if ((family.equals("jungle") || family.equals("nether_wastes")) && airPocketRoll) {
             airPocket = random.nextFloat() < 0.5F;
         }
-        return finishGeneration(random, family, underground, airPocket);
+        return finishGeneration(random, family, underground, airPocket, airPocketRoll);
+    }
+
+    private static boolean defaultAirPocketRoll() {
+        //#if MC >= 260300
+        //$$ return false;
+        //#else
+        return true;
+        //#endif
     }
 
     private static RuinedPortalVariant finishGeneration(
-            JavaLegacyRandom random, String family, boolean underground, boolean airPocket) {
+            JavaLegacyRandom random, String family, boolean underground, boolean airPocket, boolean airPocketRoll) {
         boolean giant = random.nextFloat() < 0.05F;
         int start = 1 + random.nextInt(giant ? 3 : 10);
         int rotation = random.nextInt(4);
@@ -121,7 +172,8 @@ public record RuinedPortalVariant(
                 airPocket,
                 giant,
                 placement,
-                RuinedPortalTemplateData.get(giant, start));
+                RuinedPortalTemplateData.get(giant, start),
+                airPocketRoll);
     }
 
     /** Returns the template-relative chest offset after vanilla mirror/rotation. */
@@ -190,13 +242,11 @@ public record RuinedPortalVariant(
         JavaLegacyRandom random = StructureStartRandom.forCandidate(seed, structure);
         if (biomeCategory.equals("plains") || biomeCategory.equals("mountains")) {
             random.nextFloat(); // Select the underground or surface setup.
-            if (!underground) {
-                random.nextFloat(); // Surface setup has a 0.5 air-pocket chance.
+            if (!underground && hasAirPocketRoll) {
+                random.nextFloat(); // Surface setup draws for air-pocket through 26.2 (0.0 probability in 26.3).
             }
-        } else if (biomeCategory.equals("jungle")) {
-            random.nextFloat(); // Jungle setup has a 0.5 air-pocket chance.
-        } else if (biomeCategory.equals("nether_wastes")) {
-            random.nextFloat(); // Vanilla Nether setup has a 0.5 air-pocket chance.
+        } else if ((biomeCategory.equals("jungle") || biomeCategory.equals("nether_wastes")) && hasAirPocketRoll) {
+            random.nextFloat(); // Jungle and Nether setups draw for air-pocket through 26.2 (0.0 probability in 26.3).
         }
         random.nextFloat(); // Rare giant template chance.
         random.nextInt(giant ? 3 : 10);
