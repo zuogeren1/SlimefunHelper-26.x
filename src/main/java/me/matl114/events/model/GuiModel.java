@@ -20,6 +20,9 @@ import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
+//#if MC >= 260300
+//$$ import net.minecraft.client.resources.model.geometry.ItemQuads;
+//#endif
 import net.minecraft.core.Direction;
 import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
@@ -202,31 +205,42 @@ public interface GuiModel {
                 new Vector3f(1.0F, 1.0F, z)
             };
             //#if MC >= 260300
-            //$$ // 26.3 把 BakedQuad.MaterialInfo 扩成 8 参、并去掉 LayerRenderState#prepareQuadList，
-            //$$ // 贴片合成在这里没有可靠对应物，先不建面，ofSprite 保持可用但不出图。
-            //$$ return new Entry(null, state);
+            //$$ BakedQuad.MaterialInfo materialInfo = new BakedQuad.MaterialInfo(
+            //$$         sprite,
+            //$$         ChunkSectionLayer.TRANSLUCENT,
+            //$$         RenderTypes.entityTranslucent(sprite.atlasLocation()),
+            //$$         RenderTypes.itemTranslucentGlint(sprite.atlasLocation()),
+            //$$         RenderTypes.itemTranslucentGlintSpecial(sprite.atlasLocation()),
+            //$$         -1,
+            //$$         null,
+            //$$         0);
             //#else
-            layer.setExtents(() -> vertices);
-            layer.prepareQuadList()
-                    .add(new BakedQuad(
-                            vertices[0],
-                            vertices[1],
-                            vertices[2],
-                            vertices[3],
-                            UVPair.pack(minU, minV),
-                            UVPair.pack(minU, maxV),
-                            UVPair.pack(maxU, maxV),
-                            UVPair.pack(maxU, minV),
-                            Direction.SOUTH,
-                            new BakedQuad.MaterialInfo(
-                                    sprite,
-                                    ChunkSectionLayer.TRANSLUCENT,
-                                    RenderTypes.entityTranslucent(sprite.atlasLocation()),
-                                    -1,
-                                    false,
-                                    0)));
-            return new Entry(null, state);
+            BakedQuad.MaterialInfo materialInfo = new BakedQuad.MaterialInfo(
+                    sprite,
+                    ChunkSectionLayer.TRANSLUCENT,
+                    RenderTypes.entityTranslucent(sprite.atlasLocation()),
+                    -1,
+                    false,
+                    0);
             //#endif
+            BakedQuad quad = new BakedQuad(
+                    vertices[0],
+                    vertices[1],
+                    vertices[2],
+                    vertices[3],
+                    UVPair.pack(minU, minV),
+                    UVPair.pack(minU, maxV),
+                    UVPair.pack(maxU, maxV),
+                    UVPair.pack(maxU, minV),
+                    Direction.SOUTH,
+                    materialInfo);
+            layer.setExtents(() -> vertices);
+            //#if MC >= 260300
+            //$$ layer.setQuads(ItemQuads.split(List.of(quad)));
+            //#else
+            layer.prepareQuadList().add(quad);
+            //#endif
+            return new Entry(null, state);
         }
     }
 
