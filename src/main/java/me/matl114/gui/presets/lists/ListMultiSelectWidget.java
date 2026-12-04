@@ -2,6 +2,8 @@ package me.matl114.gui.presets.lists;
 
 import java.util.*;
 import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.Setter;
@@ -21,7 +23,7 @@ import net.minecraft.util.CommonColors;
 @Getter
 @Setter
 @Accessors(fluent = true, chain = true)
-public class ListMultiSelectWidget<W> extends ScrollableListWidget {
+public class ListMultiSelectWidget<W> extends ScrollableWidget {
     Map<W, AttrKeyValue<Boolean>> list;
     int entryHeight;
     List<Map.Entry<W, AttrKeyValue<Boolean>>> filterList;
@@ -32,6 +34,9 @@ public class ListMultiSelectWidget<W> extends ScrollableListWidget {
     boolean showFilter = true;
     boolean modifiable = true;
     protected ElementFactory elementFactory;
+    protected final DynamicListWidget rows;
+    protected Predicate<W> show = value -> true;
+    protected BiFunction<ElementFactory, W, DrawableWidget> widgetFactory;
 
     public Set<W> buildSelected() {
         return list.entrySet().stream()
@@ -139,22 +144,70 @@ public class ListMultiSelectWidget<W> extends ScrollableListWidget {
         this.showFilter = showFilter;
         this.renderFactory = renderFactory;
         this.elementFactory = elementFactory;
+        this.rows = new DynamicListWidget(0, 0, dx);
+        addScrollingWidget(rows);
         init();
     }
 
+    public Set<W> getSelected() {
+        return buildSelected();
+    }
+
+    public Set<W> getSelectedValues() {
+        return getSelected();
+    }
+
+    public ListMultiSelectWidget<W> show(Predicate<W> predicate) {
+        this.show = predicate;
+        updateFilterList();
+        return this;
+    }
+
+    public ListMultiSelectWidget<W> widgetFactory(BiFunction<ElementFactory, W, DrawableWidget> factory) {
+        this.widgetFactory = factory;
+        updateFilterList();
+        return this;
+    }
+
+    public ListMultiSelectWidget<W> widgetFactory(Function<W, DrawableWidget> factory) {
+        return widgetFactory((elementFactory, value) -> factory.apply(value));
+    }
+
+    public int entryContentWidth() {
+        return dx - (selectionButtonSize() + 2);
+    }
+
+    private int selectionButtonSize() {
+        return Math.min(11, Math.max(1, entryHeight - 2));
+    }
+
     protected void refreshList() {
-        clearScrollingWidget();
+        rows.clearChildren();
         int size = this.filterList.size();
         for (var i = 0; i < size; ++i) {
-            addScrollingWidget(generateEntry(i));
+            rows.addDrawableChild(generateEntry(i));
         }
     }
 
     protected DrawableWidget generateEntry(int index) {
         Map.Entry<W, AttrKeyValue<Boolean>> triplet = this.filterList.get(index);
         var attrKeyValue = triplet.getValue();
-        int buttonSize = Math.min(11, Math.max(1, this.entryHeight - 2));
+        int buttonSize = selectionButtonSize();
         int contentX = buttonSize + 2;
+        if (widgetFactory != null) {
+            ValueAccessor<Boolean> selectionValue = ValueAccessor.of(attrKeyValue::get, value -> {
+                if (modifiable) attrKeyValue.accept(value);
+            });
+            DrawableWidget content = widgetFactory.apply(elementFactory, triplet.getKey());
+            DrawableWidget selectBackground = ExecutableWidget.instance(0, 0, dx, entryHeight)
+                    .setElementHandler(elementFactory.createSelectBackground(selectionValue));
+            DrawableWidget selectionButton = createSelectionButton(attrKeyValue, selectionValue, buttonSize);
+            return new SubScreenWidget(0, 0, dx, entryHeight)
+                    .addDrawableChild(selectBackground)
+                    .addDrawableChild(selectionButton)
+                    .addDrawableChild(new SubScreenWidget(contentX, 0, entryContentWidth(), entryHeight)
+                            .addDrawableChild(content));
+        }
         RenderHandler renderHandler = renderFactory.apply(triplet.getKey(), attrKeyValue);
         renderHandler =
                 renderHandler.combineRender((element, context, mouseX, mouseY, delta, alpha, shouldHighlight) -> {
@@ -168,21 +221,27 @@ public class ListMultiSelectWidget<W> extends ScrollableListWidget {
             }
             // Do not resort when the value changes because the player may click accidentally.
         };
-        ValueAccessor<Boolean> selectionValue = ValueAccessor.of(attrKeyValue::get, attrKeyValue::accept);
-        DrawableWidget selectionButton = ExecutableWidget.instance(
-                        1, (this.entryHeight - buttonSize) / 2, buttonSize, buttonSize)
+        ValueAccessor<Boolean> selectionValue = ValueAccessor.of(attrKeyValue::get, value -> {
+            if (modifiable) attrKeyValue.accept(value);
+        });
+        DrawableWidget selectionButton = createSelectionButton(attrKeyValue, selectionValue, buttonSize);
+        DrawableWidget entry = ExecutableWidget.instance(contentX, 0, this.dx - contentX, this.entryHeight)
+                .setInputHandler(InputHandler.run(toggleSelection))
+                .setRenderHandler(renderHandler);
+        return new SubScreenWidget(0, 0, this.dx, this.entryHeight)
+                .addDrawableChild(selectionButton)
+                .addDrawableChild(entry);
+    }
+
+    private DrawableWidget createSelectionButton(
+            AttrKeyValue<Boolean> attrKeyValue, ValueAccessor<Boolean> selectionValue, int buttonSize) {
+        return ExecutableWidget.instance(1, (entryHeight - buttonSize) / 2, buttonSize, buttonSize)
                 .setElementHandler(elementFactory.createToggleButton(
                         () -> Component.empty(),
                         () -> List.of(Component.literal(
                                 attrKeyValue.get() == Boolean.TRUE ? "Remove selection" : "Add selection")),
                         selectionValue))
                 .setPriority(1);
-        DrawableWidget entry = ExecutableWidget.instance(contentX, 0, this.dx - contentX, this.entryHeight)
-                .setInputHandler(InputHandler.run(toggleSelection))
-                .setRenderHandler(renderHandler);
-        return new SubScreenWidget(0, this.entryHeight * index, this.dx, this.entryHeight)
-                .addDrawableChild(selectionButton)
-                .addDrawableChild(entry);
     }
 
     public void updateFilterList() {
@@ -196,8 +255,9 @@ public class ListMultiSelectWidget<W> extends ScrollableListWidget {
             }
         };
         filterList = list.entrySet().stream()
-                .filter(i -> filter == null
-                        || filter.isAccepted(i.getKey(), filterInput.getValue(), regexFilterInput.getValue()))
+                .filter(i -> show.test(i.getKey())
+                        && (filter == null
+                                || filter.isAccepted(i.getKey(), filterInput.getValue(), regexFilterInput.getValue())))
                 .sorted(comparator)
                 .toList();
 
@@ -205,11 +265,11 @@ public class ListMultiSelectWidget<W> extends ScrollableListWidget {
     }
 
     public void selectAllShown() {
-        this.filterList.forEach(s -> s.getValue().accept(true));
+        if (modifiable) this.filterList.forEach(s -> s.getValue().accept(true));
     }
 
     public void unselectAllShown() {
-        this.filterList.forEach(s -> s.getValue().accept(false));
+        if (modifiable) this.filterList.forEach(s -> s.getValue().accept(false));
     }
 
     protected void init() {

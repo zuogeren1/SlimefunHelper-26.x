@@ -1,21 +1,27 @@
 package me.matl114.gui.presets.single;
 
 import com.mojang.datafixers.util.Pair;
+import java.util.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import me.matl114.gui.Constants;
+import me.matl114.hacks.utils.ClientUtils;
 import me.matl114.gui.WidgetUtils;
 import me.matl114.gui.basic.*;
 import me.matl114.gui.elements.IconElement;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.managers.input.KeyCode;
 import me.matl114.managers.input.MultiKeyBind;
+import me.matl114.managers.input.SimpleHotKey;
+import me.matl114.managers.input.SimpleInputManager;
 import me.matl114.utils.ChatUtils;
 import me.matl114.utils.config.AttrKeyValue;
 import me.matl114.utils.config.ValueAccessor;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
 
@@ -24,6 +30,7 @@ public class KeyBindConfigurateWidget extends SubScreenWidget {
     // todo: can not sync with attributeKeyValue
     MultiKeyBind keyBind;
     ElementFactory factory;
+    SimpleHotKey optionalBindingKey;
 
     public KeyBindConfigurateWidget(
             ElementFactory factory, int x, int y, int dx, int dy, AttrKeyValue<MultiKeyBind> config) {
@@ -31,13 +38,31 @@ public class KeyBindConfigurateWidget extends SubScreenWidget {
         this.factory = factory;
         multiKeyBind = config;
         keyBind = multiKeyBind.get();
+        this.optionalBindingKey = null;
+        init();
+    }
+
+    public KeyBindConfigurateWidget(
+            ElementFactory factory,
+            int x,
+            int y,
+            int dx,
+            int dy,
+            AttrKeyValue<MultiKeyBind> config,
+            SimpleHotKey optionalBindingKey) {
+        super(x, y, dx, dy);
+        this.factory = factory;
+        multiKeyBind = config;
+        keyBind = multiKeyBind.get();
+        this.optionalBindingKey = optionalBindingKey;
         init();
     }
 
     ExecutableWidget keyInputWidget;
 
     private void init() {
-        ExecutableWidget.instance(0, 0, dx - dy, dy)
+        int width = optionalBindingKey != null ? 2 * dy : dy;
+        ExecutableWidget.instance(0, 0, dx - width, dy)
                 .setElementHandler(new AbstractElement()
                         .withElement(factory.createExecuteButton(
                                 (TextProvider) this::createKeyDisplay,
@@ -69,11 +94,49 @@ public class KeyBindConfigurateWidget extends SubScreenWidget {
                         TooltipHandler.of(ChatUtils.parseTooltipsTranslation(
                                 "widget.gui.key-bind-configurate-widget.keycode-d.tooltips", "")),
                         null,
-                        dx - dy,
+                        dx - width,
                         0,
                         dy,
                         dy)
                 .addToSub(this);
+        if (optionalBindingKey != null) {
+            IconElement runSprite = IconElement.fixedGui(Constants.RUN_SPRITE, ButtonAction.run(() -> runHotkey(false)))
+                    .setGuiTextureInset(2);
+            runSprite.withInputHandler(InputHandler.advanced((element, mouseX, mouseY, button, type) -> {
+                if (type == InputHandler.Type.MOUSE_RELEASE) {
+                    return runHotkey(true);
+                }
+                return false;
+            }));
+            factory.createElement(
+                            runSprite,
+                            TooltipHandler.of(ChatUtils.parseTooltipsTranslation(
+                                    "widget.gui.key-bind-configurate-widget.keycode-run.tooltips", "")),
+                            null,
+                            dx - dy,
+                            0,
+                            dy,
+                            dy)
+                    .addToSub(this);
+        }
+    }
+
+    private boolean runHotkey(boolean onRelease) {
+        if (!onRelease || multiKeyBind.get().isToggleOnRelease()) {
+            var input = optionalBindingKey.getInputHandler();
+            if (input != null) {
+                Screen screen1 = ClientUtils.getScreen(Minecraft.getInstance());
+                ClientUtils.setScreen(Minecraft.getInstance(), null);
+                try {
+                    input.handle(optionalBindingKey, SimpleInputManager.getInstance());
+                } finally {
+                    if (ClientUtils.getScreen(Minecraft.getInstance()) == null) {
+                        ClientUtils.setScreen(Minecraft.getInstance(), screen1);
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private void openEditor() {

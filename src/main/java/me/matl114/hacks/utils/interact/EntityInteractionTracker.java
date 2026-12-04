@@ -7,14 +7,11 @@ import java.util.function.Predicate;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.utils.EntityUtils;
-import me.matl114.managers.Tasks;
 import me.matl114.utils.collections.IndexEntry;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.InteractionHand;
 
 public final class EntityInteractionTracker {
-    private static final int RESPONSE_TIMEOUT_TICKS = 40;
-
     private final Map<Entity, InteractionEntry> interactions = new WeakHashMap<>();
 
     public void postInteract(Entity entity) {
@@ -29,7 +26,7 @@ public final class EntityInteractionTracker {
         if (actionManager != null) {
             IndexEntry<?> currentItemUse = actionManager.lastItemUse;
             if (currentItemUse != null && currentItemUse != previousItemUse) {
-                interactions.put(entity, new InteractionEntry(currentItemUse.index(), Tasks.getTick()));
+                interactions.put(entity, new InteractionEntry(currentItemUse.index()));
             }
         }
     }
@@ -51,7 +48,6 @@ public final class EntityInteractionTracker {
 
     private void discardCompletedInteractions() {
         SequencedActionManager actionManager = SequencedActionManager.INSTANCE;
-        int currentTick = Tasks.getTick();
         Iterator<Map.Entry<Entity, InteractionEntry>> iterator =
                 interactions.entrySet().iterator();
         while (iterator.hasNext()) {
@@ -59,7 +55,6 @@ public final class EntityInteractionTracker {
             Entity entity = entry.getKey();
             InteractionEntry interaction = entry.getValue();
             if (entity == null
-                    || currentTick - interaction.postedTick() >= RESPONSE_TIMEOUT_TICKS
                     || !EntityUtils.isEntityValid(entity)
                     || actionManager == null
                     || !actionManager.isWaitingItemUseResponse(interaction.sequenceId())) {
@@ -68,5 +63,5 @@ public final class EntityInteractionTracker {
         }
     }
 
-    private record InteractionEntry(int sequenceId, int postedTick) {}
+    private record InteractionEntry(int sequenceId) {}
 }

@@ -10,7 +10,7 @@ public class DynamicListWidget extends DrawableWidget implements SubSelectable {
         super(x, y, width, width);
     }
 
-    private final List<DrawableWidget> children = new ArrayList<>();
+    protected final List<DrawableWidget> children = new ArrayList<>();
     protected DrawableWidget selected = null;
     protected DrawableWidget dragging = null;
 
@@ -25,7 +25,10 @@ public class DynamicListWidget extends DrawableWidget implements SubSelectable {
         return (T) this;
     }
 
-    @Override
+    public DrawableWidget getSelectedWidget() {
+        return getSelected();
+    }
+
     public DrawableWidget getSelected() {
         return selected;
     }
@@ -281,12 +284,12 @@ public class DynamicListWidget extends DrawableWidget implements SubSelectable {
     @Override
     public boolean isOver(double mouseX, double mouseY) {
         int yLevel = 0;
+        float textureScale = getTextureScale();
         for (var entry : children) {
-            float textureScale = getTextureScale();
             if (entry.isOver((mouseX - this.x()) / textureScale, ((mouseY - this.y()) / textureScale) - yLevel)) {
                 return true;
             }
-            yLevel += entry.height();
+            yLevel += entry.y() + entry.height();
         }
         return false;
     }

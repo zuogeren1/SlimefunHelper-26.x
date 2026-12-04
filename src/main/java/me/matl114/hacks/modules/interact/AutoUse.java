@@ -11,11 +11,12 @@ import me.matl114.hacks.utils.config.Regex;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
-import me.matl114.utils.ChatUtils;
 import me.matl114.utils.Debug;
 import me.matl114.versioned.api.VItem;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
@@ -113,8 +114,11 @@ public class AutoUse extends BaseModule {
                         mc.options.keyUse.setDown(true);
                         if (log.get()) {
                             Debug.chat(
-                                    ChatUtils.stringToText("&c[Use] &fStart to use"),
-                                    VItem.getInstance().getFormattedName(mc.player.getUseItem()));
+                                    Component.translatable("message.module.auto-use.start.prefix")
+                                            .withStyle(ChatFormatting.RED),
+                                    Component.translatable("message.module.auto-use.start.action")
+                                            .withStyle(ChatFormatting.WHITE),
+                                    VItem.getInstance().getFormattedName(mc.player.getActiveItem()));
                         }
                     } else {
                         KeyBindAccess.of(mc.options.keyUse).resetKeyState();

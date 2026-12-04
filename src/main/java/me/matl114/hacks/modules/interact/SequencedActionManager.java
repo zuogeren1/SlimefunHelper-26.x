@@ -1,6 +1,7 @@
 package me.matl114.hacks.modules.interact;
 
 import java.util.*;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.Getter;
@@ -199,6 +200,10 @@ public class SequencedActionManager extends BaseModule {
                 .anyMatch(s -> Objects.equals(s.val().hitResult().getBlockPos(), bp));
     }
 
+    public boolean isWaitingBlockResponse(int sequenceId) {
+        return blockPlaceSequences.stream().anyMatch(s -> s.index() == sequenceId);
+    }
+
     public boolean isWaitingBlockResponse(BlockPos bp, Predicate<ItemStack> placeBlock) {
         return blockPlaceSequences.stream()
                 .anyMatch(s -> Objects.equals(s.val().hitResult().getBlockPos(), bp)
@@ -211,16 +216,35 @@ public class SequencedActionManager extends BaseModule {
                         && Objects.equals(s.val().placingBlockPos().get(), pos));
     }
 
+    public boolean isWaitingBlockResponse(BlockPos bp, BiPredicate<Integer, ItemStack> placeBlock) {
+        return blockPlaceSequences.stream()
+                .anyMatch(s -> Objects.equals(s.val().hitResult().getBlockPos(), bp)
+                        && placeBlock.test(s.index(), s.val().handItem()));
+    }
+
     public boolean isWaitingBlockUseOnResponse(Predicate<UseItemOnBlock> bp) {
         return blockPlaceSequences.stream().anyMatch(s -> bp.test(s.val()));
+    }
+
+    public boolean isWaitingBlockUseOnResponse(BiPredicate<Integer, UseItemOnBlock> bp) {
+        return blockPlaceSequences.stream().anyMatch(s -> bp.test(s.index(), s.val()));
     }
 
     public boolean isWaitingItemResponse(Predicate<ItemStack> stack) {
         return itemUsageSequences.stream().anyMatch(s -> stack.test(s.val().handItem()));
     }
 
+    public boolean isWaitingItemResponse(BiPredicate<Integer, ItemStack> stack) {
+        return itemUsageSequences.stream()
+                .anyMatch(s -> stack.test(s.index(), s.val().handItem()));
+    }
+
     public boolean isWaitingItemUseResponse(Predicate<UseItem> bp) {
         return itemUsageSequences.stream().anyMatch(s -> bp.test(s.val()));
+    }
+
+    public boolean isWaitingItemUseResponse(BiPredicate<Integer, UseItem> bp) {
+        return itemUsageSequences.stream().anyMatch(s -> bp.test(s.index(), s.val()));
     }
 
     public boolean isWaitingItemUseResponse(int sequenceId) {
@@ -241,6 +265,12 @@ public class SequencedActionManager extends BaseModule {
                         && bp.test(s.val().blockPos()));
     }
 
+    public boolean isWaitingStopBreakResponse(BiPredicate<Integer, BlockPos> bp) {
+        return blockBreakSequences.stream()
+                .anyMatch(s -> s.val().stage() == BlockBreak.Stage.POST
+                        && bp.test(s.index(), s.val().blockPos()));
+    }
+
     public boolean isWaitingStartBreakResponse(BlockPos pos) {
         return isWaitingStartBreakResponse(pos::equals);
     }
@@ -251,22 +281,23 @@ public class SequencedActionManager extends BaseModule {
                         && bp.test(s.val().blockPos()));
     }
 
+    public boolean isWaitingStartBreakResponse(BiPredicate<Integer, BlockPos> bp) {
+        return blockBreakSequences.stream()
+                .anyMatch(s -> s.val().stage() == BlockBreak.Stage.PRE
+                        && bp.test(s.index(), s.val().blockPos()));
+    }
+
     public boolean isWaitingBlockBreakResponse(Predicate<BlockBreak> bp) {
         return blockBreakSequences.stream().anyMatch(s -> bp.test(s.val()));
     }
 
-    // ---- legacy names, kept as thin delegates so existing call sites keep exactly the same semantics ----
-
-    public boolean isWaitingResponse(BlockPos bp) {
-        return isWaitingBlockResponse(bp);
+    public boolean isWaitingBlockBreakResponse(BiPredicate<Integer, BlockBreak> bp) {
+        return blockBreakSequences.stream().anyMatch(s -> bp.test(s.index(), s.val()));
     }
 
-    public boolean isWaitingResponse(BlockPos bp, Predicate<ItemStack> placeBlock) {
-        return isWaitingBlockResponse(bp, placeBlock);
-    }
-
-    public boolean isWaitingResponse(Predicate<ItemStack> stack) {
-        return isWaitingItemResponse(stack);
+    public boolean isWaitingBlockBreakResponse(BlockPos pos) {
+        return blockBreakSequences.stream()
+                .anyMatch(s -> Objects.equals(pos, s.val().blockPos()));
     }
 
     public Stream<UseItemOnBlock> getCurrentPendingBlockPlace() {

@@ -1,6 +1,7 @@
 package me.matl114.gui.presets.lists;
 
 import java.util.List;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -18,7 +19,7 @@ import net.minecraft.util.CommonColors;
 @Getter
 @Setter
 @Accessors(fluent = true, chain = true)
-public class ListSelectWidget<W> extends ScrollableListWidget {
+public class ListSelectWidget<W> extends ScrollableWidget {
     protected W selected;
     List<W> list;
     int entryHeight;
@@ -28,6 +29,9 @@ public class ListSelectWidget<W> extends ScrollableListWidget {
     boolean modifiable = true;
     ValueAccessor<String> filterInput;
     protected ElementFactory elementFactory;
+    protected BiFunction<ElementFactory, W, DrawableWidget> widgetFactory;
+    protected Predicate<W> show = value -> true;
+    protected final DynamicListWidget rows;
 
     public ListSelectWidget(
             List<W> lst,
@@ -60,7 +64,79 @@ public class ListSelectWidget<W> extends ScrollableListWidget {
         this.renderFactory = renderFactory;
         this.filterInput = filterInput;
         this.elementFactory = elementFactory;
+        this.rows = new DynamicListWidget(0, 0, dx);
+        addScrollingWidget(rows);
         init();
+    }
+
+    public ListSelectWidget(
+            List<W> list,
+            BiFunction<ElementFactory, W, DrawableWidget> widgetFactory,
+            ValueAccessor<String> filterInput,
+            BiPredicate<W, String> filter,
+            int x,
+            int y,
+            int width,
+            int height,
+            int entryHeight,
+            ElementFactory elementFactory) {
+        this(
+                list,
+                value -> (widget, context, mouseX, mouseY, delta, alpha, highlight) -> {},
+                filterInput,
+                filter,
+                x,
+                y,
+                width,
+                height,
+                entryHeight,
+                elementFactory);
+        this.widgetFactory = widgetFactory;
+        updateFilterList();
+    }
+
+    public static <W> ListSelectWidget<W> fromWidgets(
+            List<W> values,
+            Function<W, DrawableWidget> widgetFactory,
+            ValueAccessor<String> filterInput,
+            BiPredicate<W, String> filter,
+            int x,
+            int y,
+            int width,
+            int height,
+            int entryHeight,
+            ElementFactory elementFactory) {
+        return new ListSelectWidget<>(
+                values,
+                (factory, value) -> widgetFactory.apply(value),
+                filterInput,
+                filter,
+                x,
+                y,
+                width,
+                height,
+                entryHeight,
+                elementFactory);
+    }
+
+    public W getSelected() {
+        return selected;
+    }
+
+    public W getSelectedValue() {
+        return getSelected();
+    }
+
+    public ListSelectWidget<W> show(Predicate<W> predicate) {
+        this.show = predicate;
+        updateFilterList();
+        return this;
+    }
+
+    public ListSelectWidget<W> widgetFactory(BiFunction<ElementFactory, W, DrawableWidget> factory) {
+        this.widgetFactory = factory;
+        updateFilterList();
+        return this;
     }
 
     public ListSelectWidget<W> filter(Predicate<W> fil) {
@@ -76,11 +152,11 @@ public class ListSelectWidget<W> extends ScrollableListWidget {
     }
 
     protected void refreshList() {
-        clearScrollingWidget();
+        rows.clearChildren();
         int size = this.filterList.size();
         boolean matchSelect = false;
         for (var i = 0; i < size; ++i) {
-            addScrollingWidget(generateEntry(i));
+            rows.addDrawableChild(generateEntry(i));
             if (this.filterList.get(i) == this.selected) {
                 matchSelect = true;
             }
@@ -90,7 +166,23 @@ public class ListSelectWidget<W> extends ScrollableListWidget {
 
     protected DrawableWidget generateEntry(int index) {
         W triplet = this.filterList.get(index);
-        ExecutableWidget shitWidget = ExecutableWidget.instance(0, this.entryHeight * index, this.dx, this.entryHeight);
+        if (widgetFactory != null) {
+            DrawableWidget content = widgetFactory.apply(elementFactory, triplet);
+            return new SubScreenWidget(0, 0, dx, entryHeight) {
+                @Override
+                public boolean onMouseClicked(double mouseX, double mouseY, int button) {
+                    boolean handled = super.onMouseClicked(mouseX, mouseY, button);
+                    if (handled && button == 0 && modifiable) ListSelectWidget.this.selected = triplet;
+                    return handled;
+                }
+            }.addDrawableChild(ExecutableWidget.instance(0, 0, dx, entryHeight)
+                            .setElementHandler(elementFactory.createSelectBackground(
+                                    ValueAccessor.of(() -> selected == triplet, value -> {
+                                        if (modifiable && value) selected = triplet;
+                                    }))))
+                    .addDrawableChild(content);
+        }
+        ExecutableWidget shitWidget = ExecutableWidget.instance(0, 0, this.dx, this.entryHeight);
         RenderHandler renderHandler = renderFactory.apply(triplet);
         renderHandler =
                 renderHandler.combineRender((element, context, mouseX, mouseY, delta, alpha, shouldHighlight) -> {
@@ -109,7 +201,10 @@ public class ListSelectWidget<W> extends ScrollableListWidget {
 
     public void updateFilterList() {
         String currentInput = this.filterInput.getValue();
-        filterList = list.stream().filter((v) -> filter.test(v, currentInput)).toList();
+        filterList = list.stream()
+                .filter(show)
+                .filter((v) -> filter == null || filter.test(v, currentInput))
+                .toList();
         refreshList();
     }
 

@@ -17,7 +17,6 @@ public class StringListModifyScreen<T> extends ConfirmingBigScreen {
     ListAttrKeyValue<T> listAttrKeyValue;
     List<AttrKeyValue<T>> list;
     Consumer<ListAttrKeyValue<T>> consumer;
-    ListEntryWidgetController controller;
     private final ElementFactory elementFactory;
     private static final int WIDTH = 240;
 
@@ -34,14 +33,6 @@ public class StringListModifyScreen<T> extends ConfirmingBigScreen {
         this.list = new ArrayList<>(this.listAttrKeyValue.createAttrKeyValueForElements());
         this.consumer = consumer;
         this.elementFactory = elementFactory;
-        // todo: add WidgetBuilder
-        // todo: add more acceptable
-        this.controller = ListEntryWidgetController.mutable(
-                this.list,
-                this.listAttrKeyValue::createNewAttrKeyValueElement,
-                stringAttrKeyValue -> stringAttrKeyValue.generateValueWidget(elementFactory, 0, 0, WIDTH, 20),
-                20,
-                WIDTH);
     }
 
     @Override
@@ -69,8 +60,13 @@ public class StringListModifyScreen<T> extends ConfirmingBigScreen {
         super.refreshWidgets();
         int listWidth = WIDTH + 80;
 
-        new ListModifyWidget(
-                        this.controller,
+        new ListModifyWidget<>(
+                        this.list,
+                        this.listAttrKeyValue::createNewAttrKeyValueElement,
+                        (factory, value) -> value.generateValueWidget(factory, 0, 0, WIDTH, 20),
+                        20,
+                        WIDTH,
+                        elementFactory,
                         this.x + (this.backgroundWidth - listWidth) / 2,
                         this.y + CONTENT_START_Y,
                         listWidth,

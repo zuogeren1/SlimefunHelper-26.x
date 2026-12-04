@@ -26,7 +26,8 @@ public class NBTListModifyScreen<T> extends ConfirmingBigScreen {
     int widgetDx;
     int widgetDy;
     final ElementFactory elementFactory;
-    ListEntryWidgetController fuckController;
+    final WidgetGenerator<AttrKeyValue<T>> customWidgetFactory;
+    final Supplier<T> newElement;
     // modifiable
     public NBTListModifyScreen(
             AttrKeyValue<List<T>> attrKeyValue,
@@ -95,47 +96,26 @@ public class NBTListModifyScreen<T> extends ConfirmingBigScreen {
         this.list = list.stream().map(s -> attrFactory.apply("", s)).collect(Collectors.toCollection(ArrayList::new));
         this.callback = callback;
         this.elementFactory = elementFactory;
+        this.customWidgetFactory = customWidgetFactory;
+        this.newElement = newElement;
 
         this.widgetDx = dx;
         this.widgetDy = dy;
-        this.fuckController = ListEntryWidgetController.mutable(
-                this.list,
-                () -> attrFactory.apply("", newElement.get()),
-                (w) -> customWidgetFactory.generateWidget(this.elementFactory, w, 0, 0, widgetDx, widgetDy),
-                widgetDy,
-                widgetDx);
     }
-
-    //    //immutable
-    //    public NBTListModifyScreen(
-    //        List<T> list,
-    //        Predicate<List<T>> listValidator,
-    //        BiFunction<String, T, AttrKeyValue<T>> attrElementFactory,
-    //        WidgetGenerator<AttrKeyValue<T>> customWidgetFactory,
-    //        Consumer<List<T>> callback,
-    //        int dx,
-    //        int dy){
-    //        super(Text.literal("列表编辑界面").formatted(Formatting.GREEN));
-    //        validator = listValidator;
-    //        this.attrFactory = attrElementFactory;
-    //        this.list = list.stream()
-    //            .map(s -> attrFactory.apply("", s))
-    //            .collect(Collectors.toCollection(ArrayList::new));
-    //        this.callback = callback;
-    //        this.fuckController = ListEntryWidgetController.immutable(
-    //            this.list,
-    //            (w) -> customWidgetFactory.generateWidget(w, 0, 0, widgetDx, widgetDy),
-    //            widgetDy,
-    //            widgetDx);
-    //    }
 
     @Override
     protected void refreshWidgets() {
         super.refreshWidgets();
         int listWidth = this.widgetDx + 80;
 
-        new ListModifyWidget(
-                        this.fuckController,
+        new ListModifyWidget<>(
+                        this.list,
+                        () -> attrFactory.apply("", newElement.get()),
+                        (factory, value) ->
+                                customWidgetFactory.generateWidget(factory, value, 0, 0, widgetDx, widgetDy),
+                        widgetDy,
+                        widgetDx,
+                        elementFactory,
                         this.x + (this.backgroundWidth - listWidth) / 2,
                         this.y + CONTENT_START_Y,
                         listWidth,

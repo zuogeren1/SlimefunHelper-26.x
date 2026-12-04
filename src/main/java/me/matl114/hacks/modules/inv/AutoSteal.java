@@ -11,6 +11,7 @@ import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.config.EntryPrimitiveMap;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.NBTTypes;
+import me.matl114.hacks.utils.inventory.ReplenishTemplate;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
@@ -105,9 +106,8 @@ public class AutoSteal extends BaseModule {
             return false;
         }
 
-        Map<KitReplenish.ReplenishTemplate, Integer> targetCounts = supplyAsKit.get() ? getKitTargetCounts() : Map.of();
-        Map<KitReplenish.ReplenishTemplate, Integer> inventoryCounts =
-                supplyAsKit.get() ? getPlayerItemCounts() : Map.of();
+        Map<ReplenishTemplate, Integer> targetCounts = supplyAsKit.get() ? getKitTargetCounts() : Map.of();
+        Map<ReplenishTemplate, Integer> inventoryCounts = supplyAsKit.get() ? getPlayerItemCounts() : Map.of();
         boolean supply = supplyAsKit.get();
         List<Slot> candidates = handler.slots.stream()
                 .filter(slot -> !(slot.container instanceof Inventory))
@@ -126,9 +126,8 @@ public class AutoSteal extends BaseModule {
                             template.getCount(),
                             Math.max(
                                     0,
-                                    targetCounts.getOrDefault(KitReplenish.ReplenishTemplate.of(template), 0)
-                                            - inventoryCounts.getOrDefault(
-                                                    KitReplenish.ReplenishTemplate.of(template), 0)))
+                                    targetCounts.getOrDefault(ReplenishTemplate.of(template), 0)
+                                            - inventoryCounts.getOrDefault(ReplenishTemplate.of(template), 0)))
                     : template.getCount();
             if (amount <= 0) {
                 continue;
@@ -158,7 +157,7 @@ public class AutoSteal extends BaseModule {
                     || activeHandler != handler
                     || mc.player == null
                     || mc.gameMode == null
-                    || InvTasks.getCurrentServerScreenHandler(mc.player) != handler
+                    || InvTasks.getCurrentHandler() != handler
                     || slotIndex < 0
                     || slotIndex >= handler.slots.size()) {
                 return 0;
@@ -170,11 +169,11 @@ public class AutoSteal extends BaseModule {
                 return 0;
             }
             if (!supply) {
-                InvTasks.clickSlotAsync(slotIndex, 0, ContainerInput.QUICK_MOVE);
+                mc.gameMode.handleContainerInput(handler.containerId, slotIndex, 0, ContainerInput.QUICK_MOVE, mc.player);
                 return current.getCount();
             }
 
-            KitReplenish.ReplenishTemplate templateKey = KitReplenish.ReplenishTemplate.of(current);
+            ReplenishTemplate templateKey = ReplenishTemplate.of(current);
             int missing = getKitTargetCounts().getOrDefault(templateKey, 0)
                     - getPlayerItemCounts().getOrDefault(templateKey, 0);
             int amount = Math.min(requestedAmount, Math.min(current.getCount(), missing));
@@ -182,7 +181,7 @@ public class AutoSteal extends BaseModule {
                 return 0;
             }
             if (amount >= current.getCount()) {
-                InvTasks.clickSlotAsync(slotIndex, 0, ContainerInput.QUICK_MOVE);
+                mc.gameMode.handleContainerInput(handler.containerId, slotIndex, 0, ContainerInput.QUICK_MOVE, mc.player);
                 return current.getCount();
             }
 
@@ -226,9 +225,9 @@ public class AutoSteal extends BaseModule {
 
     private boolean shouldTake(
             ItemStack stack,
-            Map<KitReplenish.ReplenishTemplate, Integer> targetCounts,
-            Map<KitReplenish.ReplenishTemplate, Integer> inventoryCounts) {
-        KitReplenish.ReplenishTemplate template = KitReplenish.ReplenishTemplate.of(stack);
+            Map<ReplenishTemplate, Integer> targetCounts,
+            Map<ReplenishTemplate, Integer> inventoryCounts) {
+        ReplenishTemplate template = ReplenishTemplate.of(stack);
         return !supplyAsKit.get() || targetCounts.getOrDefault(template, 0) > inventoryCounts.getOrDefault(template, 0);
     }
 
@@ -236,8 +235,8 @@ public class AutoSteal extends BaseModule {
         return itemPriorities.get().getEntryValueOr(item, 0.0D);
     }
 
-    private Map<KitReplenish.ReplenishTemplate, Integer> getKitTargetCounts() {
-        Map<KitReplenish.ReplenishTemplate, Integer> counts = new HashMap<>();
+    private Map<ReplenishTemplate, Integer> getKitTargetCounts() {
+        Map<ReplenishTemplate, Integer> counts = new HashMap<>();
         if (KitReplenish.INSTANCE == null) {
             return counts;
         }
@@ -250,23 +249,20 @@ public class AutoSteal extends BaseModule {
         int to = Math.clamp(kit.rule().to(), from, maxSize);
         for (var entry : kit.toItem()) {
             if (entry.index() >= from && entry.index() < to) {
-                counts.merge(
-                        KitReplenish.ReplenishTemplate.of(entry.val()),
-                        entry.val().getCount(),
-                        Integer::sum);
+                counts.merge(ReplenishTemplate.of(entry.val()), entry.val().getCount(), Integer::sum);
             }
         }
         return counts;
     }
 
-    private Map<KitReplenish.ReplenishTemplate, Integer> getPlayerItemCounts() {
-        Map<KitReplenish.ReplenishTemplate, Integer> counts = new HashMap<>();
+    private Map<ReplenishTemplate, Integer> getPlayerItemCounts() {
+        Map<ReplenishTemplate, Integer> counts = new HashMap<>();
         if (mc.player != null) {
             Inventory inventory = mc.player.getInventory();
             for (int i = 0; i < inventory.getContainerSize(); i++) {
                 ItemStack stack = inventory.getItem(i);
                 if (!stack.isEmpty()) {
-                    counts.merge(KitReplenish.ReplenishTemplate.of(stack), stack.getCount(), Integer::sum);
+                    counts.merge(ReplenishTemplate.of(stack), stack.getCount(), Integer::sum);
                 }
             }
         }

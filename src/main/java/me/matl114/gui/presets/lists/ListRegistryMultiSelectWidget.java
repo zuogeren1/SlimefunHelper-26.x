@@ -10,6 +10,7 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import me.matl114.gui.FilterService;
+import me.matl114.gui.basic.ExecutableWidget;
 import me.matl114.gui.basic.RenderHandler;
 import me.matl114.gui.interfaces.DefaultElementFactory;
 import me.matl114.gui.interfaces.ElementFactory;
@@ -249,7 +250,7 @@ public class ListRegistryMultiSelectWidget<T> extends ListMultiSelectWidget<Trip
             boolean showFilter,
             ElementFactory elementFactory) {
 
-        return new ListRegistryMultiSelectWidget<>(
+        ListRegistryMultiSelectWidget<T> widget = new ListRegistryMultiSelectWidget<>(
                 registry,
                 currentSelect,
                 RegistryDisplays::getDisplay,
@@ -263,5 +264,8 @@ public class ListRegistryMultiSelectWidget<T> extends ListMultiSelectWidget<Trip
                 height,
                 showFilter,
                 elementFactory);
+        widget.widgetFactory((factory, trp) -> ExecutableWidget.instance(0, 0, widget.entryContentWidth(), height)
+                .setRenderHandler(RegistryDisplays.of(registry, trp.getC(), trp.getA(), trp.getB())));
+        return widget;
     }
 }

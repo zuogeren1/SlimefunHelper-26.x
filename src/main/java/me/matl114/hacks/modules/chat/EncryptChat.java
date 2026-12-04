@@ -51,7 +51,6 @@ import me.matl114.gui.basic.*;
 import me.matl114.gui.complex.config.ListModifyWidget;
 import me.matl114.gui.elements.IconElement;
 import me.matl114.gui.elements.MultiLineTextElement;
-import me.matl114.gui.presets.lists.ListEntryWidgetController;
 import me.matl114.gui.presets.single.CenterScreen;
 import me.matl114.gui.presets.single.ConfirmingWidgetScreen;
 import me.matl114.hacks.ChatTasks;
@@ -165,11 +164,19 @@ public class EncryptChat extends BaseModule {
         int indexList = keyList.selected();
         MutableObject<ChatKeyEntry> index = new MutableObject<>(
                 (indexList >= 0 && indexList < currentList.size()) ? currentList.get(indexList) : null);
-        ListEntryWidgetController controller = ListEntryWidgetController.mutable(
-                currentList, ChatKeyEntry::empty, value -> createEditRenderHandler(factory, value, index), 30, 220);
         ConfirmingWidgetScreen confirmScreen = new ConfirmingWidgetScreen(
                 Component.translatable("widget.encrypt-chat.key-list-editor.title"),
-                (screen) -> new ListModifyWidget(controller, 0, 0, 330, screen.getContentHeight()),
+                (screen) -> new ListModifyWidget<>(
+                        currentList,
+                        ChatKeyEntry::empty,
+                        (elementFactory, value) -> createEditRenderHandler(elementFactory, value, index),
+                        30,
+                        220,
+                        factory,
+                        0,
+                        0,
+                        330,
+                        screen.getContentHeight()),
                 () -> true,
                 () -> setKeyList(new KeyList(
                         index.getValue() == null ? -1 : currentList.indexOf(index.getValue()),

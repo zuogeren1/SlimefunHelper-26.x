@@ -46,7 +46,10 @@ public class SubScreenWidget extends DrawableWidget implements SubSelectable {
         return (T) this;
     }
 
-    @Override
+    public DrawableWidget getSelectedWidget() {
+        return getSelected();
+    }
+
     public DrawableWidget getSelected() {
         return selected;
     }

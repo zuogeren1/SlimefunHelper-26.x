@@ -304,7 +304,7 @@ public class AutoFarm extends BaseModule {
                     break;
                 }
                 attempted = true;
-                if (!Interact.INSTANCE.interactBlock(hit)) {
+                if (!Interact.INSTANCE.interactBlock(hit).isFinished()) {
                     break;
                 }
             }
@@ -353,7 +353,7 @@ public class AutoFarm extends BaseModule {
                 }
                 //#endif
                 attempted = true;
-                if (!Interact.INSTANCE.interactBlock(target.pos())) {
+                if (!Interact.INSTANCE.interactBlock(target.pos()).isFinished()) {
                     break;
                 }
             }

@@ -2,8 +2,8 @@ package me.matl114.gui.presets.index;
 
 import java.util.*;
 import me.matl114.gui.basic.*;
-import me.matl114.gui.presets.lists.ListEntryWidgetController;
-import me.matl114.gui.presets.lists.ListUnmodifiableWidget;
+import me.matl114.gui.interfaces.DefaultElementFactory;
+import me.matl114.gui.presets.lists.ListImmutableWidget;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -12,7 +12,7 @@ public abstract class IndexedSubScreen<T, W extends GuiEventListener & Renderabl
     private static final int INDEX_SCROLLBAR_GAP = 16;
 
     protected List<T> list;
-    protected ListUnmodifiableWidget selectedList;
+    protected ListImmutableWidget<T> selectedList;
     private ContentDelegateWidget<W> displayedList;
     protected int indexDx;
     protected int buttonDy;
@@ -36,13 +36,18 @@ public abstract class IndexedSubScreen<T, W extends GuiEventListener & Renderabl
 
     protected void init() {
 
-        ListEntryWidgetController controller = ListEntryWidgetController.immutable(
-                list,
-                (str) -> ExecutableWidget.instance(0, 0, this.indexDx, this.buttonDy)
-                        .setElementHandler(createIndexHandler(str)),
-                this.buttonDy,
-                this.indexDx);
-        this.selectedList = new ListUnmodifiableWidget(controller, 0, 0, this.indexDx + 4, this.dy).addToSub(this);
+        this.selectedList = new ListImmutableWidget<>(
+                        list,
+                        (factory, value) -> ExecutableWidget.instance(0, 0, this.indexDx, this.buttonDy)
+                                .setElementHandler(createIndexHandler(value)),
+                        null,
+                        null,
+                        0,
+                        0,
+                        this.indexDx + 4,
+                        this.dy,
+                        DefaultElementFactory.INSTANCE)
+                .addToSub(this);
         this.displayedList = new ContentDelegateWidget<>(
                         this.indexDx + INDEX_SCROLLBAR_GAP,
                         0,

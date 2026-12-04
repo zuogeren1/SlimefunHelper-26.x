@@ -2020,7 +2020,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     }
 
     public boolean isCurrentWaitingFireworkLaunch() {
-        return SequencedActionManager.INSTANCE.isWaitingResponse(this::canBeUsedAsFireworks)
+        return SequencedActionManager.INSTANCE.isWaitingItemResponse(this::canBeUsedAsFireworks)
                 || !timerVanilla.canFire()
                 || (!delayQueue.isEmpty());
     }

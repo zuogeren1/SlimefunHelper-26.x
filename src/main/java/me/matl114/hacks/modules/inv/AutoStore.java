@@ -72,20 +72,20 @@ public class AutoStore extends BaseModule {
                             int slot = anyMatch(handler.slots, stackt, stackt.getCount(), outputSlot.toIntArray());
                             if (slot >= 0) {
                                 InvTasks.getClickExecutor().execute(() -> {
-                                    if (mc.gameMode == null
-                                            || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                                    if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                                         return false;
                                     }
-                                    InvTasks.clickSlotAsync(slot, 0, ContainerInput.PICKUP);
+                                    mc.gameMode.handleContainerInput(
+                                            handler.containerId, slot, 0, ContainerInput.PICKUP, mc.player);
                                     return true;
                                 });
                             } else {
                                 InvTasks.getClickExecutor().execute(() -> {
-                                    if (mc.gameMode == null
-                                            || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                                    if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                                         return false;
                                     }
-                                    InvTasks.clickSlotAsync(slot, 0, ContainerInput.THROW);
+                                    mc.gameMode.handleContainerInput(
+                                            handler.containerId, slot, 0, ContainerInput.THROW, mc.player);
                                     return true;
                                 });
                             }
@@ -97,12 +97,12 @@ public class AutoStore extends BaseModule {
                         if (slot >= 0) {
 
                             InvTasks.getClickExecutor().execute(() -> {
-                                if (mc.gameMode == null
-                                        || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                                if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                                     return false;
                                 }
-                                InvTasks.clickSlotAsync(i, 1, ContainerInput.PICKUP);
-                                InvTasks.clickSlotAsync(slot, 0, ContainerInput.PICKUP);
+                                mc.gameMode.handleContainerInput(handler.containerId, i, 1, ContainerInput.PICKUP, mc.player);
+                                mc.gameMode.handleContainerInput(
+                                        handler.containerId, slot, 0, ContainerInput.PICKUP, mc.player);
                                 return true;
                             });
                             return;

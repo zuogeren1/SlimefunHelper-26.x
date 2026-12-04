@@ -29,7 +29,8 @@ public class NBTBoundedListScreen<W, T> extends ConfirmingBigScreen {
     int widgetDx;
     int widgetDy;
     final ElementFactory elementFactory;
-    ListEntryWidgetController fuckController;
+    WidgetGenerator<W> keyWidgetFactory;
+    WidgetGenerator<AttrKeyValue<T>> valueWidgetFactory;
     // modifiable
     public NBTBoundedListScreen(
             AttrKeyValue<Map<W, T>> attrKeyValue,
@@ -110,22 +111,8 @@ public class NBTBoundedListScreen<W, T> extends ConfirmingBigScreen {
         this.widgetDx = dx;
         this.widgetDy = dy;
         this.elementFactory = elementFactory;
-        this.fuckController = ListEntryWidgetController.immutable(
-                this.list,
-                (w) -> {
-                    return new SubScreenWidget(0, 0, widgetDx, widgetDy)
-                            .addDrawableChild(keyWidgetFactory.generateWidget(
-                                    this.elementFactory, w.getFirst(), 0, 0, widgetDkey, widgetDy))
-                            .addDrawableChild(valueWidgetFactory.generateWidget(
-                                    this.elementFactory,
-                                    w.getSecond(),
-                                    widgetDkey,
-                                    0,
-                                    widgetDx - widgetDkey,
-                                    widgetDy));
-                },
-                widgetDy,
-                widgetDx);
+        this.keyWidgetFactory = keyWidgetFactory;
+        this.valueWidgetFactory = valueWidgetFactory;
     }
 
     @Override
@@ -133,12 +120,20 @@ public class NBTBoundedListScreen<W, T> extends ConfirmingBigScreen {
         super.refreshWidgets();
         int listWidth = this.widgetDx;
 
-        new ListUnmodifiableWidget(
-                        this.fuckController,
+        new ListImmutableWidget<>(
+                        this.list,
+                        (factory, value) -> new SubScreenWidget(0, 0, widgetDx, widgetDy)
+                                .addDrawableChild(keyWidgetFactory.generateWidget(
+                                        factory, value.getFirst(), 0, 0, widgetDkey, widgetDy))
+                                .addDrawableChild(valueWidgetFactory.generateWidget(
+                                        factory, value.getSecond(), widgetDkey, 0, widgetDx - widgetDkey, widgetDy)),
+                        null,
+                        null,
                         this.x + (this.backgroundWidth - listWidth) / 2,
                         this.y + CONTENT_START_Y,
                         listWidth,
-                        getContentHeight())
+                        getContentHeight(),
+                        elementFactory)
                 .addTo(this);
     }
 

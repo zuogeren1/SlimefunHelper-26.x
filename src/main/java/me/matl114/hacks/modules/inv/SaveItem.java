@@ -131,10 +131,11 @@ public class SaveItem extends BaseModule {
                 addSaveItem(heldItem);
                 return true;
             } else if (heldItem != null) {
-                Debug.chat(Component.literal("不能保存空物品").withStyle(ChatFormatting.RED));
+                Debug.chat(Component.translatable("message.module.save-item.cannot-save-empty")
+                        .withStyle(ChatFormatting.RED));
             }
         } else {
-            Debug.chat(Component.literal("数据库正在加载,请稍后重试..."));
+            Debug.chat(Component.translatable("message.module.save-item.database-loading"));
         }
 
         return false;
@@ -144,11 +145,12 @@ public class SaveItem extends BaseModule {
         ensureLoad();
         Pair<String, ItemStackData> dataPair = InvTasks.getCustomItemDatabase().getOrRegisterItem(item);
         if (savedItemDataMap.containsKey(dataPair.getFirst())) {
-            Debug.chat(Component.literal("该物品已经保存过了!").withStyle(ChatFormatting.YELLOW));
+            Debug.chat(
+                    Component.translatable("message.module.save-item.already-saved").withStyle(ChatFormatting.YELLOW));
         } else {
             savedItemDataMap.put(dataPair.getFirst(), dataPair.getSecond());
             dirty = true;
-            Debug.chat(Component.literal("成功保存物品!").withStyle(ChatFormatting.GREEN));
+            Debug.chat(Component.translatable("message.module.save-item.saved").withStyle(ChatFormatting.GREEN));
         }
     }
 
@@ -157,7 +159,7 @@ public class SaveItem extends BaseModule {
         String id = InvTasks.getCustomItemDatabase().getItemIdOrNull(item);
         if (id != null && savedItemDataMap.remove(id) != null) {
             dirty = true;
-            Debug.chat(Component.literal("已经成功移除这个保存物品").withStyle(ChatFormatting.GREEN));
+            Debug.chat(Component.translatable("message.module.save-item.removed").withStyle(ChatFormatting.GREEN));
         }
     }
 

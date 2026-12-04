@@ -280,7 +280,7 @@ public class PathingSchedular {
         if (InteractExtra.INSTANCE.isWithinInteractRange(
                 mc.player.position(), exploreChestBlock.getFirst().getPos())) {
             BlockPos pos = exploreChestBlock.getFirst().getPos();
-            if (!SequencedActionManager.INSTANCE.isWaitingResponse(pos)) {
+            if (!SequencedActionManager.INSTANCE.isWaitingBlockResponse(pos)) {
                 Interact.INSTANCE.interactBlock(pos);
             }
         }
@@ -416,7 +416,7 @@ public class PathingSchedular {
                 pathToOrNearStop(leftPos, 1.5);
                 if (InteractExtra.INSTANCE.isWithinInteractRange(player.position(), leftPos)) {
                     BlockPos pos = leftPos;
-                    if (!SequencedActionManager.INSTANCE.isWaitingResponse(pos)) {
+                    if (!SequencedActionManager.INSTANCE.isWaitingBlockResponse(pos)) {
                         Interact.INSTANCE.interactBlock(pos);
                     }
                 }
@@ -564,7 +564,7 @@ public class PathingSchedular {
                     pathToOrNearStop(leftPos, 1.5);
                     if (InteractExtra.INSTANCE.isWithinInteractRange(player.position(), leftPos)) {
                         BlockPos pos = leftPos;
-                        if (!SequencedActionManager.INSTANCE.isWaitingResponse(pos)) {
+                        if (!SequencedActionManager.INSTANCE.isWaitingBlockResponse(pos)) {
                             Interact.INSTANCE.interactBlock(pos);
                         }
                     }
@@ -619,7 +619,7 @@ public class PathingSchedular {
                     return State.DISCHARGE.ordinal();
                 } else {
                     BlockPos pos = currentWaitingOpenContainer;
-                    if (!SequencedActionManager.INSTANCE.isWaitingResponse(pos)) {
+                    if (!SequencedActionManager.INSTANCE.isWaitingBlockResponse(pos)) {
                         Interact.INSTANCE.interactBlock(pos);
                     }
                 }
@@ -681,7 +681,7 @@ public class PathingSchedular {
                     pathToOrNearStop(leftPos, 1.5);
                     if (InteractExtra.INSTANCE.isWithinInteractRange(player.position(), leftPos)) {
                         BlockPos pos = leftPos;
-                        if (!SequencedActionManager.INSTANCE.isWaitingResponse(pos)) {
+                        if (!SequencedActionManager.INSTANCE.isWaitingBlockResponse(pos)) {
                             Interact.INSTANCE.interactBlock(pos);
                         }
                     }

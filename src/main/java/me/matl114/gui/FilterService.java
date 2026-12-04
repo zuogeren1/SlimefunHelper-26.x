@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 import me.matl114.gui.basic.*;
 import me.matl114.gui.elements.ButtonElement;
 import me.matl114.gui.elements.IconElement;
+import me.matl114.gui.elements.TextFieldElement;
 import me.matl114.hacks.utils.recipes.RecipeEntry;
 import me.matl114.utils.ChatUtils;
 import me.matl114.utils.config.Value;
@@ -120,27 +121,20 @@ public class FilterService {
     public static SubScreenWidget createFilter(
             ValueAccessor<String> accessor, Consumer<String> updateListener, int x, int y, int dx, int dy) {
 
-        var textField = McWidgetHelpers.createTextFieldEditBox(
-                dy,
-                0,
-                dx - dy,
-                dy,
-                (r) -> {
-                    if (!Objects.equals(accessor.getValue(), r)) {
-                        accessor.setValue(r);
-                        updateListener.accept(r);
-                    }
-                },
-                accessor.getValue());
+        var textFieldElement = new TextFieldElement(ValueAccessor.of(accessor::getValue, (r) -> {
+            if (!Objects.equals(accessor.getValue(), r)) {
+                accessor.setValue(r);
+                updateListener.accept(r);
+            }
+        }));
+        var textField = ExecutableWidget.instance(dy, 0, dx - dy, dy).setElementHandler(textFieldElement);
         var textFieldCleanerBackground = DisplayWidget.instance(0, 0, dy, dy)
                 .setRenderHandler(new ButtonElement(TextProvider.of(Component.empty()), ButtonAction.empty())
                         .withTooltips(TooltipHandler.of(ChatUtils.parseTooltipsTranslation(
                                 "widget.gui.filter-service.reset-filter.tooltips", ""))));
         var textFieldCleaner = ExecutableWidget.instance(0, 0, dy, dy)
                 .setElementHandler(IconElement.fixedGui(RESET_FILTER_TEXTURE, ButtonAction.run(() -> {
-                            if (textField.getDelegate() != null) {
-                                textField.getDelegate().setValue("");
-                            }
+                            textFieldElement.setText("");
                         }))
                         .withTooltips(TooltipHandler.of(ChatUtils.parseTooltipsTranslation(
                                 "widget.gui.filter-service.reset-filter.tooltips", ""))));
@@ -170,27 +164,20 @@ public class FilterService {
             int y,
             int dx,
             int dy) {
-        var textField = McWidgetHelpers.createTextFieldEditBox(
-                dy,
-                0,
-                dx - 2 * dy,
-                dy,
-                (r) -> {
-                    if (!Objects.equals(accessor.getValue(), r)) {
-                        accessor.setValue(r);
-                        acceptor.accept(r, useRegex.getValue());
-                    }
-                },
-                accessor.getValue());
+        var textFieldElement = new TextFieldElement(ValueAccessor.of(accessor::getValue, (r) -> {
+            if (!Objects.equals(accessor.getValue(), r)) {
+                accessor.setValue(r);
+                acceptor.accept(r, useRegex.getValue());
+            }
+        }));
+        var textField = ExecutableWidget.instance(dy, 0, dx - 2 * dy, dy).setElementHandler(textFieldElement);
         var textFieldCleanerBackground = DisplayWidget.instance(0, 0, dy, dy)
                 .setRenderHandler(new ButtonElement(TextProvider.of(Component.empty()), ButtonAction.empty())
                         .withTooltips(TooltipHandler.of(ChatUtils.parseTooltipsTranslation(
                                 "widget.gui.filter-service.reset-filter.tooltips", ""))));
         var textFieldCleaner = ExecutableWidget.instance(0, 0, dy, dy)
                 .setElementHandler(IconElement.fixedGui(RESET_FILTER_TEXTURE, ButtonAction.run(() -> {
-                            if (textField.getDelegate() != null) {
-                                textField.getDelegate().setValue("");
-                            }
+                            textFieldElement.setText("");
                         }))
                         .withTooltips(TooltipHandler.of(ChatUtils.parseTooltipsTranslation(
                                 "widget.gui.filter-service.reset-filter.tooltips", ""))));

@@ -2,7 +2,7 @@ package me.matl114.hacks.modules.interact;
 
 import java.awt.*;
 import java.util.function.Consumer;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
@@ -160,7 +160,7 @@ public class NoInteract extends BaseModule {
                                     .sneak(true)
                                     .sendPlayerSneakUpdatePacket()
                                     .applyInput(mc.player);
-                            ClientPlayerAccess.of(mc.player).setLastSneakFlag(true);
+                            ClientPlayerEntityAccess.of(mc.player).setLastSneakFlag(true);
 
                             return;
                         }

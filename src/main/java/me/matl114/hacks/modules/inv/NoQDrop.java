@@ -11,8 +11,6 @@ import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
 import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
-import me.matl114.utils.ChatUtils;
-import me.matl114.utils.Debug;
 import me.matl114.utils.InventoryUtils;
 import me.matl114.versioned.api.VItem;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,8 +53,8 @@ public class NoQDrop extends BaseModule {
             if ((forceEquipment.get() && stack.isDamageableItem())
                     || whiteListItem.get().test(stack.getItem())) {
                 if (log.get()) {
-                    Debug.chat(
-                            ChatUtils.stringToText("&c[NoQDrop] &fCancel dropping"),
+                    logI18N(
+                            "message.module.no-q-drop.cancel-dropping",
                             VItem.getInstance().getFormattedName(stack));
                 }
                 eventDrop.cancel();

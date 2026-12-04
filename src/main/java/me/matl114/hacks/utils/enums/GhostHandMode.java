@@ -6,7 +6,8 @@ import me.matl114.utils.InventoryUtils;
 public enum GhostHandMode implements ConfigEnum {
     INV_SWAP(InventoryUtils.getPlayerInvSize()),
     HOT_BAR_ONLY(9),
-    INV_CLICK(InventoryUtils.getPlayerInvSize());
+    INV_CLICK(InventoryUtils.getPlayerInvSize()),
+    HOT_BAR_CACHED(InventoryUtils.getPlayerInvSize());
     ;
 
     final int searchSize;

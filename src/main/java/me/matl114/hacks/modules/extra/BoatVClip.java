@@ -108,7 +108,7 @@ public class BoatVClip extends BaseModule implements LegalMovementManager.Moveme
                         AABB boxxx = lastVehicle.getBoundingBox();
                         var re = new EntityHitResult(
                                 lastVehicle, boxxx.getCenter().add(0, boxxx.getYsize() / 2, 0));
-                        InteractUtils.simulateInteract(re);
+                        InteractUtils.simulateInteractEntity(re);
                     } else {
                         cd += 1;
                     }

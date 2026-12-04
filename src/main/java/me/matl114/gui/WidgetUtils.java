@@ -35,11 +35,15 @@ public class WidgetUtils {
 
     public static final ConfigScreenLayout DEFAULT_CONFIG_SCREEN_LAYOUT = new ConfigScreenLayout(140, 10, 180, 18, 2);
 
+    public static final int SCREEN_VERTICAL_MARGIN = 12;
+
+    public record HeaderBodyWidgets(DynamicListWidget header, DynamicListWidget body) {}
+
     public static DrawableWidget getFocusedWidget(DrawableWidget drawable) {
         DrawableWidget current = drawable;
         while (true) {
             if (current instanceof SubSelectable subScreen) {
-                current = subScreen.getSelected();
+                current = subScreen.getSelectedWidget();
             } else if (current instanceof ContentDelegateWidget delegate
                     && delegate.getDelegate() instanceof DrawableWidget draw) {
                 current = draw;
@@ -55,7 +59,7 @@ public class WidgetUtils {
         DrawableWidget current = drawable;
         while (true) {
             if (current instanceof SubSelectable subScreen) {
-                var selected = subScreen.getSelected();
+                var selected = subScreen.getSelectedWidget();
                 layers.add(current);
                 current = selected;
             } else if (current instanceof ContentDelegateWidget delegate
@@ -260,10 +264,23 @@ public class WidgetUtils {
             ConfigScreenLayout layout,
             ElementFactory factory,
             boolean filter) {
-        int width = layout.totalWidth();
-        DynamicListWidget listWidget = new DynamicListWidget(0, 0, width);
+        HeaderBodyWidgets parts =
+                createValueAccessorsEditParts(title, titleTooltips, accessors, layout, factory, filter);
+        return new HeaderListWidget(parts.header(), parts.body());
+    }
 
-        listWidget.addDrawableChild(ExecutableWidget.instance(0, 0, width, layout.buttonHeight())
+    public static HeaderBodyWidgets createValueAccessorsEditParts(
+            Component title,
+            Supplier<List<Component>> titleTooltips,
+            List<Pair<String, ValueAccessor<?>>> accessors,
+            ConfigScreenLayout layout,
+            ElementFactory factory,
+            boolean filter) {
+        int width = layout.totalWidth();
+        DynamicListWidget header = new DynamicListWidget(0, 0, width);
+        DynamicListWidget body = new DynamicListWidget(0, 0, width);
+
+        header.addDrawableChild(ExecutableWidget.instance(0, 0, width, layout.buttonHeight())
                 .setElementHandler(factory.createTitle(TextProvider.of(title), TooltipHandler.of(titleTooltips))));
         List<Pair<String, MutableBoolean>> showFlag = new ArrayList<>();
         if (filter) {
@@ -291,7 +308,7 @@ public class WidgetUtils {
                     layout.buttonBlank(),
                     width,
                     layout.buttonHeight());
-            listWidget.addDrawableChild(widget);
+            header.addDrawableChild(widget);
         }
         for (var configWidget : accessors) {
             ValueAccessor access = configWidget.getSecond();
@@ -311,13 +328,44 @@ public class WidgetUtils {
             showFlag.add(Pair.of(key, bl));
             DynamicContentWidget<?> contentWidget =
                     new DynamicContentWidget<>(() -> bl.getValue() ? keyValueRow : null, 0, 0);
-            listWidget.addDrawableChild(contentWidget);
+            body.addDrawableChild(contentWidget);
         }
 
-        return listWidget;
+        return new HeaderBodyWidgets(header, body);
+    }
+
+    /**
+     * Centers the stacked children inside {@code totalX} x {@code totalY}. Child heights may change dynamically;
+     * this container neither clips nor scrolls.
+     */
+    public static DrawableWidget createCenterColumnWidget(int totalX, int totalY, DrawableWidget... children) {
+        int width = 0;
+        for (DrawableWidget child : children) {
+            width = Math.max(width, child.width());
+        }
+        DynamicListWidget column = new DynamicListWidget(0, 0, width);
+        for (DrawableWidget child : children) {
+            column.addDrawableChild(child);
+        }
+
+        SubScreenWidget outer = new SubScreenWidget(0, 0, totalX, totalY);
+        DynamicSubScreenWidget inner = new DynamicSubScreenWidget(
+                ValueAccessor.ofIgnore(() -> (totalX - column.width()) / 2),
+                ValueAccessor.ofIgnore(() -> Math.max(0, (totalY - column.height()) / 2)));
+        inner.addDrawableChild(column);
+        outer.addDrawableChild(inner);
+        return outer;
     }
 
     public static DrawableWidget createCenterScreenWidget(DrawableWidget widget, int totalX, int totalY) {
+        return createCenterScreenWidget(widget, totalX, totalY, 0);
+    }
+
+    public static DrawableWidget createCenterScreenWidget(
+            DrawableWidget widget, int totalX, int totalY, int verticalMargin) {
+        if (widget instanceof HeightBounded bounded) {
+            bounded.setMaxHeight(Math.max(0, totalY - 2 * verticalMargin));
+        }
         ValueAccessor<Integer> overrideYAcc = ValueAccessor.holder(0);
         ValueAccessor<Boolean> yLock = ValueAccessor.holder(false);
         SubScreenWidget subScreenWidget = new SubScreenWidget(0, 0, totalX, totalY);

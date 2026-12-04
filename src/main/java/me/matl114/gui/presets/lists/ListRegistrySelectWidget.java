@@ -81,7 +81,7 @@ public class ListRegistrySelectWidget<T> extends ListSelectWidget<Triplet<Compon
             int dy,
             int height,
             ElementFactory elementFactory) {
-        return new ListRegistrySelectWidget<>(
+        ListRegistrySelectWidget<T> widget = new ListRegistrySelectWidget<>(
                 list(listRegistry(registry), registry, RegistryDisplays::getDisplay),
                 (trp) -> RegistryDisplays.of(registry, trp.getC(), trp.getA(), trp.getB()),
                 filterInput,
@@ -91,6 +91,9 @@ public class ListRegistrySelectWidget<T> extends ListSelectWidget<Triplet<Compon
                 dy,
                 height,
                 elementFactory);
+        widget.widgetFactory((factory, trp) -> ExecutableWidget.instance(0, 0, dx, height)
+                .setRenderHandler(RegistryDisplays.of(registry, trp.getC(), trp.getA(), trp.getB())));
+        return widget;
     }
 
     public static <T> ListRegistrySelectWidget<T> registry(
@@ -115,7 +118,7 @@ public class ListRegistrySelectWidget<T> extends ListSelectWidget<Triplet<Compon
             int dy,
             int height,
             ElementFactory elementFactory) {
-        return new ListRegistrySelectWidget<>(
+        ListRegistrySelectWidget<T> widget = new ListRegistrySelectWidget<>(
                 list(data, registry, RegistryDisplays::getDisplay),
                 (trp) -> RegistryDisplays.of(registry, trp.getC(), trp.getA(), trp.getB()),
                 filterInput,
@@ -125,5 +128,8 @@ public class ListRegistrySelectWidget<T> extends ListSelectWidget<Triplet<Compon
                 dy,
                 height,
                 elementFactory);
+        widget.widgetFactory((factory, trp) -> ExecutableWidget.instance(0, 0, dx, height)
+                .setRenderHandler(RegistryDisplays.of(registry, trp.getC(), trp.getA(), trp.getB())));
+        return widget;
     }
 }

@@ -25,6 +25,7 @@ import me.matl114.hacks.utils.config.OptionalPrimitive;
 import me.matl114.hacks.utils.config.Regex;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
+import me.matl114.hooks.BaritoneHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
@@ -84,6 +85,18 @@ public class AutoEat extends BaseModule {
     public final FlagRef autoFireworks = builder(autoEat.add("auto-fireworks"), Boolean.class)
             .defaultValue(false)
             .build();
+
+    public final FlagRef pauseBaritone = builder(autoEat.add("pause-baritone"), Boolean.class)
+            .defaultValue(false)
+            .build();
+
+    /** Longest Baritone pause for one eating; the pause ends by itself even if stopEating is never reached. */
+    private static final int BARITONE_PAUSE_MAX_TICKS = 100;
+
+    private boolean pausedBaritone;
+
+    /** Bumped on every pause/resume so a pending automatic resume cannot end a newer pause. */
+    private int baritonePauseGeneration;
 
     public final FlagRef pauseWhenSurround = builder(autoEat.add("pause-when-surround"), Boolean.class)
             .defaultValue(false)
@@ -311,6 +324,9 @@ public class AutoEat extends BaseModule {
                 mc.options.keyUse.setDown(true);
                 eating = true;
                 manualEating = manual;
+                if (pauseBaritone.get()) {
+                    pauseBaritoneNow();
+                }
                 if (nextTick != null) {
                     restoreCallback = () -> {
                         cbb.run();
@@ -335,11 +351,44 @@ public class AutoEat extends BaseModule {
                 nextTickCallback = restoreCallback;
             }
         }
+        if (pausedBaritone) {
+            resumeBaritoneNow();
+            pausedBaritone = false;
+        }
         restoreCallback = null;
         eating = false;
         manualEating = false;
         eatingSlot = -1;
         eatingCooldownTick = Tasks.getTick() + cooldown.get();
+    }
+
+    /**
+     * Pauses Baritone through its own {@code pause} command: the host hook exposes no process-level
+     * pause, only {@link BaritoneHooks#handleCommand(String)}, so the request travels the same path a
+     * typed command does and Baritone registers its own pause process. Baritone owns the paused state,
+     * so an already paused run keeps it instead of being tracked twice here. The delayed resume keeps
+     * upstream's bounded pause: a pause whose {@code stopEating} never arrives ends on its own.
+     */
+    private void pauseBaritoneNow() {
+        BaritoneHooks hooks = BaritoneHooks.getInstance();
+        if (!hooks.isEnabled() || !hooks.isBaritonePathing()) return;
+        hooks.handleCommand("pause");
+        pausedBaritone = true;
+        int generation = ++baritonePauseGeneration;
+        Tasks.scheduleDelayed(() -> {
+            if (pausedBaritone && generation == baritonePauseGeneration) {
+                resumeBaritoneNow();
+                pausedBaritone = false;
+            }
+        }, BARITONE_PAUSE_MAX_TICKS);
+    }
+
+    /** Ends a pause started by {@link #pauseBaritoneNow()}; an unpaused Baritone is reported by itself. */
+    private void resumeBaritoneNow() {
+        baritonePauseGeneration++;
+        BaritoneHooks hooks = BaritoneHooks.getInstance();
+        if (!hooks.isEnabled()) return;
+        hooks.handleCommand("resume");
     }
 
     boolean lastAutoFireworkIsDone = false;

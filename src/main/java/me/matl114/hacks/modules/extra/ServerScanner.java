@@ -1,5 +1,7 @@
 package me.matl114.hacks.modules.extra;
 
+import me.matl114.gui.FilterService;
+import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.renderer.TextRenderers;
 import me.matl114.hacks.utils.ClientUtils;
 
@@ -18,16 +20,13 @@ import me.matl114.accessors.gui.ScreenAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.gui.GenericScreen;
-import me.matl114.gui.McWidgetHelpers;
 import me.matl114.gui.basic.*;
 import me.matl114.gui.elements.RawTextElement;
 import me.matl114.gui.complex.config.KeyValueInputWidget;
 import me.matl114.gui.complex.config.ListModifyWidget;
-import me.matl114.gui.elements.ButtonElement;
 import me.matl114.gui.elements.IconElement;
 import me.matl114.gui.elements.LabelElement;
 import me.matl114.gui.elements.MultiLineTextElement;
-import me.matl114.gui.presets.lists.ListEntryWidgetController;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.managers.Configs;
@@ -40,6 +39,7 @@ import me.matl114.managers.file.FileStorage;
 import me.matl114.utils.ChatUtils;
 import me.matl114.utils.Debug;
 import me.matl114.utils.ThreadUtils;
+import me.matl114.utils.config.ValueAccessor;
 import me.matl114.versioned.api.VDrawContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.EditBox;
@@ -94,15 +94,14 @@ public class ServerScanner extends BaseModule {
             delegateWidget = null;
             ContentDelegateWidget<ExecutableWidget> widget = new ContentDelegateWidget<>(0, 5, 50, 20);
             ExecutableWidget executableWidget = ExecutableWidget.instance(0, 0, 50, 20)
-                    .setElementHandler(new ButtonElement(
-                            TextProvider.of(Component.literal("Scanner")), ButtonAction.run(this::openScannerScreen)));
+                    .setElementHandler(ELEMENT_FACTORY.createExecuteButton(
+                            "widget.module.server-scanner.open", ButtonAction.run(this::openScannerScreen)));
             widget.setContentDelegate(executableWidget);
             widget.addTo(mp);
             delegateWidget = new WeakReference<>(widget);
         }
     }
     // todo: optimize
-    private ListEntryWidgetController listEntryController;
     private final StringRef ipField = new StringRef("");
     private final IntRef portRange1 = new IntRef(0);
     private final IntRef portRange2 = new IntRef(0);
@@ -132,60 +131,68 @@ public class ServerScanner extends BaseModule {
 
     private Component logInfo = Component.empty();
 
-    public DrawableWidget createInputWidget() {
+    public DrawableWidget createInputWidget(ElementFactory factory) {
         SubScreenWidget subScreenWidget = new SubScreenWidget(0, 0, 400, 40);
-        subScreenWidget.addDrawableChild(new KeyValueInputWidget<>(0, 0, 200, 20, 30, ipField.createKeyValue("IP")));
         subScreenWidget.addDrawableChild(
-                new KeyValueInputWidget<>(0, 20, 80, 20, 30, portRange1.createKeyValue("PortA")));
+                new KeyValueInputWidget<>(0, 0, 200, 20, 30, 0, 170, ipField.createKeyValue("IP"), factory));
         subScreenWidget.addDrawableChild(
-                new KeyValueInputWidget<>(80, 20, 80, 20, 30, portRange2.createKeyValue("PortB")));
+                new KeyValueInputWidget<>(0, 20, 80, 20, 30, 0, 50, portRange1.createKeyValue("PortA"), factory));
         subScreenWidget.addDrawableChild(
-                new KeyValueInputWidget<>(160, 20, 80, 20, 30, requestDelay.createKeyValue("DelayMS")));
+                new KeyValueInputWidget<>(80, 20, 80, 20, 30, 0, 50, portRange2.createKeyValue("PortB"), factory));
         subScreenWidget.addDrawableChild(
-                new KeyValueInputWidget<>(240, 20, 80, 20, 30, limitSample.createKeyValue("Limit")));
+                new KeyValueInputWidget<>(160, 20, 80, 20, 30, 0, 50, requestDelay.createKeyValue("DelayMS"), factory));
         subScreenWidget.addDrawableChild(
-                new KeyValueInputWidget<>(320, 20, 40, 20, 20, randomRequest.createKeyValue("R"))
-                        .setTooltips(List.of(Component.literal("Random"))));
-        subScreenWidget.addDrawableChild(new KeyValueInputWidget<>(360, 20, 40, 20, 20, filter.createKeyValue("F"))
-                .setTooltips(List.of(Component.literal("Filter"))));
-        subScreenWidget.addDrawableChild(ExecutableWidget.instance(200, 0, 40, 20)
-                .setElementHandler(new ButtonElement(
-                        TextProvider.of(Component.literal("Scan")), ButtonAction.run(this::startScanTask))));
-        subScreenWidget.addDrawableChild(ExecutableWidget.instance(240, 0, 40, 20)
-                .setElementHandler(new ButtonElement(
-                        TextProvider.of(Component.literal("Stop")), ButtonAction.run(this::abortScanTask))));
-        subScreenWidget.addDrawableChild(ExecutableWidget.instance(280, 0, 40, 20)
-                .setElementHandler(new ButtonElement(
-                        TextProvider.of(Component.literal("AScan")), ButtonAction.run(this::startScanTaskAsync))));
-        subScreenWidget.addDrawableChild(ExecutableWidget.instance(320, 0, 80, 20)
-                .setElementHandler(new LabelElement((s) -> logInfo, CommonColors.WHITE, TextAlign.MIDDLE)));
+                new KeyValueInputWidget<>(240, 20, 80, 20, 30, 0, 50, limitSample.createKeyValue("Limit"), factory));
+        subScreenWidget.addDrawableChild(
+                new KeyValueInputWidget<>(320, 20, 40, 20, 20, 0, 20, randomRequest.createKeyValue("R"), factory)
+                        .setTooltips(List.of(Component.translatable("widget.module.server-scanner.random"))));
+        subScreenWidget.addDrawableChild(
+                new KeyValueInputWidget<>(360, 20, 40, 20, 20, 0, 20, filter.createKeyValue("F"), factory)
+                        .setTooltips(List.of(Component.translatable("widget.module.server-scanner.filter"))));
+        subScreenWidget.addDrawableChild(factory.createExecuteButton(
+                "widget.module.server-scanner.scan", ButtonAction.run(this::startScanTask), 200, 0, 40, 20));
+        subScreenWidget.addDrawableChild(factory.createExecuteButton(
+                "widget.module.server-scanner.stop", ButtonAction.run(this::abortScanTask), 240, 0, 40, 20));
+        subScreenWidget.addDrawableChild(factory.createExecuteButton(
+                "widget.module.server-scanner.async-scan", ButtonAction.run(this::startScanTaskAsync), 280, 0, 40, 20));
+        subScreenWidget.addDrawableChild(factory.createLabel(() -> logInfo, List::of, 320, 0, 80, 20));
         return subScreenWidget;
     }
 
-    public DrawableWidget createOutputWidget() {
+    public DrawableWidget createOutputWidget(ElementFactory factory) {
         SubScreenWidget subScreenWidget = new SubScreenWidget(0, 300, 400, 60);
         subScreenWidget.addDrawableChild(DisplayWidget.instance(0, 10, 80, 20)
-                .setRenderHandler(
-                        new ButtonElement(TextProvider.of(Component.literal("Add Server")), ButtonAction.empty())));
-        ContentDelegateWidget<EditBox> textField = McWidgetHelpers.createTextFieldEditBox(
-                80, 10, 100, 20, s -> this.currentInputAdd = s, this.currentInputAdd);
+                .setRenderHandler(button(
+                        factory,
+                        TextProvider.of(Component.translatable("widget.module.server-scanner.add-server")),
+                        ButtonAction.empty())));
+        DrawableWidget textField = createTextInput(
+                factory, ValueAccessor.of(() -> currentInputAdd, s -> currentInputAdd = s), 80, 10, 100, 20);
         subScreenWidget.addDrawableChild(textField);
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(180, 10, 20, 20)
-                .setElementHandler(new ButtonElement(
-                                TextProvider.of(Component.literal("+").withStyle(ChatFormatting.BOLD)),
+                .setElementHandler(button(
+                                factory,
+                                TextProvider.of(Component.translatable("widget.module.server-scanner.add-symbol")
+                                        .withStyle(ChatFormatting.BOLD)),
                                 ButtonAction.run(() -> {
                                     if (!currentInputAdd.isEmpty()) {
                                         refreshSingle(currentInputAdd);
-                                        logInfo("已添加 " + currentInputAdd);
+                                        logInfo(Component.translatable(
+                                                "message.module.server-scanner.added", currentInputAdd));
                                     }
                                 }))
-                        .withTooltips(TooltipHandler.of(List.of(Component.literal("Add Server"))))));
+                        .withTooltips(TooltipHandler.of(
+                                List.of(Component.translatable("widget.module.server-scanner.add-server"))))));
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(200, 10, 100, 20)
-                .setElementHandler(new ButtonElement(
-                        TextProvider.of(Component.literal("Refresh All")), ButtonAction.run(this::refreshServerList))));
+                .setElementHandler(button(
+                        factory,
+                        TextProvider.of(Component.translatable("widget.module.server-scanner.refresh-all")),
+                        ButtonAction.run(this::refreshServerList))));
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(300, 10, 100, 20)
-                .setElementHandler(new ButtonElement(
-                        TextProvider.of(Component.literal("Copy Server List")), ButtonAction.run(() -> {
+                .setElementHandler(button(
+                        factory,
+                        TextProvider.of(Component.translatable("widget.module.server-scanner.copy-server-list")),
+                        ButtonAction.run(() -> {
                             JsonArray jsonArray = new JsonArray();
                             List<String> list = List.copyOf(this.scannedIps);
                             for (var str : list) {
@@ -217,24 +224,32 @@ public class ServerScanner extends BaseModule {
                             logInfo("已拷贝IP列表");
                         }))));
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(0, 30, 80, 20)
-                .setElementHandler(
-                        new ButtonElement(TextProvider.of(Component.literal("Remove Server")), ButtonAction.empty())));
-        ContentDelegateWidget<EditBox> textField2 = McWidgetHelpers.createTextFieldEditBox(
-                80, 30, 100, 20, s -> this.currentInputRemove = s, this.currentInputRemove);
+                .setElementHandler(button(
+                        factory,
+                        TextProvider.of(Component.translatable("widget.module.server-scanner.remove-server")),
+                        ButtonAction.empty())));
+        DrawableWidget textField2 = createTextInput(
+                factory, ValueAccessor.of(() -> currentInputRemove, s -> currentInputRemove = s), 80, 30, 100, 20);
         subScreenWidget.addDrawableChild(textField2);
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(180, 30, 20, 20)
-                .setElementHandler(new ButtonElement(
-                                TextProvider.of(Component.literal("-").withStyle(ChatFormatting.BOLD)),
+                .setElementHandler(button(
+                                factory,
+                                TextProvider.of(Component.translatable("widget.module.server-scanner.remove-symbol")
+                                        .withStyle(ChatFormatting.BOLD)),
                                 ButtonAction.run(() -> {
                                     if (!currentInputRemove.isEmpty()) {
                                         removeAll(currentInputRemove);
-                                        logInfo("已移除 " + currentInputRemove);
+                                        logInfo(Component.translatable(
+                                                "message.module.server-scanner.removed", currentInputRemove));
                                     }
                                 }))
-                        .withTooltips(TooltipHandler.of(List.of(Component.literal("Remove Server"))))));
+                        .withTooltips(TooltipHandler.of(
+                                List.of(Component.translatable("widget.module.server-scanner.remove-server"))))));
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(200, 30, 100, 20)
-                .setElementHandler(new ButtonElement(
-                        TextProvider.of(Component.literal("Refresh Shown")), ButtonAction.run(() -> {
+                .setElementHandler(button(
+                        factory,
+                        TextProvider.of(Component.translatable("widget.module.server-scanner.refresh-shown")),
+                        ButtonAction.run(() -> {
                             List<String> refreshList = new ArrayList<>();
                             for (var entry : this.lastRenderTick.object2IntEntrySet()) {
                                 if (entry.getIntValue() > Tasks.getTick() - updateInterval) {
@@ -244,20 +259,40 @@ public class ServerScanner extends BaseModule {
                             refreshServerList(refreshList, 100);
                         }))));
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(300, 30, 100, 20)
-                .setElementHandler(
-                        new ButtonElement(TextProvider.of(Component.literal("Back")), ButtonAction.run(() -> {
+                .setElementHandler(button(
+                        factory,
+                        TextProvider.of(Component.translatable("widget.module.server-scanner.back")),
+                        ButtonAction.run(() -> {
                             if (ClientUtils.getScreen(mc) != null) ClientUtils.getScreen(mc).onClose();
                         }))));
 
         return subScreenWidget;
     }
 
+    private DrawableWidget createTextInput(
+            ElementFactory factory, ValueAccessor<String> accessor, int x, int y, int width, int height) {
+        return factory.createInput(FilterService.createFilterValue(accessor, value -> {}), x, y, width, height);
+    }
+
+    private ElementHandler button(ElementFactory factory, TextProvider text, ButtonAction action) {
+        return factory.createExecuteButton(text, TooltipHandler.of(List.of()), action);
+    }
+
     public void logInfo(String message) {
         logInfo = Component.nullToEmpty(message);
     }
 
+    public void logInfo(Component message) {
+        logInfo = message;
+    }
+
     public void warn(String message) {
-        logInfo = Component.literal(message).withStyle(ChatFormatting.YELLOW);
+        warn(Component.literal(message));
+    }
+
+    public void warn(Component message) {
+        logInfo = Component.translatable("message.module.server-scanner.warning", message)
+                .withStyle(ChatFormatting.YELLOW);
     }
 
     private AtomicBoolean running = new AtomicBoolean(false);
@@ -265,14 +300,14 @@ public class ServerScanner extends BaseModule {
     public void startScanTask() {
         logInfo("");
         if (running.get()) {
-            warn("当前任务暂未结束");
+            warn(Component.translatable("message.module.server-scanner.task-not-finished"));
             return;
         }
         Debug.info("start scan with", ipField.get(), portRange1.get(), portRange2.get());
         int range1 = portRange1.get();
         int range2 = portRange2.get();
         if (range1 > range2) {
-            warn("PortA需要比PortB小");
+            warn(Component.translatable("message.module.server-scanner.invalid-port-range"));
             return;
         }
         String ipField = this.ipField.get();
@@ -284,7 +319,7 @@ public class ServerScanner extends BaseModule {
             InetSocketAddress address = new InetSocketAddress(ipField, range1);
             InetSocketAddress address2 = new InetSocketAddress(ipField, range2);
         } catch (Throwable e) {
-            warn("输入的IP地址格式有误");
+            warn(Component.translatable("message.module.server-scanner.invalid-ip"));
             return;
         }
         running.set(true);
@@ -336,14 +371,14 @@ public class ServerScanner extends BaseModule {
     public void startScanTaskAsync() {
         logInfo("");
         if (running.get()) {
-            warn("当前任务暂未结束");
+            warn(Component.translatable("message.module.server-scanner.task-not-finished"));
             return;
         }
         Debug.info("start scan with", ipField.get(), portRange1.get(), portRange2.get());
         int range1 = portRange1.get();
         int range2 = portRange2.get();
         if (range1 > range2) {
-            warn("PortA需要比PortB小");
+            warn(Component.translatable("message.module.server-scanner.invalid-port-range"));
             return;
         }
         String ipField = this.ipField.get();
@@ -354,7 +389,7 @@ public class ServerScanner extends BaseModule {
             InetSocketAddress address = new InetSocketAddress(ipField, range1);
             InetSocketAddress address2 = new InetSocketAddress(ipField, range2);
         } catch (Throwable e) {
-            warn("输入的IP地址格式有误");
+            warn(Component.translatable("message.module.server-scanner.invalid-ip"));
             return;
         }
         running.set(true);
@@ -451,12 +486,9 @@ public class ServerScanner extends BaseModule {
     }
 
     public void clearScanResult() {
-        if (listEntryController != null) {
-            // clear controller first because if ip is clear, then dirty mark will not work
-            listEntryController.clear();
-        }
         cachedPingResult.clear();
         scannedIps.clear();
+        if (selectWidget != null) selectWidget.resync();
         saveServerList();
     }
 
@@ -504,9 +536,7 @@ public class ServerScanner extends BaseModule {
         mc.execute(() -> {
             if (scannedIps.removeIf(s -> s.startsWith(ip))) {
                 saveServerList();
-                if (listEntryController != null) {
-                    listEntryController.resync();
-                }
+                if (selectWidget != null) selectWidget.resync();
             }
         });
     }
@@ -525,8 +555,8 @@ public class ServerScanner extends BaseModule {
             for (var i = 0; i < scannedIps.size(); ++i) {
                 if (Objects.equals(ip, scannedIps.get(i))) {
                     has = true;
-                    if (listEntryController != null) {
-                        listEntryController.update(i);
+                    if (selectWidget != null) {
+                        selectWidget.resync();
                     } else {
                         break;
                     }
@@ -534,9 +564,7 @@ public class ServerScanner extends BaseModule {
             }
             if (!has) {
                 scannedIps.add(ip);
-                if (listEntryController != null) {
-                    listEntryController.update(scannedIps.size() - 1);
-                }
+                if (selectWidget != null) selectWidget.resync();
                 saveServerList();
             }
         });
@@ -546,11 +574,11 @@ public class ServerScanner extends BaseModule {
         info.setState(ServerData.State.UNREACHABLE);
         mc.execute(() -> {
             cachedPingResult.put(ip, info);
-            if (listEntryController != null) {
+            if (selectWidget != null) {
                 for (var i = 0; i < scannedIps.size(); ++i) {
                     if (Objects.equals(ip, scannedIps.get(i))) {
-                        if (listEntryController != null) {
-                            listEntryController.update(i);
+                        if (selectWidget != null) {
+                            selectWidget.resync();
                         } else {
                             break;
                         }
@@ -574,20 +602,29 @@ public class ServerScanner extends BaseModule {
         lastRenderTick.clear();
     }
 
-    private ListModifyWidget selectWidget;
+    private ListModifyWidget<String> selectWidget;
 
     public void openScannerScreen() {
         saveServerList();
         closeResources();
         // use single instance,
-        if (listEntryController == null || selectWidget == null) {
-            listEntryController = ListEntryWidgetController.mutable(
-                    scannedIps, this::createCurrentInputServer, this::createJoinServerWidget, 40, 310);
-            selectWidget = new ListModifyWidget(listEntryController, 0, 40, 390, 260).appendAddButton(false);
+        if (selectWidget == null) {
+            selectWidget = new ListModifyWidget<>(
+                            scannedIps,
+                            this::createCurrentInputServer,
+                            this::createJoinServerWidget,
+                            40,
+                            310,
+                            ELEMENT_FACTORY,
+                            0,
+                            40,
+                            390,
+                            260)
+                    .appendAddButton(false);
         }
-        DrawableWidget inputWidget = createInputWidget();
-        DrawableWidget outputWidget = createOutputWidget();
-        var screen = new GenericScreen(Component.literal("Server Scanner"), 400, 360) {
+        DrawableWidget inputWidget = createInputWidget(ELEMENT_FACTORY);
+        DrawableWidget outputWidget = createOutputWidget(ELEMENT_FACTORY);
+        var screen = new GenericScreen(Component.translatable("widget.module.server-scanner.title"), 400, 360) {
             @Override
             protected void refreshWidgets() {
                 super.refreshWidgets();
@@ -618,7 +655,7 @@ public class ServerScanner extends BaseModule {
 
     private static final int updateInterval = 200;
 
-    public DrawableWidget createJoinServerWidget(String ip) {
+    public DrawableWidget createJoinServerWidget(ElementFactory factory, String ip) {
         int textHeight = Math.round(TextRenderers.get().getTextHeight() + 1.0F);
         int textLineStep = Math.round(TextRenderers.get().getTextHeight());
         SubScreenWidget subScreenWidget = new SubScreenWidget(0, 0, 310, 40);
@@ -655,13 +692,14 @@ public class ServerScanner extends BaseModule {
                         }))));
 
         subScreenWidget.addDrawableChild(ExecutableWidget.instance(45, 0, 100, textHeight)
-                .setElementHandler(RawTextElement.instance(Component.literal(ip))
+                .setElementHandler(RawTextElement.instance(Component.translatable("widget.module.server-scanner.ip", ip))
                         .setAlignment(TextAlign.LEFT)
-                        .withInputHandler(new ButtonElement(TextProvider.of(Component.empty()), ButtonAction.run(() -> {
+                        .withInputHandler(button(factory, TextProvider.of(Component.empty()), ButtonAction.run(() -> {
                             mc.keyboardHandler.setClipboard(ip);
                             logInfo("成功拷贝ip");
                         })))
-                        .withTooltips(TooltipHandler.of(List.of(Component.literal("Click to copy ip"))))));
+                        .withTooltips(TooltipHandler.of(
+                                List.of(Component.translatable("widget.module.server-scanner.copy-ip"))))));
         ServerData info = cachedPingResult.get(ip);
 
         if (info != null) {
@@ -696,10 +734,14 @@ public class ServerScanner extends BaseModule {
 
     private Component getStatusDisplay(ServerData.State status) {
         return switch (status) {
-            case INITIAL, PINGING -> Component.literal("Pinging...").withStyle(ChatFormatting.WHITE);
-            case UNREACHABLE -> Component.literal("No Connection").withStyle(ChatFormatting.RED);
-            case SUCCESSFUL -> Component.literal("Available").withStyle(ChatFormatting.GREEN);
-            case INCOMPATIBLE -> Component.literal("Outdated").withStyle(ChatFormatting.YELLOW);
+            case INITIAL, PINGING -> Component.translatable("widget.module.server-scanner.status.pinging")
+                    .withStyle(ChatFormatting.WHITE);
+            case UNREACHABLE -> Component.translatable("widget.module.server-scanner.status.unreachable")
+                    .withStyle(ChatFormatting.RED);
+            case SUCCESSFUL -> Component.translatable("widget.module.server-scanner.status.available")
+                    .withStyle(ChatFormatting.GREEN);
+            case INCOMPATIBLE -> Component.translatable("widget.module.server-scanner.status.outdated")
+                    .withStyle(ChatFormatting.YELLOW);
         };
     }
 
@@ -708,9 +750,12 @@ public class ServerScanner extends BaseModule {
             return Component.empty();
         }
         if (serverInfo.players == null) {
-            return Component.literal("加载中...");
+            return Component.translatable("widget.module.server-scanner.loading");
         }
-        return Component.literal(serverInfo.players.online() + "/" + serverInfo.players.max())
+        return Component.translatable(
+                        "widget.module.server-scanner.player-count",
+                        serverInfo.players.online(),
+                        serverInfo.players.max())
                 .withStyle(ChatFormatting.GRAY);
     }
 
@@ -723,8 +768,8 @@ public class ServerScanner extends BaseModule {
 
     private List<Component> getServerInfoHover(ServerData serverInfo) {
         List<Component> list = new ArrayList<>();
-        list.add(Component.literal("服务器协议号:" + serverInfo.protocol));
-        list.add(Component.literal("服务器玩家:"));
+        list.add(Component.translatable("widget.module.server-scanner.protocol-version", serverInfo.protocol));
+        list.add(Component.translatable("widget.module.server-scanner.players"));
         list.addAll(serverInfo.playerList);
         return list;
     }

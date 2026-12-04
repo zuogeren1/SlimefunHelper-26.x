@@ -23,7 +23,8 @@ public class CenterScreen extends GenericScreen {
     @Override
     protected void refreshWidgets() {
         super.refreshWidgets();
-        DrawableWidget dynamic = WidgetUtils.createCenterScreenWidget(widget, this.width, this.height);
+        DrawableWidget dynamic = WidgetUtils.createCenterScreenWidget(
+                widget, this.width, this.height, WidgetUtils.SCREEN_VERTICAL_MARGIN);
         dynamic.addTo(this);
     }
 }

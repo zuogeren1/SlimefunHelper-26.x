@@ -43,14 +43,15 @@ public class ItemEditor extends BaseModule {
         if (stack != null) {
             openEditScreen(stack, null);
         } else {
-            Debug.chat(Component.literal("你必须选择一个物品以打开").withStyle(ChatFormatting.RED));
+            Debug.chat(Component.translatable("message.module.item-editor.select-item-first")
+                    .withStyle(ChatFormatting.RED));
         }
     }
 
     @ApiMethod
     public void openEditScreen(ItemStack item, Consumer<ItemStack> callback) {
-        if (item.count() == 0) {
-            Debug.chat(Component.literal("你不能打开空物品的编辑器!"));
+        if (item.isEmpty()) {
+            Debug.chat(Component.translatable("message.module.item-editor.cannot-edit-empty-item"));
             return;
         }
         ScreenAccess.of(new ItemEditScreen(Component.empty(), item, callback)).openFromCurrent();

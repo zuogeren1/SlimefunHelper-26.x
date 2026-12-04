@@ -164,6 +164,30 @@ public class FileTreeWidget extends SubScreenWidget {
         return root;
     }
 
+    /** Expands the directory and its ancestors from the root. */
+    public void setExpandedDirectory(File directory) {
+        Path path = Objects.requireNonNull(directory).toPath().toAbsolutePath().normalize();
+        Path rootPath = root.toPath();
+        if (!path.startsWith(rootPath) || !Files.isDirectory(path)) {
+            throw new IllegalArgumentException("Expanded directory must exist inside the file tree root: " + directory);
+        }
+        expanded.clear();
+        for (Path current = path; current != null && current.startsWith(rootPath); current = current.getParent()) {
+            expanded.add(current.toFile());
+        }
+        requestDiskRefresh();
+    }
+
+    /** Selects an existing entry inside the root. */
+    public void setSelectedFile(File file) {
+        Path path = Objects.requireNonNull(file).toPath().toAbsolutePath().normalize();
+        if (!path.startsWith(root.toPath()) || !Files.exists(path)) {
+            throw new IllegalArgumentException("Selected file must exist inside the file tree root: " + file);
+        }
+        resetClickSequence();
+        select(path.toFile(), Files.isDirectory(path));
+    }
+
     @Nullable
     public File getSelectedFile() {
         return selectedEntry == null ? null : selectedEntry.file();

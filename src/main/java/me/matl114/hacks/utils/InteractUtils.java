@@ -175,10 +175,15 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
+/** Predicts block placement and interaction outcomes from the current world and held item. */
 public class InteractUtils {
     private static final Minecraft mc = Minecraft.getInstance();
     private static final Predicate<ItemStack> ALWAYS_TRUE = stack -> true;
 
+    /**
+     * Calculates the placement state for {@code block} using its item and the supplied hit. Returns
+     * {@code null} when the block has no {@link BlockItem} or its placement context is rejected.
+     */
     @Nullable
     public static BlockState getBlockPlacement(Block block, Player player, Level world, BlockHitResult blockHitResult) {
         Item blockItem = block.asItem();
@@ -187,6 +192,7 @@ public class InteractUtils {
                 : null;
     }
 
+    /** Returns the placement state calculated from the block item's placement context, or {@code null}. */
     @Nullable
     public static BlockState getBlockPlacement(
             BlockItem blockItem, Player player, Level world, BlockHitResult blockHitResult) {
@@ -196,6 +202,7 @@ public class InteractUtils {
         return placement == null ? null : blockItem.getPlacementState(placement);
     }
 
+    /** Calculates the placement state for the supplied hand stack, or {@code null} if it is not a block item. */
     @Nullable
     public static BlockState getBlockPlacement(
             Player player, InteractionHand hand, ItemStack stack, BlockHitResult hitResult) {
@@ -203,7 +210,7 @@ public class InteractUtils {
                 ? blockItem.getPlacementState(new BlockPlaceContext(player, hand, stack, hitResult))
                 : null;
     }
-    // should equals getBlockPlacement(STONE) != null
+    /** Tests whether a stone block can be placed at {@code pos} for the player in their current world. */
     public static boolean canCubePlace(Player player, BlockPos pos) {
         // cube
         Level world = player.level();
@@ -211,19 +218,21 @@ public class InteractUtils {
         return state.canSurvive(world, pos)
                 && world.isUnobstructed(state, pos, CollisionContext.placementContext(player));
     }
-    // should equals getBlockPlacement(state.getBlock) != null
+    /** Tests the state's placement and collision rules at {@code pos} for the player. */
     public static boolean canBlockPlace(Player player, BlockPos pos, BlockState state) {
         Level world = player.level();
         return state.canSurvive(world, pos)
                 && world.isUnobstructed(state, pos, CollisionContext.placementContext(player));
     }
 
+    /** Returns the target position chosen by a main-hand stone placement context for this hit. */
     public static BlockPos getCurrentPlacePos(Player player, BlockHitResult blockHitResult) {
         BlockPlaceContext placement =
                 new BlockPlaceContext(player, InteractionHand.MAIN_HAND, new ItemStack(Blocks.STONE), blockHitResult);
         return placement.getClickedPos();
     }
 
+    /** Returns the target position chosen by this block item's placement context, or {@code null} if rejected. */
     @Nullable
     public static BlockPos getCurrentPlacePos(BlockItem blockItem, Player player, BlockHitResult blockHitResult) {
         BlockPlaceContext placement =
@@ -232,18 +241,18 @@ public class InteractUtils {
         return placement == null ? null : placement.getClickedPos();
     }
 
+    /** Resolves the stone placement position from the hit and tests whether that position can hold a block. */
     public static boolean canCubePlace(Player player, BlockHitResult state) {
         BlockPos pos = getCurrentPlacePos(player, state);
         return canCubePlace(player, pos);
     }
 
-    public static InteractionResult simulateInteract(EntityHitResult entityHitResult) {
-        // 1.21.11 这里先做「带命中点」交互，不被接受时回退做「不带命中点」的
-        // interactEntity(player, entity, hand)。但 26.2 的 MultiPlayerGameMode
-        // 已删掉 3 参版本（javap 确认只剩 interact(Player, Entity, EntityHitResult, InteractionHand)），
-        // 旧回退语义无法照搬。移植时误把同一调用复制了一遍，导致首次交互被拒时
-        // 会重复发 ServerboundInteractPacket 并再次执行本地交互副作用。
-        // 按 InteractionTasks.interactEntity 的同批处理方式：去掉该回退分支。
+    /**
+     * Simulates the local player's main-hand entity interaction at the hit location. Applies any
+     * client swing requested by the returned success result and returns the final
+     * {@link InteractionResult}.
+     */
+    public static InteractionResult simulateInteractEntity(EntityHitResult entityHitResult) {
         InteractionResult actionResult = mc.gameMode.interact(
                 mc.player, entityHitResult.getEntity(), entityHitResult, InteractionHand.MAIN_HAND);
 
@@ -260,14 +269,39 @@ public class InteractUtils {
         return actionResult;
     }
 
-    /**
-     * 上游 1.1.7.2 新增的重载，签名与上游一致（EntityHitResult）。
-     * 委托到既有 simulateInteract，不重复实现交互副作用。
-     */
-    public static InteractionResult simulateInteractEntity(EntityHitResult entityHitResult) {
-        return simulateInteract(entityHitResult);
+    /** Delegates to {@link #simulateInteractEntity(EntityHitResult)} for existing callers. */
+    public static InteractionResult simulateInteract(EntityHitResult entityHitResult) {
+        return simulateInteractEntity(entityHitResult);
     }
 
+    /**
+     * Uses the local player's stack in {@code hand}, unless it is cooling down. Applies a successful
+     * result's replacement hand stack and returns the item's {@link InteractionResult}; cooldown returns
+     * {@link InteractionResult#PASS}.
+     */
+    public static InteractionResult simulateInteractItem(InteractionHand hand) {
+        ItemStack itemStack = mc.player.getItemInHand(hand);
+        if (mc.player.getCooldowns().isOnCooldown(itemStack)) {
+            return InteractionResult.PASS;
+        }
+        InteractionResult actionResult = itemStack.use(mc.level, mc.player, hand);
+        ItemStack itemStack2;
+        if (actionResult instanceof InteractionResult.Success) {
+            InteractionResult.Success success = (InteractionResult.Success) actionResult;
+            itemStack2 = Objects.requireNonNullElseGet(success.heldItemTransformedTo(), () -> {
+                return mc.player.getItemInHand(hand);
+            });
+        } else {
+            itemStack2 = mc.player.getItemInHand(hand);
+        }
+
+        if (itemStack2 != itemStack) {
+            mc.player.setItemInHand(hand, itemStack2);
+        }
+        return actionResult;
+    }
+
+    /** Swings the local player's hand only when the result requests a client-side swing. */
     public static void swingHandIfSuccess(InteractionResult actionResult3, InteractionHand hand) {
         if (actionResult3 instanceof InteractionResult.Success) {
             InteractionResult.Success success3 = (InteractionResult.Success) actionResult3;
@@ -281,6 +315,7 @@ public class InteractUtils {
         }
     }
 
+    /** Returns whether this stack has a use action that can be held, including supported weapon types. */
     public static boolean canHoldUse(ItemStack stack) {
         return stack.has(DataComponents.CONSUMABLE)
                 || stack.has(DataComponents.BLOCKS_ATTACKS)
@@ -288,8 +323,10 @@ public class InteractUtils {
                 || stack.getUseDuration(mc.player) > 0;
     }
 
+    /** Lazily populated set of block types this helper treats as potentially consuming a block interaction. */
     public static Set<Block> STATE_MAY_INTERACT = null;
 
+    /** Tests whether a shulker box can open now: an active animation passes; otherwise its expanded box must be clear. */
     public static boolean canShulkerOpen(Level world, BlockPos pos, BlockState state) {
         BlockEntity blockEntity = world.getBlockEntity(pos);
         if (blockEntity instanceof ShulkerBoxBlockEntity shulkerBoxBlockEntity) {
@@ -303,10 +340,12 @@ public class InteractUtils {
         return world.noCollision(box);
     }
 
+    /** Returns whether the block above an ender chest is not a solid obstruction. */
     public static boolean canEnderChestOpen(Level world, BlockPos pos) {
         return !world.getBlockState(pos.above()).isRedstoneConductor(world, pos.above());
     }
 
+    /** Returns whether this is an unblocked chest, including both halves of a double chest. */
     public static boolean canChestOpen(Level world, BlockPos pos, BlockState state) {
         if (!(state.getBlock() instanceof ChestBlock)) {
             return false;
@@ -323,6 +362,10 @@ public class InteractUtils {
         return true;
     }
 
+    /**
+     * Predicts whether a respawn anchor would explode under this world's dimension rules. This
+     * checks dimension behavior only; it does not inspect the anchor's charge or held item.
+     */
     public static boolean canRespawnAnchorExplode(Level world) {
         String worldName = world.dimension().identifier().toString();
         if (Objects.equals(worldName, "minecraft:overworld") || Objects.equals(worldName, "minecraft:the_end")) {
@@ -366,10 +409,15 @@ public class InteractUtils {
         return !leashables.isEmpty();
     }
 
+    /** Returns whether the block state can create a screen-handler factory at this position. */
     public static boolean canBlockOpenScreen(Level world, BlockState state, BlockPos pos) {
         return state.getMenuProvider(world, pos) != null;
     }
 
+    /**
+     * Checks whether interacting with this block can open a screen, including chest, shulker,
+     * ender-chest, and lectern-specific obstruction or state rules.
+     */
     public static boolean canOpenScreen(Level world, Player player, BlockPos pos, BlockState state) {
         Block block = state.getBlock();
         if (block instanceof ChestBlock) {
@@ -389,23 +437,24 @@ public class InteractUtils {
     }
 
     /**
-     * 上游 1.1.7.2 的新名（isInteractAcceptable -> isInteractOnBlockAcceptable）。
-     * 我方保留既有名不动（全仓数十处调用），这里只新增同名重载并委托，避免大规模改名风险。
+     * Predicts whether a block interaction can consume the default action when the hand is empty.
+     * This is a rule-based check, not an interaction or placement simulation.
      */
     public static boolean isInteractOnBlockAcceptable(
             Level world, Player player, BlockPos pos, BlockState state) {
         return isInteractAcceptable(world, player, pos, state);
     }
 
-    public static boolean isInteractOnBlockAcceptable(
-            Level world, Player player, BlockPos pos, BlockState state, ItemStack interactStack) {
-        return isInteractAcceptable(world, player, pos, state, interactStack);
-    }
-
     public static boolean isInteractAcceptable(Level world, Player player, BlockPos pos, BlockState state) {
-        return isInteractAcceptable(world, player, pos, state, ItemStack.EMPTY);
+        return isInteractOnBlockAcceptable(world, player, pos, state, ItemStack.EMPTY);
     }
 
+    public static boolean isInteractAcceptable(
+            Level world, Player player, BlockPos pos, BlockState state, ItemStack interactStack) {
+        return isInteractOnBlockAcceptable(world, player, pos, state, interactStack);
+    }
+
+    /** Blocks this helper recognizes as shovel-interactable when the block above is air. */
     public static final Set<Block> shovelBlocks = new HashSet<>();
 
     static {
@@ -417,7 +466,12 @@ public class InteractUtils {
         shovelBlocks.add(Blocks.ROOTED_DIRT);
     }
 
-    public static boolean isInteractAcceptable(
+    /**
+     * Predicts whether interaction with {@code state} is accepted for {@code interactStack}. The
+     * result covers known block/item combinations and known state-interactive blocks; it does not
+     * perform the interaction.
+     */
+    public static boolean isInteractOnBlockAcceptable(
             Level world, Player player, BlockPos pos, BlockState state, ItemStack interactStack) {
         Block block = state.getBlock();
         if (block instanceof RespawnAnchorBlock) {
@@ -595,6 +649,7 @@ public class InteractUtils {
         return STATE_MAY_INTERACT.contains(block);
     }
 
+    /** Mutable set reserved for entity classes treated as interactable; currently initialized empty. */
     public static final Set<Class<? extends Entity>> ENTITY_MAY_INTERACT;
 
     static {
@@ -602,7 +657,21 @@ public class InteractUtils {
         ENTITY_MAY_INTERACT = result;
     }
 
-    public static boolean isInteractAcceptable(Level world, Player player, Entity entity, ItemStack interactStack) {
+    /**
+     * Delegates to {@link #isInteractAtEntityAcceptable(Level, Player, Entity, ItemStack)} for
+     * existing call sites.
+     */
+    public static boolean isInteractAcceptable(
+            Level world, Player player, Entity entity, ItemStack interactStack) {
+        return isInteractAtEntityAcceptable(world, player, entity, interactStack);
+    }
+
+    /**
+     * Predicts whether the player can use the held item on the entity. Returns false for missing
+     * inputs, spectator players, or dead entities; a {@code null} stack is treated as empty.
+     */
+    public static boolean isInteractAtEntityAcceptable(
+            Level world, Player player, Entity entity, ItemStack interactStack) {
         if (world == null || player == null || entity == null) {
             return false;
         }
@@ -803,6 +872,10 @@ public class InteractUtils {
         return false;
     }
 
+    /**
+     * Predicts a location-specific interaction. Currently this path handles armor-stand equipment
+     * slots only; {@code hitPos} is used to choose the slot when removing equipment.
+     */
     public static boolean isInteractAtAcceptable(
             Level world, Player player, Entity entity, Vec3 hitPos, ItemStack interactStack) {
         if (world == null || player == null || entity == null || hitPos == null) {
@@ -846,7 +919,17 @@ public class InteractUtils {
         return false;
     }
 
+    /** Delegates to {@link #isInteractItemAcceptable(Level, Player, ItemStack)} for existing call sites. */
     public static boolean isInteractAcceptable(Level world, Player player, ItemStack interactStack) {
+        return isInteractItemAcceptable(world, player, interactStack);
+    }
+
+    /**
+     * Predicts whether a non-empty, enabled, non-cooling-down item can be used by the player. The
+     * check follows consumable, equippable, weapon, projectile, and supported utility-item rules;
+     * it does not call the item's use method.
+     */
+    public static boolean isInteractItemAcceptable(Level world, Player player, ItemStack interactStack) {
         if (world == null || player == null || interactStack == null || interactStack.isEmpty()) {
             return false;
         }
@@ -946,14 +1029,21 @@ public class InteractUtils {
         return slot != EquipmentSlot.BODY && slot != EquipmentSlot.SADDLE && armorStand.canUseSlot(slot);
     }
 
+    /**
+     * Returns whether block interaction should take precedence over placement for this hit entry.
+     * Returns {@code false} for a null entry; otherwise returns
+     * {@code player.isSecondaryUseActive() || !entry.flag()}.
+     */
     public static boolean canInteractAndPlace(Player player, FlagEntry<BlockHitResult> sneak) {
         return sneak != null && (player.isSecondaryUseActive() || !sneak.flag());
     }
 
+    /** Returns whether interaction should take precedence over placement for the supplied flag. */
     public static boolean canInteractAndPlace(Player player, boolean flag) {
         return player.isSecondaryUseActive() || !flag;
     }
 
+    /** Returns true when the states are equal or at least one supported interaction step leads toward the target. */
     public static boolean canBeReplaceTo(BlockState fromState, BlockState toState) {
         if (fromState == null || toState == null) {
             return false;
@@ -965,6 +1055,11 @@ public class InteractUtils {
         return !getNextInteractionStep(fromState, toState).isEmpty();
     }
 
+    /**
+     * Lists supported one-interaction transitions from {@code fromState} toward {@code toState}.
+     * Each pair contains a possible next block state and a predicate describing which held stacks
+     * can cause that transition. Returns an empty set for null states or unsupported transitions.
+     */
     public static Set<Pair<BlockState, Predicate<ItemStack>>> getNextInteractionStep(
             BlockState fromState, BlockState toState) {
         Set<Pair<BlockState, Predicate<ItemStack>>> result = new HashSet<>();

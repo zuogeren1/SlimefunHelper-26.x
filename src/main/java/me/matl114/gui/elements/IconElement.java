@@ -21,6 +21,10 @@ public abstract class IconElement extends BoxElement {
     @Setter
     protected Color shaderColor = Color.WHITE;
 
+    @Getter
+    @Setter
+    private int guiTextureInset;
+
     public abstract boolean isActive();
 
     public abstract IconElement setActive(boolean active);
@@ -132,7 +136,15 @@ public abstract class IconElement extends BoxElement {
         Identifier id = getTextureId(context, element, highlight);
         if (id != null) {
             if (drawGuiTexture()) {
-                context.drawGuiTexture(id, 0, 0, element.getTextureWidth(), element.getTextureHeight());
+                int inset = Math.max(
+                        0,
+                        Math.min(guiTextureInset, Math.min(element.getTextureWidth(), element.getTextureHeight()) / 2));
+                context.drawGuiTexture(
+                        id,
+                        inset,
+                        inset,
+                        element.getTextureWidth() - 2 * inset,
+                        element.getTextureHeight() - 2 * inset);
             } else {
                 context.drawTexturedQuad(
                         id, 0, element.getTextureWidth(), 0, element.getTextureHeight(), 0, 0, 1, 0, 1);

@@ -20,7 +20,6 @@ import me.matl114.gui.elements.IconElement;
 import me.matl114.gui.elements.LabelElement;
 import me.matl114.gui.elements.MultiLineTextElement;
 import me.matl114.gui.interfaces.ElementFactory;
-import me.matl114.gui.presets.lists.ListEntryWidgetController;
 import me.matl114.gui.presets.single.CenterScreen;
 import me.matl114.gui.presets.single.ConfirmingWidgetScreen;
 import me.matl114.hacks.api.BaseModule;
@@ -111,15 +110,19 @@ public class ConnectionProxy extends BaseModule {
         int indexList = proxyList.selected();
         MutableObject<MutableRecord> index = new MutableObject<>(
                 (indexList >= 0 && indexList < currentList.size()) ? currentList.get(indexList) : null);
-        ListEntryWidgetController controller = ListEntryWidgetController.mutable(
-                currentList,
-                () -> MutableRecord.of(ProxyEntry.KEYS, ProxyEntry.EMPTY),
-                (v) -> createEditRenderHandler(v, index, factory),
-                30,
-                220);
         ConfirmingWidgetScreen confirmScreen = new ConfirmingWidgetScreen(
                 Component.translatable("widget.connection-proxy.proxy-list-editor.title"),
-                (screen) -> new ListModifyWidget(controller, 0, 0, 330, screen.getContentHeight()),
+                (screen) -> new ListModifyWidget<>(
+                        currentList,
+                        () -> MutableRecord.of(ProxyEntry.KEYS, ProxyEntry.EMPTY),
+                        (elementFactory, value) -> createEditRenderHandler(value, index, elementFactory),
+                        30,
+                        220,
+                        factory,
+                        0,
+                        0,
+                        330,
+                        screen.getContentHeight()),
                 () -> true,
                 () -> {
                     List<ProxyEntry> newProxies = currentList.stream()

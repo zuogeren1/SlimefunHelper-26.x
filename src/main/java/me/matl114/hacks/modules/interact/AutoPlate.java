@@ -228,8 +228,10 @@ public class AutoPlate extends BaseModule {
                 if (!InteractionTasks.canHandleInteract(mode.get(), blockHitResult.val())) break;
                 if (InvExtra.INSTANCE.swapItemToHotbarCache(supplyBlock) == null) break;
                 boolean completed = useBlockRotate.get()
-                        ? BlockRotate.INSTANCE.handleYawDeceivePlace(
-                                mode.get(), blockHitResult.val(), InteractionHand.MAIN_HAND, state, swingHand.get())
+                        ? BlockRotate.INSTANCE
+                                .handleYawDeceivePlace(
+                                        mode.get(), blockHitResult.val(), InteractionHand.MAIN_HAND, state, swingHand.get())
+                                .isFinished()
                         : InteractionTasks.handlePlaceMode(
                                         mode.get(), blockHitResult.val(), InteractionHand.MAIN_HAND, swingHand.get())
                                 .isFinished();

@@ -97,8 +97,7 @@ public class FastInv extends BaseModule {
                             }
                             final int idx = re;
                             InvTasks.getClickExecutor().execute(() -> {
-                                if (mc.gameMode == null
-                                        || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                                if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                                     return false;
                                 }
                                 ItemStack stack = sl.getItem();
@@ -108,7 +107,8 @@ public class FastInv extends BaseModule {
                                     return false;
                                 }
 
-                                InvTasks.clickSlotAsync(idx, 0, ContainerInput.QUICK_MOVE);
+                                mc.gameMode.handleContainerInput(
+                                        handler.containerId, idx, 0, ContainerInput.QUICK_MOVE, mc.player);
                                 return true;
                             });
                         }
@@ -147,8 +147,7 @@ public class FastInv extends BaseModule {
                         ItemStack cleanedStack = ItemStackUtils.getCleanedItem(template, false, false);
                         var slots = handled.getMenu().slots;
                         InvTasks.getClickExecutor().execute(() -> {
-                            if (mc.gameMode == null
-                                    || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                            if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                                 return false;
                             }
                             if (handler.getCarried().isEmpty()) {
@@ -158,19 +157,20 @@ public class FastInv extends BaseModule {
                             if (!ItemStack.isSameItem(stack, cleanedStack)
                                     || !ItemStack.isSameItemSameComponents(
                                             ItemStackUtils.getCleanedItem(stack, false, false), cleanedStack)) {
-                                InvTasks.clickSlotAsync(index, 0, ContainerInput.PICKUP);
-                                InvTasks.clickSlotAsync(-999, 0, ContainerInput.PICKUP);
+                                mc.gameMode.handleContainerInput(
+                                        handler.containerId, index, 0, ContainerInput.PICKUP, mc.player);
+                                mc.gameMode.handleContainerInput(
+                                        handler.containerId, -999, 0, ContainerInput.PICKUP, mc.player);
                                 return true;
                             }
-                            InvTasks.clickSlotAsync(-999, 0, ContainerInput.PICKUP);
+                            mc.gameMode.handleContainerInput(handler.containerId, -999, 0, ContainerInput.PICKUP, mc.player);
                             return true;
                         });
                         for (var re = 0; re < slots.size(); re++) {
                             Slot sl = slots.get(re);
                             final int idx = re;
                             InvTasks.getClickExecutor().execute(() -> {
-                                if (mc.gameMode == null
-                                        || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                                if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                                     return false;
                                 }
                                 ItemStack stack = sl.getItem();
@@ -180,7 +180,8 @@ public class FastInv extends BaseModule {
                                     return false;
                                 }
 
-                                InvTasks.clickSlotAsync(idx, 1, ContainerInput.THROW);
+                                mc.gameMode.handleContainerInput(
+                                        handler.containerId, idx, 1, ContainerInput.THROW, mc.player);
                                 return true;
                             });
                         }
@@ -194,7 +195,7 @@ public class FastInv extends BaseModule {
 
     public void takeAll() {
         if (checkNull()) return;
-        AbstractContainerMenu nowScreen = InvTasks.getCurrentServerScreenHandler(mc.player);
+        AbstractContainerMenu nowScreen = InvTasks.getCurrentHandler();
         if (!(nowScreen instanceof InventoryMenu)) {
             AbstractContainerMenu handler = nowScreen;
             for (int i = 0; i < handler.slots.size(); i++) {
@@ -202,13 +203,13 @@ public class FastInv extends BaseModule {
                 if (!(slot.container instanceof Inventory)) {
                     final int index = i;
                     InvTasks.getClickExecutor().execute(() -> {
-                        if (mc.gameMode == null
-                                || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                        if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                             return false;
                         }
                         ItemStack stack = slot.getItem();
-                        if (enableEmptyClick.get() || !stack.isEmpty()) {
-                            InvTasks.clickSlotAsync(index, 1, ContainerInput.QUICK_MOVE);
+                        if (enableEmptyClick.get() || canMoveToOtherSide(handler, stack, true)) {
+                            mc.gameMode.handleContainerInput(
+                                    handler.containerId, index, 1, ContainerInput.QUICK_MOVE, mc.player);
                             return true;
                         } else {
                             return false;
@@ -221,7 +222,7 @@ public class FastInv extends BaseModule {
 
     public void saveAll() {
         if (checkNull()) return;
-        AbstractContainerMenu nowScreen = InvTasks.getCurrentServerScreenHandler(mc.player);
+        AbstractContainerMenu nowScreen = InvTasks.getCurrentHandler();
         if (!(nowScreen instanceof InventoryMenu)) {
             AbstractContainerMenu handler = nowScreen;
             for (int i = 0; i < handler.slots.size(); i++) {
@@ -229,13 +230,13 @@ public class FastInv extends BaseModule {
                 if (slot.container instanceof Inventory) {
                     final int index = i;
                     InvTasks.getClickExecutor().execute(() -> {
-                        if (mc.gameMode == null
-                                || InvTasks.getCurrentServerScreenHandler(mc.player) != handler) {
+                        if (mc.gameMode == null || InvTasks.getCurrentHandler() != handler) {
                             return false;
                         }
                         ItemStack stack = slot.getItem();
-                        if (enableEmptyClick.get() || !stack.isEmpty()) {
-                            InvTasks.clickSlotAsync(index, 1, ContainerInput.QUICK_MOVE);
+                        if (enableEmptyClick.get() || canMoveToOtherSide(handler, stack, false)) {
+                            mc.gameMode.handleContainerInput(
+                                    handler.containerId, index, 1, ContainerInput.QUICK_MOVE, mc.player);
                             return true;
                         } else {
                             return false;
@@ -244,5 +245,18 @@ public class FastInv extends BaseModule {
                 }
             }
         }
+    }
+
+    private boolean canMoveToOtherSide(AbstractContainerMenu handler, ItemStack stack, boolean toPlayerInventory) {
+        return !stack.isEmpty()
+                && handler.slots.stream().anyMatch(slot -> {
+                    ItemStack target = slot.getItem();
+                    return (slot.container instanceof Inventory) == toPlayerInventory
+                            && (target.isEmpty()
+                                    ? slot.mayPlace(stack)
+                                    : stack.isStackable()
+                                            && target.getCount() < slot.getMaxStackSize(target)
+                                            && ItemStack.isSameItemSameComponents(stack, target));
+                });
     }
 }

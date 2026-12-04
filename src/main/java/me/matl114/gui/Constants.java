@@ -14,7 +14,7 @@ public interface Constants {
     // fixme: value wrong
     Color SLOT_COLOR = new Color(139, 139, 139);
     ////    Color SLOT_HIGHLIGHT =;
-    //    Colors.
+    //    CommonColors.
     // fixme : value wrong
     Color SLOT_HIGHLIGHT_COLOR = new Color(128, 128, 128);
     int SLOT_HIGHLIGHT_INT = -2130706433;
@@ -26,6 +26,8 @@ public interface Constants {
     public static final Identifier LIST_TAG_SPRITE = MainPlugin.identifier("gui/list_tag");
 
     public static final Identifier EDITOR_SPRITE = MainPlugin.identifier("gui/editor");
+
+    public static final Identifier RUN_SPRITE = MainPlugin.identifier("gui/run");
 
     public static final Identifier REMOVE_SPRITE = MainPlugin.identifier("gui/remove");
 

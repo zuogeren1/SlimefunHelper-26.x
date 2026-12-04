@@ -3,19 +3,22 @@ package me.matl114.hacks.modules.interact;
 import com.mojang.datafixers.util.Pair;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.AllArgsConstructor;
 import me.matl114.accessors.access.PlayerMoveC2SPacketAccess;
 import me.matl114.accessors.access.KeyBindAccess;
+import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.impl.EventContainer;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.api.ModulePreset;
+import me.matl114.hacks.modules.combat.Attack;
+import me.matl114.hacks.modules.mine.MineExtra;
 import me.matl114.managers.command.MainCommand;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.gui.basic.DrawableWidget;
-import me.matl114.hacks.CombatTasks;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
@@ -26,6 +29,7 @@ import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;
+import me.matl114.managers.config.IntRef;
 import me.matl114.utils.*;
 import me.matl114.utils.collections.IndexEntry;
 import me.matl114.utils.commands.commandGroup.SubCommand;
@@ -41,6 +45,7 @@ import me.matl114.utils.commands.params.types.EntitySelector;
 import me.matl114.utils.commands.params.types.ExecutePos;
 import me.matl114.utils.commands.params.types.ExecuteRotation;
 import me.matl114.versioned.api.VItem;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -52,6 +57,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
@@ -62,6 +68,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.stream.Streams;
@@ -76,7 +85,8 @@ public class InteractTweaks extends BaseModule {
     private static final List<String> HAND_TABS = List.of("mainhand", "offhand");
     private static final List<String> SCHEDULE_TABS = List.of("once", "inf", "1", "4", "10", "20");
     private static final List<String> USE_TARGET_HEAD_TABS = List.of("look", "pos", "entity");
-    private static final List<String> HELP_DISPATCH_TABS = List.of("useitem", "attack", "holduse");
+    private static final List<String> HELP_DISPATCH_TABS =
+            List.of("useitem", "attack", "holduse", "interactentity", "useitemon");
     private static final String USEITEM_HELP =
             "[hand|item_id] [once|inf|interval] [delay] <look|pos|entity> [pitch yaw|pos参数|@entity] 提交使用物品请求";
     private static final String ATTACK_HELP = "entity|block 提交攻击请求";
@@ -84,10 +94,17 @@ public class InteractTweaks extends BaseModule {
     private static final String ATTACK_BLOCK_HELP = "[hand|item_id] [once|inf|interval] [delay] <pos参数> 提交挖掘请求";
     private static final String HOLD_USEITEM_HELP =
             "[hand|item_id] [once|inf|interval] [delay] [release_ticks] 提交持续使用物品请求";
+    private static final String INTERACT_ENTITY_HELP = "[hand|item_id] [once|inf|interval] [delay] <@entity> 提交右键实体请求";
+    private static final String USE_ITEM_ON_HELP = "[hand|item_id] [once|inf|interval] [delay] <pos参数> 提交右键方块请求";
     private static final String LIST_HELP = "显示当前循环交互请求";
     private static final String CANCEL_HELP = "<id|all> 取消指定或全部循环交互请求";
     private static final String CLEAR_HELP = "取消全部循环交互请求";
-    private static final String HELP_HELP = "[useitem|attack|holduse] 显示交互指令帮助";
+    private static final String HELP_HELP = "[useitem|attack|holduse|interactentity|useitemon] 显示交互指令帮助";
+
+    private static final String AUTO_LEFT_CLICK_ID = "auto_leftclick";
+    private static final String AUTO_LEFT_HOLD_ID = "auto_lefthold";
+    private static final String AUTO_RIGHT_CLICK_ID = "auto_rightclick";
+    private static final String AUTO_USE_ID = "auto_use";
 
     public final ModulePath module = makePath(Configs.INTERACT_CONFIG, "interaction-tweaks.interact-manager");
 
@@ -123,6 +140,57 @@ public class InteractTweaks extends BaseModule {
     public final EnumRef<GhostHandMode> ghostHand = builder(module.add("ghost-hand-mode"), GhostHandMode.class)
             .defaultValue(GhostHandMode.INV_SWAP)
             .build();
+    public final ModulePath autoInteract = module.add("auto-interact");
+
+    public final FlagRef autoLeftClick =
+            flagBuilder(autoInteract.add("left-click")).build();
+
+    public final IntRef autoLeftClickDelay = intBuilder(autoInteract.add("left-click-delay"))
+            .defaultValue(20)
+            .validator(Configs.INT_POSITIVE)
+            .build();
+
+    public final FlagRef autoLeftHold =
+            flagBuilder(autoInteract.add("left-hold")).build();
+
+    public final IntRef autoLeftHoldDelay = intBuilder(autoInteract.add("left-hold-delay"))
+            .defaultValue(40)
+            .validator(Configs.INT_POSITIVE)
+            .build();
+
+    public final IntRef autoLeftHoldTicks = intBuilder(autoInteract.add("left-hold-ticks"))
+            .defaultValue(20)
+            .validator(Configs.INT_POSITIVE)
+            .build();
+
+    public final FlagRef autoRightClick =
+            flagBuilder(autoInteract.add("right-click")).build();
+
+    public final IntRef autoRightClickDelay = intBuilder(autoInteract.add("right-click-delay"))
+            .defaultValue(20)
+            .validator(Configs.INT_POSITIVE)
+            .build();
+
+    public final FlagRef autoRightClickOffhand =
+            flagBuilder(autoInteract.add("right-click-offhand")).build();
+
+    public final FlagRef autoUse = flagBuilder(autoInteract.add("use")).build();
+
+    public final IntRef autoUseDelay = intBuilder(autoInteract.add("use-delay"))
+            .defaultValue(40)
+            .validator(Configs.INT_POSITIVE)
+            .build();
+
+    public final IntRef autoUseTicks = intBuilder(autoInteract.add("use-ticks"))
+            .defaultValue(20)
+            .validator(Configs.INT_POSITIVE)
+            .build();
+
+    public final FlagRef autoUseOffhand =
+            flagBuilder(autoInteract.add("use-offhand")).build();
+
+    private final Map<String, List<Object>> autoInteractSnapshots = new HashMap<>();
+    private final Set<KeyMapping> pendingKeyRelease = new HashSet<>();
     private final Map<String, InteractRequest> runningRequests = new LinkedHashMap<>();
     private long requestCounter = 0L;
 
@@ -165,7 +233,9 @@ public class InteractTweaks extends BaseModule {
             me.matl114.gui.interfaces.ElementFactory factory) {
         super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
         acceptor.accept(factory.createTitle("widget.interact-manager.command", 0, dblank, dx, dy));
+        acceptor.accept(factory.createTitle("widget.interact-manager.interact-command", 0, dblank, dx, dy));
         acceptor.accept(factory.createTitle("widget.attack.attack.use-argument", 0, dblank, dx, dy));
+        acceptor.accept(factory.createTitle("widget.interact.interact-all.use-argument", 0, dblank, dx, dy));
     }
 
     public void onServerLeave() {
@@ -176,8 +246,23 @@ public class InteractTweaks extends BaseModule {
         clearRunningRequests(null);
     }
 
-    int holdUseTick = -1;
-    Runnable holdUseCallback = null;
+    private final HoldUseTransaction holdUse = new HoldUseTransaction();
+    private final HoldAttackTransaction holdAttack = new HoldAttackTransaction();
+
+    private static class HoldUseTransaction {
+        int ticks = -1;
+        Runnable callback;
+    }
+
+    private static class HoldAttackTransaction {
+        int ticks = -1;
+        boolean startedThisTick;
+        AttackHoldContext context;
+
+        void cancelBlockBreak() {
+            if (context != null) context.cancelBlockBreak();
+        }
+    }
 
     public void onPreInputEventLow() {
         duringInputEvent = true;
@@ -187,8 +272,9 @@ public class InteractTweaks extends BaseModule {
         duringInputEvent = false;
     }
 
-    public void onInputEvent() {
+    public void onInputEvent(Event<Void> event) {
         if (checkNull()) return;
+        syncAutoInteractRequests();
         duringCommand = true;
         try {
             var iter = runningRequests.entrySet().iterator();
@@ -206,25 +292,100 @@ public class InteractTweaks extends BaseModule {
                 }
             }
             // hold use actions
-            if (holdUseTick == 0 || (holdUseTick > 0 && !mc.player.isUsingItem())) {
-                holdUseTick = -1;
+            if (holdUse.ticks == 0 || (holdUse.ticks > 0 && !mc.player.isUsingItem())) {
+                holdUse.ticks = -1;
                 KeyBindAccess.of(mc.options.keyUse).resetKeyState();
-                if (holdUseCallback != null) {
-                    holdUseCallback.run();
-                    holdUseCallback = null;
+                // force run one tick of input
+                event.cancel(false);
+                if (holdUse.callback != null) {
+                    holdUse.callback.run();
+                    holdUse.callback = null;
                 }
-            } else if (holdUseTick > 0) {
-                holdUseTick--;
+            } else if (holdUse.ticks > 0) {
+                holdUse.ticks--;
                 mc.options.keyUse.setDown(true);
             }
+            // hold attack actions
+            if (holdAttack.ticks == 0) {
+                holdAttack.ticks = -1;
+                holdAttack.cancelBlockBreak();
+                holdAttack.context = null;
+            } else if (holdAttack.ticks > 0) {
+                if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+                    if (!holdAttack.startedThisTick && holdAttack.context != null) {
+                        holdAttack.context.updateBlockBreak(hit.getBlockPos());
+                    }
+                } else {
+                    holdAttack.cancelBlockBreak();
+                }
+                if (!holdAttack.startedThisTick) holdAttack.ticks--;
+            }
         } finally {
+            holdAttack.startedThisTick = false;
             duringCommand = false;
         }
         duringVanillaInput = true;
     }
 
     public void onPostInputEvent() {
+        for (KeyMapping key : pendingKeyRelease) {
+            if (mc.options != null) {
+                if (key == mc.options.keyUse && holdUse.ticks > 0) {
+                    continue;
+                }
+            }
+            KeyBindAccess.of(key).resetKeyState();
+        }
+        pendingKeyRelease.clear();
         duringVanillaInput = false;
+    }
+
+    private void syncAutoInteractRequests() {
+        syncAutoRequest(
+                AUTO_LEFT_CLICK_ID,
+                autoLeftClick.get(),
+                autoLeftClickDelay.get(),
+                0,
+                false,
+                () -> new KeyClickContext(mc.options.keyAttack, "leftclick"));
+        syncAutoRequest(
+                AUTO_LEFT_HOLD_ID,
+                autoLeftHold.get(),
+                autoLeftHoldDelay.get(),
+                autoLeftHoldTicks.get(),
+                false,
+                () -> new AttackHoldContext(autoLeftHoldTicks.get()));
+        boolean rightClickOffhand = autoRightClickOffhand.get();
+        syncAutoRequest(
+                AUTO_RIGHT_CLICK_ID,
+                autoRightClick.get(),
+                autoRightClickDelay.get(),
+                0,
+                rightClickOffhand,
+                () -> new RightClickContext(rightClickOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND));
+        boolean useOffhand = autoUseOffhand.get();
+        syncAutoRequest(
+                AUTO_USE_ID,
+                autoUse.get(),
+                autoUseDelay.get(),
+                autoUseTicks.get(),
+                useOffhand,
+                () -> new HoldUseContext(
+                        UseContextSelector.fixed(useOffhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND), autoUseTicks.get()));
+    }
+
+    private void syncAutoRequest(
+            String id, boolean enabled, int delay, int length, boolean offhand, Supplier<InteractContext> factory) {
+        if (enabled) {
+            List<Object> snapshot = List.of(delay, length, offhand);
+            if (!runningRequests.containsKey(id) || !Objects.equals(autoInteractSnapshots.get(id), snapshot)) {
+                runningRequests.put(id, new InteractRequest(id, new RepeatCountdown(delay), factory.get()));
+                autoInteractSnapshots.put(id, snapshot);
+            }
+        } else {
+            runningRequests.remove(id);
+            autoInteractSnapshots.remove(id);
+        }
     }
 
     public void onPlayerMoveC2SPacket(Event<ServerboundMovePlayerPacket> eventPacket) {
@@ -288,9 +449,27 @@ public class InteractTweaks extends BaseModule {
                 .arg(optionalHoldUse("release_ticks"))
                 .post(cmd -> cmd.executor((this::onHoldUseItem)))
                 .complete();
+        interact.subBuilder(SubCommand.taskBuilder())
+                .name("interactentity")
+                .helper("message.command.interact.interactentity.help")
+                .arg(optionalHand("hand"))
+                .arg(optionalTask("task"))
+                .arg(optionalDelay("delay"))
+                .arg(new EntityArgumentType("target"))
+                .post(cmd -> cmd.executor((this::onInteractEntity)))
+                .complete();
+        interact.subBuilder(SubCommand.taskBuilder())
+                .name("useitemon")
+                .helper("message.command.interact.useitemon.help")
+                .arg(optionalHand("hand"))
+                .arg(optionalTask("task"))
+                .arg(optionalDelay("delay"))
+                .arg(new PosArgumentType("target"))
+                .post(cmd -> cmd.executor((this::onUseItemOn)))
+                .complete();
 
-        registerInteractManCommands(mainCommand, "interactman");
-        registerInteractManCommands(mainCommand, "iman");
+        registerInteractManCommands(mainCommand, "interacttweaks");
+        registerInteractManCommands(mainCommand, "itweaks");
     }
 
     private void registerInteractManCommands(MainCommand mainCommand, String name) {
@@ -476,6 +655,38 @@ public class InteractTweaks extends BaseModule {
                         nextRequestId("holduseitem"), htd.getSecond(), new HoldUseContext(htd.getFirst(), value)));
     }
 
+    private boolean onInteractEntity(CommandExecution context, ArgumentInputStream args, ArgumentReader reader) {
+        if (!canSubmit(context)) return true;
+        var htd = parseHandTaskContext(args);
+        InputArgument<EntitySelector> input = args.next();
+        EntitySelector selector = input.result();
+        if (selector == null || !checkNoRemainingArgs(reader, context, INTERACT_ENTITY_HELP)) return true;
+        return submitRequest(
+                context,
+                new InteractRequest(
+                        nextRequestId("interactentity"),
+                        htd.getSecond(),
+                        new InteractEntityContext(htd.getFirst(), selector::resolve)));
+    }
+
+    private boolean onUseItemOn(CommandExecution context, ArgumentInputStream args, ArgumentReader reader) {
+        if (!canSubmit(context)) return true;
+        var htd = parseHandTaskContext(args);
+        InputArgument<ExecutePos> input = args.next();
+        ExecutePos target = input.result();
+        if (target == null || !checkNoRemainingArgs(reader, context, USE_ITEM_ON_HELP)) return true;
+        return submitRequest(
+                context,
+                new InteractRequest(
+                        nextRequestId("useitemon"), htd.getSecond(), new UseItemOnContext(htd.getFirst(), execution -> {
+                            Vector3d pos = target.getPosition(execution);
+                            return me.matl114.hacks.InteractionTasks.createHitResult(
+                                    new BlockPos(
+                                            (int) Math.floor(pos.x), (int) Math.floor(pos.y), (int) Math.floor(pos.z)),
+                                    mc.player.position());
+                        })));
+    }
+
     private boolean onListRequests(CommandExecution context, ArgumentInputStream streamArgs, ArgumentReader reader) {
         if (runningRequests.isEmpty()) {
             context.sendMessage("&c[Interact] &e当前没有循环请求");
@@ -520,6 +731,8 @@ public class InteractTweaks extends BaseModule {
             case "useitem" -> sendUseItemHelp(context);
             case "attack" -> sendAttackHelp(context);
             case "holduse" -> sendHoldUseHelp(context);
+            case "interactentity" -> sendUsage(context, INTERACT_ENTITY_HELP);
+            case "useitemon" -> sendUsage(context, USE_ITEM_ON_HELP);
             default -> {
                 context.sendMessage("&c[Interact] &e不存在的帮助: " + dispatch);
                 sendUsage(context, HELP_HELP);
@@ -647,12 +860,79 @@ public class InteractTweaks extends BaseModule {
         return true;
     }
 
+    private boolean submitApiRequest(String type, UseContextSelector hand, InteractContext context) {
+        if (mc.player == null || mc.level == null || hand == null || context == null) return false;
+        String id = nextRequestId(type);
+        runningRequests.put(id, new InteractRequest(id, new OnceCountdown(0), context));
+        return true;
+    }
+
+    @ApiMethod
+    public boolean requestUseItem(UseContextSelector hand, LookSupplier target) {
+        return target != null && submitApiRequest("useitem", hand, new UseItemContext(hand, target));
+    }
+
+    @ApiMethod
+    public boolean requestAttackEntity(UseContextSelector hand, EntitySelector target) {
+        return target != null && submitApiRequest("attack", hand, new AttackContext(hand, target));
+    }
+
+    @ApiMethod
+    public boolean requestAttackBlock(UseContextSelector hand, ExecutePos target) {
+        return target != null && submitApiRequest("mine", hand, new MineContext(hand, target));
+    }
+
+    @ApiMethod
+    public boolean requestHoldUseItem(UseContextSelector hand, int releaseTicks) {
+        return releaseTicks >= 0 && submitApiRequest("holduseitem", hand, new HoldUseContext(hand, releaseTicks));
+    }
+
+    @ApiMethod
+    public boolean requestInteractEntity(UseContextSelector hand, EntitySelector target) {
+        return target != null
+                && submitApiRequest("interactentity", hand, new InteractEntityContext(hand, target::resolve));
+    }
+
+    @ApiMethod
+    public boolean requestUseItemOn(UseContextSelector hand, ExecutePos target) {
+        if (target == null) return false;
+        return submitApiRequest("useitemon", hand, new UseItemOnContext(hand, execution -> {
+            Vector3d pos = target.getPosition(execution);
+            BlockPos block = new BlockPos((int) Math.floor(pos.x), (int) Math.floor(pos.y), (int) Math.floor(pos.z));
+            return me.matl114.hacks.InteractionTasks.createHitResult(block, mc.player.position());
+        }));
+    }
+
+    @ApiMethod
+    public boolean requestHoldAttackBlock(int holdTicks) {
+        return holdTicks >= 0
+                && submitApiRequest(
+                        "holdattackblock", UseContextSelector.fixed(InteractionHand.MAIN_HAND), new AttackHoldContext(holdTicks));
+    }
+
+    @ApiMethod
+    public boolean requestRightClick(InteractionHand hand) {
+        return hand != null
+                && submitApiRequest("rightclick", UseContextSelector.fixed(hand), new RightClickContext(hand));
+    }
+
     private void clearRunningRequests(CommandExecution reporter) {
-        holdUseCallback = null;
-        holdUseTick = -1;
+        holdUse.callback = null;
+        holdUse.ticks = -1;
+        holdAttack.cancelBlockBreak();
+        holdAttack.context = null;
+        holdAttack.ticks = -1;
+        holdAttack.startedThisTick = false;
+        if (mc.options != null) {
+            for (KeyMapping key : pendingKeyRelease) {
+                KeyBindAccess.of(key).resetKeyState();
+            }
+        }
+        pendingKeyRelease.clear();
         if (runningRequests.isEmpty() || (reporter == null && keepTaskWhenExit.get())) return;
         List<String> ids = List.copyOf(runningRequests.keySet());
         runningRequests.clear();
+        autoInteractSnapshots.clear();
         if (reporter != null) {
             reporter.sendMessage("&c[Interact] &f已清理 " + ids.size() + " 个循环请求");
         }
@@ -936,7 +1216,7 @@ public class InteractTweaks extends BaseModule {
             if (entry != null) {
                 Runnable runnable = InvExtra.INSTANCE.swapItemToHand(entry.index(), false, manager.ghostHand.get());
                 if (runnable != null) {
-                    CombatTasks.getAttack().attackEntity(entitySelect);
+                    Attack.INSTANCE.attackEntity(entitySelect);
                     if (InteractTweaks.INSTANCE.logA.get()) {
                         Component text = EntityUtils.getEntityDisplayable(entitySelect);
                         manager.logI18NSub("Interact", "message.module.interact-manager.interact.attack", text);
@@ -966,9 +1246,7 @@ public class InteractTweaks extends BaseModule {
                 Runnable runnable = InvExtra.INSTANCE.swapItemToHand(entry.index(), false, manager.ghostHand.get());
                 if (runnable != null) {
                     mc.gameMode.startDestroyBlock(
-                            blockPos,
-                            Direction.getApproximateNearest(
-                                    mc.player.getEyePosition().subtract(Vec3.atCenterOf(blockPos))));
+                            blockPos, Direction.getApproximateNearest(mc.player.getEyePosition().subtract(Vec3.atCenterOf(blockPos))));
                     if (InteractTweaks.INSTANCE.logA.get()) {
                         manager.logI18NSub(
                                 "Interact",
@@ -1005,7 +1283,7 @@ public class InteractTweaks extends BaseModule {
                         player.setXRot(supply.x);
                         player.setYRot(supply.y);
                         InteractionHand hand = shouldUseOffHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-                        var result = mc.gameMode.useItem(mc.player, hand);
+                        var result = mc.gameMode.useItem(player, hand);
                         if (InteractTweaks.INSTANCE.logA.get()) {
                             Component text = VItem.getInstance().getFormattedName(entry.val());
                             manager.logI18NSub("Interact", "message.module.interact-manager.interact.use", text);
@@ -1027,8 +1305,161 @@ public class InteractTweaks extends BaseModule {
         }
     }
 
+    public record KeyClickContext(KeyMapping key, String type) implements InteractContext {
+        @Override
+        public UseContextSelector hand() {
+            return UseContextSelector.fixed(InteractionHand.MAIN_HAND);
+        }
+
+        @Override
+        public void execute(InteractTweaks manager, Player player) {
+            if (key == mc.options.keyAttack) {
+                if (mc.hitResult instanceof EntityHitResult hit) {
+                    new AttackContext(hand(), new EntitySelector() {
+                                public List<Entity> resolve(CommandExecution execution) {
+                                    return List.of(hit.getEntity());
+                                }
+
+                                public String asString() {
+                                    return "crosshair";
+                                }
+                            })
+                            .execute(manager, player);
+                }
+                return;
+            }
+            key.setDown(true);
+            if (key.clickCount <= 0) {
+                key.clickCount = 1;
+            }
+            manager.pendingKeyRelease.add(key);
+            if (manager.logA.get()) {
+                manager.logI18NSub("Interact", "message.module.interact-manager.interact.key-click", type);
+            }
+        }
+    }
+
+    public record RightClickContext(InteractionHand selectedHand) implements InteractContext {
+        @Override
+        public String type() {
+            return "rightclick";
+        }
+
+        @Override
+        public UseContextSelector hand() {
+            return UseContextSelector.fixed(selectedHand);
+        }
+
+        @Override
+        public void execute(InteractTweaks manager, Player player) {
+            HitResult target = mc.hitResult;
+            if (target instanceof EntityHitResult hit) {
+                new InteractEntityContext(hand(), execution -> List.of(hit.getEntity())).execute(manager, player);
+            } else if (target instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+                new UseItemOnContext(hand(), execution -> hit).execute(manager, player);
+            } else {
+                InteractionResult result = mc.gameMode.useItem(player, selectedHand);
+                InteractUtils.swingHandIfSuccess(result, selectedHand);
+            }
+        }
+
+        private void logRightClick(InteractTweaks manager) {
+            if (manager.logA.get()) {
+                manager.logI18NSub("Interact", "message.module.interact-manager.interact.key-click", type());
+            }
+        }
+    }
+
+    public record InteractEntityContext(
+            UseContextSelector hand, java.util.function.Function<CommandExecution, List<Entity>> target)
+            implements InteractContext {
+        public String type() {
+            return "interactentity";
+        }
+
+        public void execute(InteractTweaks manager, Player player) {
+            var entry = hand.getUseContext();
+            if (entry == null) return;
+            Runnable restore = InvExtra.INSTANCE.swapItemToHand(entry.index(), false, manager.ghostHand.get());
+            if (restore == null) return;
+            for (Entity entity : target.apply(PlayerStateManager.createServer())) {
+                if (entity != null && !entity.isRemoved()) Interact.INSTANCE.interactEntity(entity);
+            }
+            restore.run();
+        }
+    }
+
+    public record UseItemOnContext(
+            UseContextSelector hand, java.util.function.Function<CommandExecution, BlockHitResult> target)
+            implements InteractContext {
+        public String type() {
+            return "useitemon";
+        }
+
+        public void execute(InteractTweaks manager, Player player) {
+            BlockHitResult hit = target.apply(PlayerStateManager.createServer());
+            var entry = hand.getUseContext();
+            if (hit == null || entry == null) return;
+            InteractionHand selected = entry.index() == 40 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            Runnable restore =
+                    InvExtra.INSTANCE.swapItemToHand(entry.index(), selected == InteractionHand.OFF_HAND, manager.ghostHand.get());
+            if (restore == null) return;
+            Interact.INSTANCE.interactBlock(hit, selected);
+            restore.run();
+        }
+    }
+
+    public static class AttackHoldContext implements InteractContext {
+        private final int holdTicks;
+        private boolean isDestroying;
+
+        public AttackHoldContext(int holdTicks) {
+            this.holdTicks = holdTicks;
+        }
+
+        public void updateBlockBreak(BlockPos pos) {
+            isDestroying = MineExtra.INSTANCE.tickUpdateMiningProgress(pos, false);
+        }
+
+        public void cancelBlockBreak() {
+            if (isDestroying && mc.gameMode != null) {
+                PlayerInteractionAccess access = PlayerInteractionAccess.of(mc.gameMode);
+                if (access != null) access.sendAbortBreakPacket();
+            }
+            isDestroying = false;
+        }
+
+        @Override
+        public String type() {
+            return "attack-hold";
+        }
+
+        @Override
+        public UseContextSelector hand() {
+            return UseContextSelector.fixed(InteractionHand.MAIN_HAND);
+        }
+
+        @Override
+        public void execute(InteractTweaks manager, Player player) {
+            if (manager.holdAttack.context != null && manager.holdAttack.context != this) {
+                manager.holdAttack.cancelBlockBreak();
+            }
+            manager.holdAttack.context = this;
+            if (mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+                isDestroying = mc.gameMode.startDestroyBlock(hit.getBlockPos(), hit.getDirection());
+            } else {
+                cancelBlockBreak();
+            }
+            manager.holdAttack.ticks = holdTicks;
+            manager.holdAttack.startedThisTick = true;
+            if (manager.logA.get()) {
+                manager.logI18NSub("Interact", "message.module.interact-manager.interact.key-hold", holdTicks);
+            }
+        }
+    }
+
     @AllArgsConstructor
-    public class HoldUseContext implements InteractContext {
+    public static class HoldUseContext implements InteractContext {
         UseContextSelector hand;
         int releaseTicks;
 
@@ -1050,16 +1481,16 @@ public class InteractTweaks extends BaseModule {
                 var runnable = InvExtra.INSTANCE.swapItemToHand(entry.index(), offhand, manager.ghostHand.get());
                 if (runnable != null) {
                     InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-                    var result = mc.gameMode.useItem(mc.player, hand);
+                    var result = mc.gameMode.useItem(player, hand);
                     if (InteractTweaks.INSTANCE.logA.get()) {
                         Component text = VItem.getInstance().getFormattedName(entry.val());
                         manager.logI18NSub("Interact", "message.module.interact-manager.interact.use", text);
                     }
-                    manager.holdUseTick = releaseTicks;
+                    manager.holdUse.ticks = releaseTicks;
                     if (shouldSwingHandAfterUse()) {
                         InteractUtils.swingHandIfSuccess(result, hand);
                     }
-                    InteractTweaks.INSTANCE.holdUseCallback = runnable;
+                    manager.holdUse.callback = runnable;
                 }
             } else {
                 if (InteractTweaks.INSTANCE.logA.get()) {

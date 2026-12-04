@@ -6,8 +6,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
+import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.EventContainer;
@@ -201,12 +201,14 @@ public class TpInteract extends BaseModule {
         // compat Freecam
         Vec3 selectedPos = RenderUtils.getCameraEntityPos();
         double eyeHeight = mc.player.getEyeHeight(mc.player.getPose());
-        if (MineTasks.distanceOutOfReach(pos, selectedPos.add(0, eyeHeight, 0))
+        if (new AABB(pos).distanceToSqr(selectedPos.add(0, eyeHeight, 0))
+                        > MathUtils.s2(InteractExtra.INSTANCE.getBlockReachAttribute() + 1)
                 || MovTasks.ENGIN.checkEnvironmentCollision(mc.player, selectedPos, true)) {
             selectedPos = null;
             for (var deltaPos : InteractExtra.INSTANCE.getBlocksAround()) {
                 Vec3 checkPos = Vec3.atBottomCenterOf(pos.offset(deltaPos)).add(0, 1E-4, 0);
-                if (!MineTasks.distanceOutOfReach(pos, checkPos.add(0, eyeHeight, 0))
+                if (new AABB(pos).distanceToSqr(checkPos.add(0, eyeHeight, 0))
+                                <= MathUtils.s2(InteractExtra.INSTANCE.getBlockReachAttribute() + 1)
                         && !MovTasks.ENGIN.checkEnvironmentCollision(mc.player, checkPos, true)) {
                     selectedPos = checkPos;
                     break;
@@ -288,7 +290,7 @@ public class TpInteract extends BaseModule {
                 }
             }
             MovTasks.setupAutoResync();
-            ClientPlayerAccess.of(mc.player).setForceNoFall(true);
+            PlayerNoFallStatusAccess.of(mc.player).setForceNoFall(true);
             return true;
         }
     }

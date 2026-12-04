@@ -651,8 +651,9 @@ public class PearlBot extends BaseModule {
                     && SequencedActionManager.INSTANCE.isWaitingBlockResponse(task.upperBlockPos)) {
                 return;
             }
-            boolean actionStarted =
-                    task.placeBlock ? placeBlockAtTarget(task) : Interact.INSTANCE.interactBlock(task.upperBlockPos);
+            boolean actionStarted = task.placeBlock
+                    ? placeBlockAtTarget(task)
+                    : Interact.INSTANCE.interactBlock(task.upperBlockPos).isSuccess();
             if (actionStarted) {
                 task.interactionTick = Tasks.getTick();
             }

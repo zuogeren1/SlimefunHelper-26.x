@@ -1,5 +1,7 @@
 package me.matl114.hacks.modules.inv;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.function.Consumer;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
@@ -34,6 +36,9 @@ public class InventoryManager extends BaseModule {
     public AbstractContainerScreen<?> currentOpenScreen;
     public AbstractContainerMenu currentOpenScreenHandler;
 
+    private static final int MAX_DEQUE_SIZE = 8;
+    private final Deque<AbstractContainerMenu> historyScreens = new ArrayDeque<>();
+
     public static InventoryManager INSTANCE;
 
     public InventoryManager() {
@@ -46,7 +51,9 @@ public class InventoryManager extends BaseModule {
         super.registerAll();
         registerListener(Listener.getPacketPoint().getChannel(ClientboundOpenScreenPacket.class), this::onOpenScreen);
         registerListener(
-                Listener.getPacketPoint().getChannel(ClientboundMountScreenOpenPacket.class), this::onOpenMountScreen);
+                Listener.getPacketPoint().getChannel(ClientboundMountScreenOpenPacket.class),
+                this::onOpenMountScreen);
+        registerListener(Listener.getPostOpenHandledScreen(), this::onOpenScreenCreate, Integer.MIN_VALUE);
         registerListener(Listener.getPostOpenHandledScreen(), this::onOpenHandledScreen, Integer.MIN_VALUE);
         registerListener(
                 Listener.getPacketPoint().getChannel(ClientboundContainerClosePacket.class),
@@ -59,10 +66,12 @@ public class InventoryManager extends BaseModule {
 
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundContainerSetSlotPacket.class),
-                this::onScreenHandlerSlotUpdate);
+                this::onScreenHandlerSlotUpdate,
+                Integer.MIN_VALUE);
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundContainerSetContentPacket.class),
-                this::onInventoryUpdate);
+                this::onInventoryUpdate,
+                Integer.MIN_VALUE);
 
         registerListener(Listener.getGameJoinPoint(), this::onGameJoin);
         registerListener(Listener.getServerLeavePoint(), this::resetTrackedScreen);
@@ -118,12 +127,19 @@ public class InventoryManager extends BaseModule {
         }
     }
 
-    private void onCloseScreen(Event<ClientboundContainerClosePacket> event) {
-        if (event.isCancelled()) {
-            return;
+    private void onOpenScreenCreate(Event<AbstractContainerScreen<?>> eventScreen) {
+        if (eventScreen.context != null && eventScreen.context.getMenu() != null) {
+            historyScreens.addLast(eventScreen.context.getMenu());
         }
-        int containerId = event.context.getContainerId();
-        if (currentOpenScreenHandler != null && currentOpenScreenHandler.containerId == containerId) {
+        while (historyScreens.size() > MAX_DEQUE_SIZE) {
+            historyScreens.removeFirst();
+        }
+    }
+
+    private void onCloseScreen(Event<ClientboundContainerClosePacket> event) {
+        if (event.isCancelled()) return;
+        int syncId = event.context.getContainerId();
+        if (currentOpenScreenHandler != null && currentOpenScreenHandler.containerId == syncId) {
             resetTrackedScreen();
         }
     }
@@ -146,6 +162,22 @@ public class InventoryManager extends BaseModule {
                 && event.context.getContainerId() == handler.containerId) {
             handler.setItem(event.context.getSlot(), event.context.getStateId(), event.context.getItem());
         }
+        if (player == null || mc.level == null) return;
+        AbstractContainerMenu clientHandler = player.containerMenu;
+        int syncId = event.context.getContainerId();
+        if (mc.gameMode.getPlayerMode().isSurvival()
+                && getCurrentServerScreenHandler(player).containerId != syncId
+                && clientHandler.containerId != syncId
+                && syncId != 0) {
+            // maybe we click too fast that we miss something
+            var pkt = event.context;
+            for (var oldHandler : historyScreens) {
+                if (oldHandler.containerId == syncId) {
+                    oldHandler.setItem(pkt.getSlot(), pkt.getStateId(), pkt.getItem());
+                    return;
+                }
+            }
+        }
     }
 
     private void onInventoryUpdate(Event<ClientboundContainerSetContentPacket> event) {
@@ -157,10 +189,27 @@ public class InventoryManager extends BaseModule {
                 && event.context.containerId() == handler.containerId) {
             handler.initializeContents(event.context.stateId(), event.context.items(), event.context.carriedItem());
         }
+        if (player == null || mc.level == null) return;
+        AbstractContainerMenu clientHandler = player.containerMenu;
+        int syncId = event.context.containerId();
+        if (mc.gameMode.getPlayerMode().isSurvival()
+                && getCurrentServerScreenHandler(player).containerId != syncId
+                && clientHandler.containerId != syncId
+                && syncId != 0) {
+            // maybe we click too fast that we miss something
+            var pkt = event.context;
+            for (var oldHandler : historyScreens) {
+                if (oldHandler.containerId == syncId) {
+                    oldHandler.initializeContents(pkt.stateId(), pkt.items(), pkt.carriedItem());
+                    return;
+                }
+            }
+        }
     }
 
     private void onGameJoin() {
         lastSyncId = 0;
+        historyScreens.clear();
         resetTrackedScreen();
     }
 
@@ -183,6 +232,38 @@ public class InventoryManager extends BaseModule {
             callback.accept(fakeScreenHandler);
         } finally {
             player.containerMenu = handler;
+        }
+    }
+
+    public void closeServerScreen() {
+        if (mc.player == null) {
+            return;
+        }
+        var handler = getCurrentServerScreenHandler(mc.player);
+        closeServerScreen(handler.containerId);
+    }
+
+    public void closeServerScreen(int syncId) {
+        if (syncId != mc.player.inventoryMenu.containerId) {
+            mc.getConnection().send(new ServerboundContainerClosePacket(syncId));
+            mc.player.containerMenu = mc.player.inventoryMenu;
+        }
+        // do not close other screen
+        // close screen even if syncId mismatch.
+        if (ClientUtils.getScreen(mc) instanceof AbstractContainerScreen<?> handledScreen
+                && handledScreen.getMenu().containerId == syncId) {
+            ClientUtils.setScreen(mc, null);
+        }
+    }
+
+    public void closeLocalScreen() {
+        var handler = mc.player.containerMenu;
+        mc.getConnection().send(new ServerboundContainerClosePacket(handler.containerId));
+        mc.player.containerMenu = mc.player.inventoryMenu;
+        // do not match the handledScreen
+        if (ClientUtils.getScreen(mc) instanceof AbstractContainerScreen<?> handled
+                && handler.containerId == handled.getMenu().containerId) {
+            ClientUtils.setScreen(mc, null);
         }
     }
 }
