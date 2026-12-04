@@ -1,0 +1,24 @@
+package me.matl114.accessors.events;
+
+import java.util.Map;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+
+public interface LivingEntityAccess<T extends LivingEntity> extends EntityAccess<T> {
+    public void setJumpingCooldown(int cooldown);
+
+    static <T extends LivingEntity> LivingEntityAccess<T> of(T val) {
+        return (LivingEntityAccess<T>) val;
+    }
+
+    float getJumpUpwardSpeed(float strength);
+
+    public Map<EquipmentSlot, ItemStack> getClientLastEquipmentSnapshot();
+
+    public void tickEquipment();
+
+    public void updateEquipmentAttributeChange();
+
+    public boolean isTrackedUsingItem();
+}

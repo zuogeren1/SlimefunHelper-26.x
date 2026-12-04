@@ -30,30 +30,42 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import me.matl114.utils.ApiMethod;
 
+/** Client-side block, entity, and voxel traversal raycast helpers. */
 @ApiMethod
 public class RaycastUtils {
     private static final Minecraft mc = Minecraft.getInstance();
 
+    /** Returns true when the collider raycast from {@code from} to {@code to} hits a block. */
     public static boolean raycastAnySolidBlock(Entity e, Vec3 from, Vec3 to) {
         BlockHitResult bResult = raycastSolidBlockResult(e, from, to);
         return bResult != null && bResult.getType() != HitResult.Type.MISS;
     }
 
+    /**
+     * Raycasts collider shapes from {@code from} to {@code to}, ignoring fluids. Returns Minecraft's
+     * block hit result, including a miss result when no collider is hit.
+     */
     public static BlockHitResult raycastSolidBlockResult(Entity e, Vec3 from, Vec3 to) {
         return mc.level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, e));
     }
 
+    /** Returns true when the segment hits any non-spectator entity that can be hit. */
     public static boolean raycastHitAnyEntity(Entity e, Vec3 from, Vec3 to) {
         var re = ProjectileUtil.getEntityHitResult(
                 e, from, to, new AABB(from, to), es -> !es.isSpectator() && es.isPickable(), 16384);
         return re != null && re.getType() != HitResult.Type.MISS;
     }
 
+    /** Returns true when the segment hits another client player (excluding the local player). */
     public static boolean raycastHitAnyEntityExceptPlayer(Entity e, Vec3 from, Vec3 to) {
         var re = raycastHitEntityExceptPlayerResult(e, from, to);
         return re != null && re.getType() != HitResult.Type.MISS;
     }
 
+    /**
+     * Returns the first hit on another client player, excluding the local player; returns
+     * {@code null} when none is hit. Other entity types are not considered.
+     */
     public static EntityHitResult raycastHitEntityExceptPlayerResult(Entity e, Vec3 from, Vec3 to) {
         return ProjectileUtil.getEntityHitResult(
                 e,
@@ -64,10 +76,15 @@ public class RaycastUtils {
                 16384);
     }
 
+    /** Returns whether either the collider raycast or the entity raycast hits something. */
     public static boolean raycastHitAnyBlockOrEntity(Entity owner, Vec3 from, Vec3 to) {
         return raycastAnySolidBlock(owner, from, to) || raycastHitAnyEntity(owner, from, to);
     }
 
+    /**
+     * Creates a block hit at the target block's unit-cube face nearest the local player's camera.
+     * The inside-block flag is computed from the target's outline shape.
+     */
     public static BlockHitResult createRealHitResult(BlockPos pos) {
         Vec3 startVec = mc.player.getEyePosition(1.0f);
         Vec3 endVec = Vec3.atCenterOf(pos);
@@ -86,6 +103,7 @@ public class RaycastUtils {
         return new BlockHitResult(crossTargetPose, dir, pos, isVanillaInsideBlock(pos, startVec, endVec));
     }
 
+    /** Creates a block hit at the center of the requested face, or returns {@code null} without a local player. */
     public static BlockHitResult createHitResult(BlockPos pos, Direction blockFace) {
         if (mc.player == null) return null;
         Vec3 endVec = Vec3.atCenterOf(pos).relative(blockFace, 0.5);
@@ -101,6 +119,10 @@ public class RaycastUtils {
         return raycastResult != null && raycastResult.isInside();
     }
 
+    /**
+     * Creates an entity hit at the intersection of the eye-to-center segment with the entity box;
+     * if that segment misses, the result still targets the entity using the default hit position.
+     */
     public static EntityHitResult createRealHitResult(Entity entity, Vec3 playerEyePos) {
         AABB box = entity.getBoundingBox();
         Vec3 to = box.getCenter();
@@ -112,6 +134,11 @@ public class RaycastUtils {
         }
     }
 
+    /**
+     * Finds a matching block, preferring a matching current block crosshair target, then scanning
+     * block positions along a six-block eye ray. Returns empty when the world/player is unavailable
+     * or no scanned block passes the predicate.
+     */
     public static Optional<BlockPos> rayTraceSpecificBlock(Predicate<Block> blockPredicate) {
         if (mc.level == null || mc.player == null) return Optional.empty();
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) {
@@ -132,6 +159,11 @@ public class RaycastUtils {
         return Optional.empty();
     }
 
+    /**
+     * Finds a matching entity, preferring a matching current entity crosshair target, then scanning
+     * entities intersecting a six-block eye ray. Returns empty when the world/player is unavailable
+     * or no entity passes the predicate and intersects the ray.
+     */
     public static Optional<Entity> rayTraceSpecificEntity(Predicate<Entity> entityPredicate) {
         if (mc.level == null || mc.player == null) return Optional.empty();
         if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.ENTITY) {
@@ -155,6 +187,7 @@ public class RaycastUtils {
     private static final Comparator<Vec3i> PRIORITIZE_LEAST_BLOCK_DISTANCE = Comparator.comparingDouble(
             vec -> -Vec3.atLowerCornerOf(vec).add(0.5, 0.5, 0.5).distanceToSqr(mc.player.position()));
 
+    /** Currently unimplemented; always returns {@code null}. */
     public static HitResult findBestBlockPlacement(BlockPos pos) {
         BlockState state = mc.level.getBlockState(pos);
         if (state.canBeReplaced()) {
@@ -207,6 +240,7 @@ public class RaycastUtils {
                 .orElse(null);
     }
 
+    /** Returns the rectangular face of {@code box} on the side named by {@code direction}. */
     public static AlignedFace getBoxFace(AABB box, Direction direction) {
         return switch (direction) {
             case Direction.DOWN ->
@@ -229,6 +263,10 @@ public class RaycastUtils {
         };
     }
 
+    /**
+     * Builds a crosshair hit result using separate block and entity interaction ranges. A nearer
+     * entity can replace the block result; a target beyond its own interaction range becomes a miss.
+     */
     public static HitResult createCrossHairHitResult(
             Entity camera, double blockInteractionRange, double entityInteractionRange, float tickDelta) {
         double d = Math.max(blockInteractionRange, entityInteractionRange);
@@ -259,6 +297,10 @@ public class RaycastUtils {
                 : ensureTargetInRange(hitResult, vec3d, blockInteractionRange);
     }
 
+    /**
+     * Raycasts entities only within {@code entityInteractionRange}, applying the optional entity
+     * filter. Returns {@code null} when no eligible entity is hit within range.
+     */
     public static HitResult createEntityOnlyCrossHairResult(
             Entity camera, double entityInteractionRange, float tickDelta, Predicate<Entity> filter) {
         double d = entityInteractionRange;
@@ -293,18 +335,28 @@ public class RaycastUtils {
         }
     }
 
+    /** Returns an iterable over block positions crossed by the segment, in ray traversal order. */
     public static Iterable<BlockPos> createRaycastBlockPoses(Vec3 start, Vec3 end) {
         return () -> createRaycastBlockPosIterator(start, end);
     }
 
+    /**
+     * Returns an iterable over block positions crossed by the segment. When enabled, a tiny endpoint
+     * offset is applied to make boundary handling consistent.
+     */
     public static Iterable<BlockPos> createRaycastBlockPoses(Vec3 start, Vec3 end, boolean enableThreshold) {
         return () -> createRaycastBlockPosIterator(start, end, enableThreshold);
     }
 
+    /** Returns an iterator over block positions crossed by the segment in traversal order. */
     public static Iterator<BlockPos> createRaycastBlockPosIterator(Vec3 start, Vec3 end) {
         return createRaycastBlockPosIterator(start, end, false);
     }
 
+    /**
+     * Iterates block positions crossed from start to end. Equal endpoints yield the single floored
+     * start position; {@code enableThreshold} slightly offsets both endpoints for boundary handling.
+     */
     public static Iterator<BlockPos> createRaycastBlockPosIterator(Vec3 start, Vec3 end, boolean enableThreshold) {
 
         // 起点与终点重合时，只返回起点所在方块
@@ -391,6 +443,11 @@ public class RaycastUtils {
         };
     }
 
+    /**
+     * Iterates block positions overlapped by the supplied box as it moves by {@code movement},
+     * starting with blocks occupied by the box. {@code enableThreshold} slightly trims the sweep
+     * endpoints to handle exact block boundaries.
+     */
     public static Iterator<BlockPos> createRaycastBlockPosIterator(AABB box, Vec3 movement, boolean enableThreshold) {
         return new BoxRaycastBlockPosIterator(box, movement, enableThreshold);
     }
@@ -597,6 +654,7 @@ public class RaycastUtils {
         }
     }
 
+    /** Returns the first block-collision hit along the segment, or {@code null} when none is found. */
     @Nullable
     public static HitResult raycastOnlyBlockCollisions(Vec3 start, Vec3 end) {
         for (var block : createRaycastBlockPoses(start, end, true)) {
@@ -611,6 +669,7 @@ public class RaycastUtils {
         return null;
     }
 
+    /** Returns the parameter distance to the next integer boundary along {@code dir}, or infinity when stationary. */
     public static double getFirstIntersection(double start, double dir, double step) {
         if (dir > 0) {
             return (Math.floor(start) + 1 - start) * step;
@@ -621,14 +680,17 @@ public class RaycastUtils {
         }
     }
 
+    /** Tests whether the player's eye ray intersects the target box within their entity interaction range. */
     public static boolean canRaycastHit(Player player, float pitch, float yaw, Entity target) {
         return canRaycastHit(player, pitch, yaw, target, player.entityInteractionRange());
     }
 
+    /** Tests for a geometric eye-ray intersection with the entity box within {@code distance}; no block occlusion is checked. */
     public static boolean canRaycastHit(Player player, float pitch, float yaw, Entity target, double distance) {
         return canRaycastHit(player, pitch, yaw, target.getBoundingBox(), distance);
     }
 
+    /** Tests for a geometric eye-ray intersection with {@code targetBox} within {@code distance}; no block occlusion is checked. */
     public static boolean canRaycastHit(Player player, float pitch, float yaw, AABB targetBox, double distance) {
         Vec3 vec3d = player.getEyePosition();
         Vec3 look = EntityUtils.pitchYawToRotation(pitch, yaw);
@@ -636,6 +698,7 @@ public class RaycastUtils {
         return targetBox.clip(vec3d, vec3d.add(raycast)).isPresent();
     }
 
+    /** Tests for a geometric eye-ray intersection with the unit block box within {@code distance}; no block occlusion is checked. */
     public static boolean canRaycastHit(Player player, float pitch, float yaw, BlockPos pos, double distance) {
         Vec3 vec3d = player.getEyePosition();
         Vec3 look = EntityUtils.pitchYawToRotation(pitch, yaw);

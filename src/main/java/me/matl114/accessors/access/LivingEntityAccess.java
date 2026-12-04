@@ -1,25 +1,14 @@
 package me.matl114.accessors.access;
 
-import java.util.Map;
-import me.matl114.accessors.events.EntityAccess;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.item.ItemStack;
 
-public interface LivingEntityAccess<T extends LivingEntity> extends EntityAccess<T> {
-    public void setJumpingCooldown(int cooldown);
-
+/**
+ * @deprecated 改用 {@link me.matl114.accessors.events.LivingEntityAccess}；此处仅为尚未迁移到 events 包的实现类保留类型。
+ */
+@Deprecated
+public interface LivingEntityAccess<T extends LivingEntity>
+        extends me.matl114.accessors.events.LivingEntityAccess<T> {
     static <T extends LivingEntity> LivingEntityAccess<T> of(T val) {
         return (LivingEntityAccess<T>) val;
     }
-
-    float getJumpUpwardSpeed(float strength);
-
-    public Map<EquipmentSlot, ItemStack> getClientLastEquipmentSnapshot();
-
-    public void tickEquipment();
-
-    public void updateEquipmentAttributeChange();
-
-    public boolean isTrackedUsingItem();
 }

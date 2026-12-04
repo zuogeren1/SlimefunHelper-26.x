@@ -54,13 +54,21 @@ import net.minecraft.world.level.storage.loot.predicates.DamageSourceCondition;
 import net.minecraft.world.level.storage.loot.predicates.LootItemEntityPropertyCondition;
 import me.matl114.utils.RegistryUtils;
 
+/** Attack-damage and incoming-damage calculations based on the client world's current data. */
 public class DamageUtils {
+    /** The Minecraft client used to resolve damage-type registries and default damage contexts. */
     public static final Minecraft mc = Minecraft.getInstance();
 
+    /** Returns whether a damage-type key has the requested identifier path. */
     public static boolean isType(ResourceKey<DamageType> key, String type) {
         return key != null && Objects.equals(key.identifier().getPath(), type);
     }
 
+    /**
+     * Calculates attack damage at full cooldown progress, including applicable weapon enchantments,
+     * critical damage, and mace smash bonus. {@code attributeSwap} selects the cached player
+     * attribute snapshot instead of recalculating attributes with {@code stack} in the main hand.
+     */
     public static float getMaxRealAttackDamage(
             Player player, Entity livingEntity, ItemStack stack, double fallDistance, boolean attributeSwap) {
         return getAttackDamage(
@@ -72,6 +80,7 @@ public class DamageUtils {
                 1.0F);
     }
 
+    /** Returns attack damage using either the attribute snapshot or the supplied main-hand stack. */
     public static float getAttackDamageAttribute(Player player, ItemStack stack, boolean attributeSwap) {
         var attribute = attributeSwap
                 ? PlayerStateManager.INSTANCE.getOrCreatePlayerStatus(player).getAttribute()
@@ -79,7 +88,12 @@ public class DamageUtils {
         return (float) attribute.getValue(Attributes.ATTACK_DAMAGE);
     }
 
-    public static float getAttackProgress(Player player, ItemStack stack, int cooldownTicks, boolean attributeSwap) {
+    /**
+     * Returns cooldown progress clamped to {@code [0, 1]}, computed from {@code cooldownTicks} and
+     * attack speed with the game's half-tick adjustment.
+     */
+    public static float getAttackProgress(
+            Player player, ItemStack stack, int cooldownTicks, boolean attributeSwap) {
         var attribute = attributeSwap
                 ? PlayerStateManager.INSTANCE.getOrCreatePlayerStatus(player).getAttribute()
                 : AttributeUtils.getAttributeWith(player, Map.of(EquipmentSlot.MAINHAND, stack));
@@ -90,6 +104,7 @@ public class DamageUtils {
                 1.0F);
     }
 
+    /** Calculates attack damage using cooldown progress derived from {@code cooldownTicks}. */
     public static float getRealAttackDamage(
             Player player,
             Entity livingEntity,
@@ -133,6 +148,7 @@ public class DamageUtils {
                 weapon, EnchantmentEffectComponents.DAMAGE, damageSource, target, baseDamage);
     }
 
+    /** Returns difficulty-scaled damage using Minecraft's outgoing damage multipliers. */
     public static float getMultipliedDamageByDifficulty(Level world, float amount) {
         if (world.getDifficulty() == Difficulty.PEACEFUL) {
             amount = 0.0F;
@@ -148,6 +164,7 @@ public class DamageUtils {
         return amount;
     }
 
+    /** Applies the inverse difficulty adjustment used to recover raw damage from scaled damage. */
     public static float getRawDamageByDifficulty(Level world, float amount) {
         if (world.getDifficulty() == Difficulty.PEACEFUL) {
             amount = 0.0F;
@@ -162,6 +179,10 @@ public class DamageUtils {
         return amount;
     }
 
+    /**
+     * Creates a damage source with the given direct source and attacker. If {@code type} is not
+     * present in the client's registry, falls back to {@link DamageTypes#PLAYER_ATTACK}.
+     */
     public static DamageSource createDamageSource(
             ResourceKey<DamageType> type, @Nullable Entity source, @Nullable Entity attacker) {
         Holder<DamageType> re =
@@ -172,14 +193,20 @@ public class DamageUtils {
         return new DamageSource(re, source, attacker);
     }
 
+    /** Creates a damage source whose direct source entity and attacker are both {@code attacker}. */
     public static DamageSource createDirectDamageSource(ResourceKey<DamageType> type, @Nullable Entity attacker) {
         return createDamageSource(type, attacker, attacker);
     }
 
+    /** Creates the attack damage source supplied by the player's API for {@code weapon}. */
     public static DamageSource createDirectDamageSource(Player attacker, ItemStack weapon) {
         return createDamageSource(attacker, attacker, weapon);
     }
 
+    /**
+     * Creates the player's weapon damage source. If the player's API throws, falls back to a
+     * {@code PLAYER_ATTACK} source using the supplied {@code source} and {@code attacker} entities.
+     */
     public static DamageSource createDamageSource(Entity source, Player attacker, ItemStack weapon) {
         DamageSource newSource;
         try {
@@ -190,22 +217,28 @@ public class DamageUtils {
         return newSource;
     }
 
+    /** Returns whether all ground, environment, and non-sprinting critical-hit conditions pass. */
     public static boolean canDealCritical(LivingEntity attacker, double fallDistance) {
         return canDealCriticalGround(attacker, fallDistance)
                 && canDealCriticalEnvironment(attacker)
                 && !attacker.isSprinting();
     }
 
+    /** A ground-critical condition passes only while airborne with positive fall distance. */
     public static boolean canDealCriticalGround(LivingEntity attacker, double fallDistance) {
         return fallDistance > 0.0 && !attacker.onGround();
     }
 
+    /** Checks the local player's environment and movement-state flags for a critical hit. */
     public static boolean canDealCriticalEnvironmentSelf() {
         return !PlayerStateManager.INSTANCE.lastInWeb
                 && !PlayerStateManager.INSTANCE.lastSlowByBlock
                 && canDealCriticalEnvironment(mc.player);
     }
 
+    /**
+     * Returns false while climbing, touching water, blinded, or riding a vehicle; true otherwise.
+     */
     public static boolean canDealCriticalEnvironment(LivingEntity attacker) {
         return !attacker.onClimbable()
                 && !attacker.isInWater()
@@ -213,10 +246,16 @@ public class DamageUtils {
                 && !attacker.isPassenger();
     }
 
+    /** Returns whether attack cooldown progress is strictly greater than {@code 0.9}. */
     public static boolean canDealCriticalProgress(float g) {
         return g > 0.9;
     }
 
+    /**
+     * Returns the mace smash bonus for a living target: zero at fall distances up to 1.5, otherwise
+     * the piecewise fall-distance bonus plus applicable fallen-block enchantment effects. Non-living
+     * targets receive zero.
+     */
     public static double getSmashDamageBonus(ItemStack stack, Entity target, DamageSource source, double f) {
         if (target instanceof LivingEntity lv) {
             if (f <= 1.5) {
@@ -250,17 +289,29 @@ public class DamageUtils {
         }
     }
 
+    /** Stage identifier for the invulnerability check. */
     public static final int STAGE_IS_INVULNERABLE = 0;
+    /** Stage identifier for difficulty scaling. */
     public static final int STAGE_MULTIPLY_DIFFICULTY = 1;
+    /** Stage identifier for hurt-time reduction. */
     public static final int STAGE_CALCULATE_HURT_TIME = 2;
+    /** Stage identifier for armor reduction. */
     public static final int STAGE_APPLY_ARMOR = 3;
+    /** Stage identifier for resistance and protection reduction. */
     public static final int STAGE_APPLY_PROTECTION = 4;
+    /** Stage identifier for applying damage to health and absorption. */
     public static final int STAGE_APPLY_DAMAGE_AND_ABSORPTION = 5;
 
+    /** Always returns false; player invulnerability is not modeled by this helper yet. */
     public static boolean isPlayerInvulnerableTo(DamageSource source) {
         return false;
     }
 
+    /**
+     * Applies difficulty, hurt-time, armor, resistance, and protection stages to raw damage using a
+     * context captured from {@code player}. Returns zero as soon as a stage reduces damage to zero
+     * or less.
+     */
     public static float getFinalDamage(Player player, float rawDamage, DamageSource damageSource) {
         DamageContext context = fromPlayer(player).build();
         rawDamage = getDamageAfterDifficulty(rawDamage, damageSource, context);
@@ -282,6 +333,11 @@ public class DamageUtils {
         return rawDamage;
     }
 
+    /**
+     * Applies the incoming-damage stages using the supplied context and an attack source created
+     * from {@code attacker} and {@code weapon}. Returns zero when an intermediate stage removes all
+     * damage.
+     */
     public static float getFinalAttackDamageAgainst(
             Player attacker, ItemStack weapon, float rawDamage, DamageContext context) {
         DamageSource damageSource = createDamageSource(attacker, attacker, weapon);
@@ -294,6 +350,7 @@ public class DamageUtils {
         return getDamageAfterEffectAndProtection(rawDamage, damageSource, context);
     }
 
+    /** Applies world difficulty only when the damage source is tagged as difficulty-scaled. */
     public static float getDamageAfterDifficulty(float currentVal, DamageSource source, DamageContext context) {
         if (source.scalesWithDifficulty()) {
             return getMultipliedDamageByDifficulty(context.world, currentVal);
@@ -301,10 +358,16 @@ public class DamageUtils {
         return currentVal;
     }
 
+    /** Currently returns {@code currentVal} unchanged; hurt-time reduction is not implemented. */
     public static float getDamageAfterHurtTime(float currentVal, DamageSource source, DamageContext context) {
         return currentVal;
     }
 
+    /**
+     * Applies armor reduction unless the source bypasses armor. {@code weaponOverride} is used only
+     * for a direct source whose source entity is also its attacker; otherwise the weapon recorded on
+     * the damage source is used. Armor and toughness come from {@code context}.
+     */
     public static float getDamageAfterArmorReduce(
             float currentVal, @Nullable ItemStack weaponOverride, DamageSource source, DamageContext context) {
         if (!source.is(DamageTypeTags.BYPASSES_ARMOR)) {
@@ -321,6 +384,11 @@ public class DamageUtils {
         return currentVal;
     }
 
+    /**
+     * Applies resistance and protection enchantments according to source bypass tags and context.
+     * Damage sources bypassing effects skip both; sources bypassing enchantments skip protection.
+     * A context configured to assume Protection IV uses a fixed protection amount of 16.
+     */
     public static float getDamageAfterEffectAndProtection(
             float currentVal, DamageSource source, DamageContext context) {
         if (source.is(DamageTypeTags.BYPASSES_EFFECTS)) {
@@ -354,6 +422,10 @@ public class DamageUtils {
         }
     }
 
+    /**
+     * Consumes absorption before reducing health, records the remaining damage in the damage
+     * tracker, and updates the entity's absorption and health values.
+     */
     public static void damageOrAbsorption(LivingEntity livingEntity, DamageSource source, float amount) {
         float f = amount;
         amount = Math.max(amount - livingEntity.getAbsorptionAmount(), 0.0F);
@@ -455,6 +527,7 @@ public class DamageUtils {
                 0.0F);
     }
 
+    /** Matches damage-type tags, optional direct/source entity type predicates, and directness. */
     public static boolean matchDamageSource(DamageSource source, DamageSourcePredicate predicate) {
         for (var re : predicate.tags()) {
             if (!re.matches(source.typeHolder())) {
@@ -500,10 +573,15 @@ public class DamageUtils {
         return true;
     }
 
+    /** Returns a builder populated from the player's current armor, equipment, effects, and world. */
     public static DamageContext.Builder fromPlayer(Player player) {
         return fromLivingEntity(player);
     }
 
+    /**
+     * Returns a builder populated from the entity's calculated armor attributes, equipped stacks,
+     * active status effects, and current client world.
+     */
     public static DamageContext.Builder fromLivingEntity(LivingEntity entity) {
         DamageContext.Builder builder = new DamageContext.Builder();
         AttributeMap container = AttributeUtils.getAttributeWith(entity, Map.of());
@@ -519,14 +597,21 @@ public class DamageUtils {
         return builder;
     }
 
+    /** Captures the entity's current damage-relevant state in an immutable context. */
     public static DamageContext createContext(LivingEntity entity) {
         return fromLivingEntity(entity).build();
     }
 
+    /** Captures the entity's state and treats its armor as if Protection IV were present. */
     public static DamageContext createAssumeProtectionFourContext(LivingEntity entity) {
         return fromLivingEntity(entity).assumeProtectionFour(true).build();
     }
 
+    /**
+     * Damage calculation context containing a world reference, armor values, armor-slot stacks, and
+     * status-effect amplifiers. Its maps are copied when built; referenced stacks and world are not
+     * deep-copied.
+     */
     public static final class DamageContext {
         private final Level world;
         private final float armor;
@@ -544,6 +629,7 @@ public class DamageUtils {
             this.statusEffects = Map.copyOf(builder.statusEffects);
         }
 
+        /** Mutable builder for a {@link DamageContext}; builder methods return this instance. */
         public static final class Builder {
             private Level world;
             private float armor;
@@ -565,51 +651,63 @@ public class DamageUtils {
                 this.statusEffects.putAll(context.statusEffects);
             }
 
+            /** Replaces the world used for difficulty-based calculations. */
             public Builder withWorld(Level world) {
                 this.world = world;
                 return this;
             }
 
+            /** Sets the armor value used by armor reduction. */
             public Builder withArmor(float armor) {
                 this.armor = armor;
                 return this;
             }
 
+            /** Sets the armor toughness used by armor reduction. */
             public Builder withArmorToughness(float armorToughness) {
                 this.armorToughness = armorToughness;
                 return this;
             }
 
+            /** Enables or disables the fixed Protection IV assumption. */
             public Builder assumeProtectionFour(boolean assumeProtectionFour) {
                 this.assumeProtectionFour = assumeProtectionFour;
                 return this;
             }
 
+            /** Adds or replaces armor-slot stacks from the supplied map. */
             public Builder withArmorSlots(Map<EquipmentSlot, ItemStack> armorSlots) {
                 this.armorSlots.putAll(armorSlots);
                 return this;
             }
 
+            /** Adds or replaces the stack used for one armor slot. */
             public Builder withArmorSlot(EquipmentSlot slot, ItemStack stack) {
                 this.armorSlots.put(slot, stack);
                 return this;
             }
 
-            public Builder withStatusEffect(Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier) {
+            /** Stores a non-negative amplifier; repeated effects keep the greatest amplifier. */
+            public Builder withStatusEffect(
+                    Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier) {
                 if (effect != null && amplifier >= 0) {
                     this.statusEffects.merge(effect, amplifier, Math::max);
                 }
                 return this;
             }
 
-            public Builder withPotionEffect(Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier) {
+            /** Alias for {@link #withStatusEffect(Holder, int)}. */
+            public Builder withPotionEffect(
+                    Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier) {
                 return withStatusEffect(effect, amplifier);
             }
 
+            /** Adds the status effect instance's type and amplifier to the context. */
             public Builder withStatusEffect(MobEffectInstance statusEffect) {
                 return withStatusEffect(statusEffect.getEffect(), statusEffect.getAmplifier());
             }
 
+            /** Builds a context containing copies of the builder's maps. */
             public DamageContext build() {
                 return new DamageContext(this);
             }

@@ -2137,6 +2137,7 @@ public final class CollisionUtil {
         return result;
     }
 
+    /** Returns whether an entity is included in hard collisions; boats, minecarts, and shulkers are always included. */
     public static boolean isHardColliding(Entity entity) {
         return entity instanceof Boat
                 || entity instanceof AbstractMinecart
@@ -2144,6 +2145,7 @@ public final class CollisionUtil {
                 || entity.canBeCollidedWith(null);
     }
 
+    /** Finds colliding entities and appends their bounding boxes, or returns on the first match in check-only mode. */
     public static boolean getEntityHardCollisions(
             final net.minecraft.world.level.Level world,
             final net.minecraft.world.entity.Entity entity,
@@ -2194,6 +2196,7 @@ public final class CollisionUtil {
         return ret;
     }
 
+    /** Collects block and hard-entity collisions into the supplied shape and box lists. */
     public static boolean getCollisions(
             final net.minecraft.world.level.Level world,
             final net.minecraft.world.entity.Entity entity,
@@ -2218,22 +2221,25 @@ public final class CollisionUtil {
         }
     }
 
+    /** Lazily delegates collision-shape queries to the entity shape context. */
     public static final class LazyEntityCollisionContext
             extends net.minecraft.world.phys.shapes.EntityCollisionContext {
-
         private net.minecraft.world.phys.shapes.CollisionContext delegate;
         private boolean delegated;
 
+        /** Creates a lazy collision context for the entity; a null entity delegates to the absent context. */
         public LazyEntityCollisionContext(final net.minecraft.world.entity.Entity entity) {
             super(false, false, 0.0, null, false, entity);
         }
 
+        /** Returns whether delegation occurred since the previous call, then resets the flag. */
         public boolean isDelegated() {
             final boolean delegated = this.delegated;
             this.delegated = false;
             return delegated;
         }
 
+        /** Returns the cached entity shape context and records that delegation occurred. */
         public net.minecraft.world.phys.shapes.CollisionContext getDelegate() {
             this.delegated = true;
             final net.minecraft.world.entity.Entity entity = this.getEntity();
@@ -2244,11 +2250,13 @@ public final class CollisionUtil {
                     : this.delegate;
         }
 
+        /** Delegates the descending check to the lazily created shape context. */
         @Override
         public boolean isDescending() {
             return this.getDelegate().isDescending();
         }
 
+        /** Delegates the shape-above check to the lazily created shape context. */
         @Override
         public boolean isAbove(
                 final net.minecraft.world.phys.shapes.VoxelShape shape,
@@ -2257,11 +2265,13 @@ public final class CollisionUtil {
             return this.getDelegate().isAbove(shape, pos, defaultValue);
         }
 
+        /** Delegates the held-item check to the lazily created shape context. */
         @Override
         public boolean isHoldingItem(final net.minecraft.world.item.Item item) {
             return this.getDelegate().isHoldingItem(item);
         }
 
+        /** Delegates the fluid-walking check to the lazily created shape context. */
         @Override
         public boolean canStandOnFluid(
                 final net.minecraft.world.level.material.FluidState state,
@@ -2274,6 +2284,7 @@ public final class CollisionUtil {
         throw new RuntimeException();
     }
 
+    /** Clips movement along the selected axis against a voxel shape. */
     public static double calculateAxisCollide(
             VoxelShape voxelShape, final Direction.Axis axis, final AABB source, final double source_move) {
         switch (axis) {
@@ -2292,6 +2303,7 @@ public final class CollisionUtil {
         }
     }
 
+    /** Returns the cached minimum full-voxel coordinate on the axis, or positive infinity when none exists. */
     public static double calculateAxisMin(MoonriseVoxelShapeAccess access, Direction.Axis axis) {
         final CachedShapeData shapeData = access.moonrise$getCachedVoxelData();
         switch (axis) {
@@ -2320,6 +2332,7 @@ public final class CollisionUtil {
         }
     }
 
+    /** Returns the cached maximum full-voxel coordinate on the axis, or negative infinity when none exists. */
     public static double calculateAxisMax(MoonriseVoxelShapeAccess access, Direction.Axis axis) {
         final CachedShapeData shapeData = access.moonrise$getCachedVoxelData();
         switch (axis) {
@@ -2348,6 +2361,7 @@ public final class CollisionUtil {
         }
     }
 
+    /** Returns the eight corner points of the box; degenerate dimensions can produce duplicate points. */
     public static List<Vec3> getBoxVertices(AABB box) {
         List<Vec3> vertices = new ArrayList<>(8);
 
@@ -2362,10 +2376,12 @@ public final class CollisionUtil {
         return vertices;
     }
 
+    /** Returns whether both collision debug-render settings are enabled. */
     public static boolean collisionDebugRender() {
         return RenderTasks.DEBUG_RENDER_COLLISION && RenderTasks.DEBUG_RENDER_COLLISION_RENDERING;
     }
 
+    /** Returns the original boxes that strictly intersect the input box, preserving list order. */
     public static List<AABB> getIntersectBox(AABB box, List<AABB> boxList) {
         List<AABB> arrayList = new ArrayList<>();
         for (var b : boxList) {
@@ -2378,10 +2394,12 @@ public final class CollisionUtil {
 
     // todo line and given box collide method
 
+    /** Checks for a block collision shape within the entity box stretched downward by the requested depth. */
     public static boolean isEntitySupported(Entity entity) {
         return isEntitySupported(entity, 0.5D);
     }
 
+    /** Checks for a block collision shape within the entity box stretched downward by the requested depth. */
     public static boolean isEntitySupported(Entity entity, double yDepth) {
         Level world = entity.level();
         AABB originalBox = entity.getBoundingBox();
@@ -2405,6 +2423,7 @@ public final class CollisionUtil {
                 true);
     }
 
+    /** Checks the box against block collisions only; entity collisions are not included. */
     public static boolean isBoxCollided(Level world, Entity owner, AABB checkBox) {
         List<VoxelShape> voxelShapes = new ArrayList<>();
         List<AABB> aabbShapes = new ArrayList<>();
@@ -2412,6 +2431,7 @@ public final class CollisionUtil {
                 world, owner, checkBox, voxelShapes, aabbShapes, null, 0, null, null, true);
     }
 
+    /** Returns positions of blocks colliding with the box; entity collisions and unloaded chunks are excluded. */
     public static List<BlockPos> getBoxCollision(Level world, Entity owner, AABB checkBox) {
         List<BlockPos> blockPosList = new ArrayList<>();
         CollisionUtil.getCollisionsForBlocksOrWorldBorder(
@@ -2419,6 +2439,7 @@ public final class CollisionUtil {
         return blockPosList;
     }
 
+    /** Checks whether any eligible entity bounding box intersects the voxel shape. */
     public static boolean hasAnyIntersects(Level world, Predicate<Entity> exceptPredicate, VoxelShape shape) {
         if (shape.isEmpty()) return false;
         Iterator<Entity> iterator = world.getEntities(null, shape.bounds()).iterator();

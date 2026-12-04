@@ -54,20 +54,25 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.ItemLike;
 import org.jetbrains.annotations.Nullable;
 
+/** ItemStack component, registry, text, and custom-data helpers. */
 @ApiMethod
 public class ItemStackUtils {
+    /** Creates a custom item stack builder. */
     public static CustomItemStackBuilder builder() {
         return new CustomItemStackBuilder();
     }
 
+    /** Returns the hide-flag values for the current Minecraft version. */
     public static VHideFlag[] getHideFlags() {
         return TooltipHideFlag_v1_21_11.values();
     }
 
+    /** Creates a predicate that checks whether the stack explicitly overrides the component. */
     public static Predicate<ItemStack> componentPredicate(DataComponentType<?> type) {
         return (stack) -> hasInPatch(stack, type);
     }
 
+    /** Creates a predicate that tests the effective component value, including defaults; absent values use nullDefault. */
     public static <T> Predicate<ItemStack> componentPredicate(
             DataComponentType<T> type, Predicate<T> test, boolean nullDefault) {
         return (stack) -> {
@@ -80,9 +85,12 @@ public class ItemStackUtils {
         };
     }
 
+    /** Applies a component-backed tooltip visibility change to an item stack. */
     public interface TooltipsToggle {
+        /** Applies the requested tooltip visibility change to the stack. */
         public void apply(ItemStack stack, boolean showInTooltip);
 
+        /** Creates a toggle for a Unit component; showing removes its override and hiding sets Unit.INSTANCE. */
         public static TooltipsToggle byComponent(DataComponentType<Unit> type) {
             return ((stack, showInTooltip) -> {
                 if (showInTooltip) {
@@ -93,6 +101,7 @@ public class ItemStackUtils {
             });
         }
 
+        /** Creates a toggle for an existing component value; absent components are left unchanged. */
         public static <T> TooltipsToggle onComponent(DataComponentType<T> type, ComponentTooltipsToggle<T> toggle) {
             return ((stack, showInTooltips) -> {
                 T val = stack.get(type);
@@ -103,10 +112,13 @@ public class ItemStackUtils {
         }
     }
 
+    /** Converts a component value for a requested tooltip visibility state. */
     public interface ComponentTooltipsToggle<T> {
+        /** Returns a component value for the requested visibility state. */
         T toggle(T val, boolean showInToolTips);
     }
 
+    /** Returns an explicitly patched component value, or null when absent or removed; it does not read defaults. */
     @SuppressWarnings("all")
     public static <T> T getInPatch(ItemStack stack, DataComponentType<T> type) {
         if (stack != null && !stack.isEmpty()) {
@@ -124,6 +136,7 @@ public class ItemStackUtils {
         return null;
     }
 
+    /** Applies this utility custom-data compatibility heuristic; this is not a general check for any patched component. */
     public static boolean hasInPatch(ItemStack stack) {
         if (stack != null && !stack.isEmpty()) {
             var map = stack.components.patch;
@@ -158,6 +171,7 @@ public class ItemStackUtils {
         return false;
     }
 
+    /** Returns true only when the component has a non-removal value in the stack patch. */
     public static boolean hasInPatch(ItemStack stack, DataComponentType<?> type) {
         if (stack != null && !stack.isEmpty()) {
             var map = stack.components.patch;
@@ -171,6 +185,7 @@ public class ItemStackUtils {
         return false;
     }
 
+    /** Sets a component patch value; null removes the patch entry and restores default behavior. */
     public static <T> void setOrRemoveChange(ItemStack stack, DataComponentType<T> type, @Nullable T val) {
         if (stack != null && !stack.isEmpty()) {
             var cpmap = stack.components;
@@ -206,6 +221,7 @@ public class ItemStackUtils {
         }
     }
 
+    /** Records an explicit component removal, overriding the item default. */
     public static <T> void markRemoveAsChange(ItemStack stack, DataComponentType<T> type) {
         if (stack != null && !stack.isEmpty()) {
             //#if MC >= 260300
@@ -227,6 +243,7 @@ public class ItemStackUtils {
     private static final Minecraft mc = Minecraft.getInstance();
     private static RegistryAccess staticRegistry;
 
+    /** Returns the identifier of a keyed registry entry. */
     public static <T> Identifier solveDynamic(Holder<T> entry) {
         return entry.unwrapKey().get().identifier();
     }
@@ -234,28 +251,33 @@ public class ItemStackUtils {
     public static class DelegateRegistryWrapperLookup implements HolderLookup.Provider {
         protected static final DelegateRegistryWrapperLookup INSTANCE = new DelegateRegistryWrapperLookup();
 
+        /** Streams all registry keys from the current dynamic registry manager. */
         @Override
         public Stream<ResourceKey<? extends Registry<?>>> listRegistryKeys() {
             return registry().listRegistryKeys();
         }
 
+        /** Looks up a registry wrapper in the current dynamic registry manager. */
         @Override
         public <T> Optional<? extends HolderLookup.RegistryLookup<T>> lookup(
                 ResourceKey<? extends Registry<? extends T>> registryRef) {
             return registry().lookup(registryRef);
         }
 
+        /** Creates registry-aware operations using the current dynamic registry manager. */
         public <V> RegistryOps<V> createSerializationContext(DynamicOps<V> delegate) {
             return registry().createSerializationContext(delegate);
         }
     }
 
+    /** Returns the registry provider that delegates to the current dynamic registry manager. */
     public static HolderLookup.Provider delegate() {
         return DelegateRegistryWrapperLookup.INSTANCE;
     }
 
     private static RegistryAccess cachedRegistry;
 
+    /** Returns the active server registry manager, or an offline cached or static manager. */
     @Nonnull
     public static RegistryAccess registry() {
         if (mc.getConnection() != null) {
@@ -295,6 +317,7 @@ public class ItemStackUtils {
 
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
 
+    /** Decodes Minecraft text JSON with the current registry; returns null on invalid input or failure. */
     public static Component jsonRawToText(String jsonRaw) {
         try {
             if (jsonRaw == null) return null;
@@ -309,6 +332,7 @@ public class ItemStackUtils {
         }
     }
 
+    /** Encodes text as Minecraft JSON with the current registry; returns null on null input or failure. */
     public static String textToJsonRaw(Component text) {
         if (text == null) return null;
         try {
@@ -321,20 +345,24 @@ public class ItemStackUtils {
         }
     }
 
+    /** Returns the patched custom name or Component.empty() when absent; the implementation returns non-null despite its Nullable annotation. */
     @Nullable
     public static Component getCustomName(ItemStack stack) {
         var text = getInPatch(stack, CUSTOM_NAME);
         return text == null ? Component.empty() : text;
     }
 
+    /** Sets the custom name; null or empty text removes the override. */
     public static void setCustomName(ItemStack stack, Component text) {
         setOrRemoveChange(stack, CUSTOM_NAME, Objects.equals(text, Component.empty()) ? null : text);
     }
 
+    /** Sets the ordinary enchantment component; the default component removes its override. */
     public static void applyItemEnchant(ItemStack stack, ItemEnchantments ench) {
         setOrRemoveChange(stack, ENCHANTMENTS, Objects.equals(ench, ItemEnchantments.EMPTY) ? null : ench);
     }
 
+    /** Returns the patched ordinary enchantments, or the default component when absent. */
     public static ItemEnchantments getItemEnchant(ItemStack stack) {
         var itemEnchant = getInPatch(stack, ENCHANTMENTS);
         return itemEnchant == null ? ItemEnchantments.EMPTY : itemEnchant;
@@ -348,19 +376,23 @@ public class ItemStackUtils {
         }
     }
 
+    /** Returns the patched attribute modifiers, or the default component when absent. */
     public static ItemAttributeModifiers getEntityModifier(ItemStack stack) {
         var attr = getInPatch(stack, ATTRIBUTE_MODIFIERS);
         return attr == null ? ItemAttributeModifiers.EMPTY : attr;
     }
 
+    /** Sets the attribute modifiers; the default component removes its override. */
     public static void applyEntityModifier(ItemStack stack, ItemAttributeModifiers data) {
         setOrRemoveChange(stack, ATTRIBUTE_MODIFIERS, Objects.equals(data, ItemAttributeModifiers.EMPTY) ? null : data);
     }
 
+    /** Checks whether the unbreakable component has an explicit non-removal patch value. */
     public static boolean getIsUnbreakable(ItemStack stack) {
         return hasInPatch(stack, UNBREAKABLE);
     }
 
+    /** Sets the unbreakable component; false removes the override rather than recording an explicit removal. */
     public static void setUnbreakable(ItemStack stack, boolean ub) {
         Unit component = getInPatch(stack, UNBREAKABLE);
         if (component == null) {
@@ -372,6 +404,7 @@ public class ItemStackUtils {
         }
     }
 
+    /** Sets positive damage directly; zero or a negative value removes the damage override. */
     public static void setDamage(ItemStack stack, int damage) {
         if (stack == ItemStack.EMPTY) return;
         if (damage > 0) {
@@ -384,16 +417,19 @@ public class ItemStackUtils {
     private static final Style LORE_STYLE =
             Style.EMPTY.withColor(ChatFormatting.DARK_PURPLE).withItalic(true);
 
+    /** Returns a mutable list copy of the patched lore lines; edits to the list do not update the stack. */
     public static List<Component> getLore(ItemStack stack) {
         var itemLore = getInPatch(stack, LORE);
         return itemLore == null ? new ArrayList<>() : new ArrayList<>(itemLore.lines());
     }
 
+    /** Returns the lore component lines without copying; callers should treat the list as read-only. */
     public static List<Component> getLoreReadOnly(ItemStack stack) {
         var itemLore = getInPatch(stack, LORE);
         return itemLore == null ? List.of() : itemLore.lines();
     }
 
+    /** Replaces lore lines; null or an empty list removes the override. */
     public static void setLore(ItemStack itemStack, List<Component> lore) {
         if (lore != null && !lore.isEmpty()) {
             setOrRemoveChange(itemStack, LORE, new ItemLore(lore));
@@ -402,47 +438,57 @@ public class ItemStackUtils {
         }
     }
 
+    /** Returns lore lines as plain strings without preserving text styling. */
     public static List<String> getLoreString(ItemStack stack) {
         return getLoreReadOnly(stack).stream()
                 .map(txt -> txt.getString().replace("§.", ""))
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
+    /** Returns the patched stored enchantments, or the default component when absent. */
     public static ItemEnchantments getStoredEnchantment(ItemStack stack) {
         var ench = getInPatch(stack, STORED_ENCHANTMENTS);
         return ench == null ? ItemEnchantments.EMPTY : ench;
     }
 
+    /** Forces the enchantment glint override to true; this method does not provide a disable operation. */
     public static void setEnchantmentGlow(ItemStack stack) {
         setOrRemoveChange(stack, ENCHANTMENT_GLINT_OVERRIDE, Boolean.TRUE);
     }
 
+    /** Sets ordinary enchantments; the default component removes the override. */
     public static void setEnchantment(ItemStack stack, ItemEnchantments enchantments) {
         setOrRemoveChange(
                 stack, ENCHANTMENTS, Objects.equals(enchantments, ItemEnchantments.EMPTY) ? null : enchantments);
     }
 
+    /** Sets stored enchantments; the default component removes the override. */
     public static void setStoredEnchantment(ItemStack stack, ItemEnchantments enchantments) {
         setOrRemoveChange(
                 stack, STORED_ENCHANTMENTS, Objects.equals(enchantments, ItemEnchantments.EMPTY) ? null : enchantments);
     }
 
+    /** Returns a copy retaining all component patches, including damage and enchantments. */
     public static ItemStack getCleanedItem(ItemStack stack) {
         return getCleanedItem(stack, true);
     }
 
+    /** Returns a copy while optionally removing the damage override. */
     public static ItemStack getCleanedItem(ItemStack stack, boolean keepDur) {
         return getCleanedItem(stack, keepDur, true);
     }
 
+    /** Returns a copy while optionally removing damage, ordinary enchantments, and stored enchantments. */
     public static ItemStack getCleanedItem(ItemStack stack, boolean keepDur, boolean keepEnchant) {
         return getCleanedItem(stack, true, keepDur, keepEnchant);
     }
 
+    /** When keepNBT is false, rebuilds from the default stack and discards all original components. */
     public static ItemStack getCleanedItem(ItemStack stack, boolean keepNBT, boolean keepDur, boolean keepEnchant) {
         return getCleanedItem(stack, -999, keepNBT, keepDur, keepEnchant);
     }
 
+    /** Copies the stack and optionally changes its count; -999 means keep the original count. */
     public static ItemStack getCleanedItem(
             ItemStack stack, int setAmount, boolean keepNBT, boolean keepDur, boolean keepEnchant) {
         ItemStack cleaned = stack.getItem().getDefaultInstance();
@@ -480,6 +526,7 @@ public class ItemStackUtils {
         //$$ return map;
     //$$ }
     //#endif
+    /** Compares item type and component patches while optionally ignoring damage, ordinary enchantments, or lore; stack count is ignored. */
     public static boolean matchItemWithout(
             ItemStack stack1, ItemStack stack2, boolean matchDur, boolean matchEnch, boolean matchLore) {
 
@@ -545,6 +592,7 @@ public class ItemStackUtils {
         }
     }
 
+    /** Compares component patches while ignoring lore contents; lore presence must match and stack count is ignored. */
     public static boolean matchItemWithoutLore(ItemStack stack1, ItemStack stack2) {
         if (!stack1.is(stack2.getItem())) {
             return false;
@@ -574,10 +622,12 @@ public class ItemStackUtils {
         }
     }
 
+    /** Compares only the tool component and efficiency level; it does not check item type or other components. */
     public static boolean matchItemMiningAbility(ItemStack stack1, ItemStack stack2) {
         return Objects.equals(stack1.get(TOOL), stack2.get(TOOL)) && matchEfficiency(stack1, stack2);
     }
 
+    /** Compares item type and component patches, ignoring custom data except PublicBukkitValues; stack count is ignored. */
     public static boolean matchVersionedItem(ItemStack stack1, ItemStack stack2) {
         if (!stack1.is(stack2.getItem())) {
             return false;
@@ -625,6 +675,7 @@ public class ItemStackUtils {
     protected static boolean isGrassOrShortGrass =
             BuiltInRegistries.ITEM.getValue(new Identifier("minecraft", "grass")) != Items.AIR;
 
+    /** Creates a vanilla item by path; player_head may use a dollar-suffix profile, and the literal ID null means no Slimefun ID. */
     public static ItemStack newItem(String type, String id) {
         String[] typedString = type.split("[$]");
         String typedStr = typedString[0].toLowerCase(Locale.ROOT);
@@ -646,6 +697,7 @@ public class ItemStackUtils {
         return stacked.isEmpty() ? null : stacked;
     }
 
+    /** Checks whether the stack has non-empty custom data in its component patch. */
     public static boolean hasCustomData(ItemStack itemStack) {
         CustomData customData = getInPatch(itemStack, CUSTOM_DATA);
         return customData != null && !customData.isEmpty();
@@ -653,11 +705,13 @@ public class ItemStackUtils {
 
     private static final CompoundTag EMPTY = new CompoundTag(ImmutableMap.of());
 
+    /** Returns the custom-data NBT without copying; do not mutate the returned object directly. */
     public static CompoundTag getCustomDataReadOnly(ItemStack itemStack) {
         CustomData customData = getInPatch(itemStack, CUSTOM_DATA);
         return customData == null ? EMPTY : customData.tag;
     }
 
+    /** Updates a copy of custom data; a null or empty result removes the patch entry. */
     public static void mapCustomData(ItemStack itemStack, UnaryOperator<CompoundTag> updater) {
         CustomData customData = getInPatch(itemStack, CUSTOM_DATA);
         CompoundTag nbtCompound;
@@ -674,6 +728,7 @@ public class ItemStackUtils {
         }
     }
 
+    /** Mutates a copy of custom data; an empty result removes the patch entry. */
     public static void updateCustomData(ItemStack itemStack, Consumer<CompoundTag> updater) {
         CustomData customData = getInPatch(itemStack, CUSTOM_DATA);
         CompoundTag nbtCompound;
@@ -690,11 +745,13 @@ public class ItemStackUtils {
         }
     }
 
+    /** Returns the PublicBukkitValues child compound without copying, or null when absent. */
     public static CompoundTag getBukkitValueReadOnly(ItemStack stack) {
         CompoundTag compound = getCustomDataReadOnly(stack);
         return getBukkitValue(compound);
     }
 
+    /** Returns the PublicBukkitValues child of the supplied custom-data compound, or null when absent. */
     public static CompoundTag getBukkitValue(@Nonnull CompoundTag nbt) {
         return nbt.get(BUKKIT_NAMESPACE) instanceof CompoundTag cpd ? cpd : null;
     }
@@ -710,18 +767,21 @@ public class ItemStackUtils {
         return nbt0;
     }
 
+    /** Reads a Slimefun ID from a PublicBukkitValues compound, not from the outer custom-data compound. */
     public static String getSfIdFromBukkitValues(CompoundTag ntb) {
         return ntb == null
                 ? null
                 : (ntb.get(SLIMEFUN_ID_PATH) instanceof StringTag nbtString ? nbtString.value() : null);
     }
 
+    /** Reads a Slimefun ID from the outer custom-data compound. */
     public static String getSfId(CompoundTag nbt) {
         CompoundTag bukkitValues = getBukkitValue(nbt);
         if (bukkitValues == null) return null;
         return getSfIdFromBukkitValues(bukkitValues);
     }
 
+    /** Sets or removes the Slimefun ID while preserving other Bukkit values; the string null is stored literally. */
     public static void setSfId(ItemStack stack, String id) {
         if (id == null || id.isEmpty()) {
             mapCustomData(stack, (nbt) -> {
@@ -743,20 +803,24 @@ public class ItemStackUtils {
         }
     }
 
+    /** Reads the Slimefun ID from the stack custom data. */
     public static String getSfId(ItemStack stack) {
         CompoundTag bukkitValues = getBukkitValueReadOnly(stack);
         if (bukkitValues == null) return null;
         return getSfIdFromBukkitValues(bukkitValues);
     }
 
+    /** Returns a new stack with the requested item type, original count, and component patches. */
     public static ItemStack withTypeChange(ItemStack itemStack, Item typeChange) {
         return itemStack.transmuteCopyIgnoreEmpty((ItemLike) typeChange, itemStack.getCount());
     }
 
+    /** Sets the version-specific custom model data component. */
     public static void setCustomModelData(ItemStack stack, int customModelData) {
         setOrRemoveChange(stack, CUSTOM_MODEL_DATA, VItem.getInstance().createModelData(customModelData));
     }
 
+    /** Returns an enchantment level from a component; null components return zero. */
     public static int getEnchantmentLevel(ItemEnchantments component, ResourceKey<Enchantment> key) {
         if (component == null) return 0;
         var enchantmentRegistry = ItemStackUtils.registry().lookupOrThrow(Registries.ENCHANTMENT);

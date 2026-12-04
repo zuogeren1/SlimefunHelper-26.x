@@ -11,11 +11,19 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+/** Calculates target-facing rays and constrained rotations for values represented by an effective box. */
 public interface RayCastCalculator<T> {
+    /** Client instance used to derive the default player eye height. */
     Minecraft client = Minecraft.getInstance();
 
+    /** Returns the box used for range and ray-intersection checks against {@code target}. */
     AABB getEffectiveBox(T target);
 
+    /**
+     * Returns a normalized direction toward {@code target}'s effective box. Candidate eye positions
+     * are tested in stream order; if none produces a hit, the direction from the player's default
+     * eye position is returned even if that ray misses the box.
+     */
     default Vec3 getRaycast(Vec3 pos, T target) {
         AABB box = getEffectiveBox(target);
         double range = getReachDistance(target);
@@ -35,10 +43,18 @@ public interface RayCastCalculator<T> {
                 .orElseGet(() -> raycastDirection(box, fallbackEye, range));
     }
 
+    /**
+     * Supplies candidate eye positions for an entity position. The default stream contains only
+     * {@code pos} raised by the local player's eye height; implementations may provide alternatives.
+     */
     default Stream<Vec3> getPotentialEyeHeights(Vec3 pos) {
         return Stream.of(pos.add(0, this.client.player.dimensions.eyeHeight(), 0));
     }
 
+    /**
+     * Returns true if any candidate eye is inside the effective target box or the supplied pitch
+     * and yaw ray intersects it within the target's reach distance.
+     */
     default boolean canRayCast(Vec3 pos, T target, float pitch, float yaw) {
         AABB box = getEffectiveBox(target);
         double range = getReachDistance(target);
@@ -48,14 +64,13 @@ public interface RayCastCalculator<T> {
     }
 
     /**
-     * 在 locked 已锁定部分角度时，搜索能命中目标的旋转。
-     *
-     * <p>按 {@link #getPotentialEyeHeights(Vec3)} 的优先级依次处理每个眼睛高度：眼睛位于碰撞箱内部时直接通过，
-     * 不修改角度（返回 locked 本身）；否则先检查当前角度是否命中，再基于已锁定的 pitch 或 yaw 与射线距离
-     * 直接求解另一个角度；未锁定任何角度时按 {@link #getRaycast(Vec3, Object)} 的方式求解。
-     * 前一个眼睛高度有解时不再考虑后续高度。pitch 与 yaw 都被锁定时无法搜索，直接返回 locked。
-     *
-     * @return 找到的旋转；无解时返回 null
+     * Finds a rotation that hits the effective target box while respecting locked pitch/yaw
+     * components. If both pitch and yaw are locked, returns {@code locked} immediately without a
+     * hit check. Otherwise candidate eye positions are processed in order; an eye inside the box returns
+     * {@code locked} unchanged. With neither component locked, the first eye producing a ray hit
+     * yields a rotation, then the default eye direction is returned as a fallback even if it misses.
+     * With one component locked, the existing rotation is tried before solving the other component.
+     * Returns {@code null} when locked constraints cannot produce a hit.
      */
     default @Nullable Rotation findRotation(Vec3 pos, T target, Rotation locked, float pitch, float yaw) {
         if (locked.hasPitch() && locked.hasYaw()) return locked;
@@ -92,6 +107,7 @@ public interface RayCastCalculator<T> {
         return null;
     }
 
+    /** Returns a normalized direction toward the box center or, if needed, its nearest inner point. */
     default Vec3 raycastDirection(AABB box, Vec3 eyePos, double range) {
         Vec3 centerDirection = box.getCenter().subtract(eyePos).normalize();
         double raycastDistance = Math.max(0.0D, range - 0.09178D);
@@ -103,5 +119,6 @@ public interface RayCastCalculator<T> {
         return point.subtract(eyePos).normalize();
     }
 
+    /** Returns the interaction/reach distance applicable to the supplied value. */
     double getReachDistance(T val);
 }

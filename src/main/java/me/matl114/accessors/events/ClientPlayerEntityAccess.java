@@ -1,13 +1,12 @@
 package me.matl114.accessors.events;
 
 import javax.annotation.Nonnull;
-import me.matl114.accessors.access.LivingEntityAccess;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
-public interface ClientPlayerEntityAccess extends LivingEntityAccess<LocalPlayer> {
+public interface ClientPlayerEntityAccess extends PlayerEntityAccess<LocalPlayer> {
     public LegalMovementManager getLegalMovementManager();
 
     public void onPlayerInputPackets();
