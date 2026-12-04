@@ -170,7 +170,7 @@ public class BlockRotate extends BaseModule {
             boolean swingHand) {
         PitchYawDeceive deceive = getPlaceYawDeceive(result, targetState);
         if (deceive == null) {
-            return InteractionTasks.handlePlaceMode(mode, result, hand, swingHand);
+            return InteractionTasks.handlePlaceMode(mode, result, hand, swingHand).isFinished();
         }
         return handleYawDeceiveMode(mode, result, hand, swingHand, deceive);
     }
@@ -182,7 +182,7 @@ public class BlockRotate extends BaseModule {
             boolean swingHand,
             PitchYawDeceive deceive) {
         if (deceive == null || !deceive.hasDeceive()) {
-            return InteractionTasks.handlePlaceMode(mode, result, hand, swingHand);
+            return InteractionTasks.handlePlaceMode(mode, result, hand, swingHand).isFinished();
         }
         // 不能复用 handlePlaceMode：它可能在放置前就发出旋转包，
         // 而 isForce() 的判定基准是当前服务端 pitch/yaw

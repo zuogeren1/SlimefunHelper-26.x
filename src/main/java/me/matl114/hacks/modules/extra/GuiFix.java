@@ -38,6 +38,9 @@ public class GuiFix extends BaseModule {
             .defaultValue(true)
             .build();
 
+    public final FlagRef optimizeInputScreen =
+            flagBuilder(guiFix.add("optimize-input-screen"), true).build();
+
     public final FlagRef optimizeServerScreen = builder(guiFix.add("optimize-server-screen"), FlagRef.TYPE)
             .defaultValue(true)
             .build();

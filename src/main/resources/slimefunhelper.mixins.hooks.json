@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"plugin": "me.matl114.hooks.HooksMixinPlugin",
 	"client": [
+		"baritone.BaritoneBetterBlockPosPatchMixin",
 		"baritone.BaritoneChunkPackerFixMixin",
 		"baritone.BaritoneInputOverrideHandlerMixin",
 		"baritone.BaritoneMiningHelperMixin",

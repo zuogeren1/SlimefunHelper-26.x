@@ -12,12 +12,10 @@ import me.matl114.gui.McWidgetHelpers;
 import me.matl114.gui.basic.ColorProvider;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Final;
@@ -27,7 +25,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(EditBox.class)
 @Environment(EnvType.CLIENT)
@@ -99,13 +96,6 @@ public abstract class TextFieldWidgetMixin extends AbstractWidget implements Tex
                     this, instance, x, y, width, height, this.isFocused(), this.boxColorProvider);
         } else {
             original.call(instance, pipeline, sprite, x, y, width, height);
-        }
-    }
-
-    @Inject(method = "keyPressed", at = @At(value = "RETURN"), cancellable = true)
-    public void fixInventoryKeyPressedWhenFocused(KeyEvent input, CallbackInfoReturnable<Boolean> cir) {
-        if (this.isFocused() && Minecraft.getInstance().options.keyInventory.matches(input)) {
-            cir.setReturnValue(true);
         }
     }
 

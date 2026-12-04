@@ -30,6 +30,10 @@ public class SimpleInputManager implements IInputManager {
         return hotkeyRegistry.get(id);
     }
 
+    public Collection<IHotKey> getHotkeys() {
+        return hotkeyRegistry.values();
+    }
+
     public void registerHotKeys(IHotKey key) {
         hotkeyRegistry.put(key.getIdentifier(), key);
         for (Integer i : key.getRelatedKeyCode()) {

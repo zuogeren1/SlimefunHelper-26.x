@@ -1,15 +1,16 @@
 package me.matl114.managers.input;
 
-import com.google.common.util.concurrent.Runnables;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.*;
+import java.util.function.Consumer;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.managers.Tasks;
+import me.matl114.managers.config.KeyBindRef;
 
 public class SimpleHotKey implements IHotKey {
     private final IntList keyCodes = new IntArrayList(4);
@@ -19,8 +20,11 @@ public class SimpleHotKey implements IHotKey {
     //    public int triggerKey;
     public final MultiKeyBind defaultKeyCode;
     public MultiKeyBind keyCode;
+    private KeyBindRef keyCodeReference;
+    private final Consumer<MultiKeyBind> thisRegisteredListener = this::setKeyCodes0;
 
     @Setter
+    @Getter
     private InputHandler inputHandler = InputHandler.EMPTY;
 
     private final Set<IInputManager> registeredManagers = new LinkedHashSet<>();
@@ -36,16 +40,49 @@ public class SimpleHotKey implements IHotKey {
     public SimpleHotKey(String name, String defaultKeyCode) {
         this.identifier = name;
         this.defaultKeyCode = new MultiKeyBind(defaultKeyCode);
-        setKeyCodes(this.defaultKeyCode);
+        setKeyCodes0(this.defaultKeyCode);
     }
 
     public SimpleHotKey(String[] path, MultiKeyBind defaultKeyCode) {
         this.identifier = String.join(".", path);
         this.defaultKeyCode = defaultKeyCode;
-        setKeyCodes(this.defaultKeyCode);
+        setKeyCodes0(this.defaultKeyCode);
     }
 
+    public void setKeyCodeReference(@Nullable KeyBindRef keyCodeReference) {
+        if (keyCodeReference != this.keyCodeReference) {
+            if (this.keyCodeReference != null) {
+                this.keyCodeReference.removeUpdateListener((listener) -> thisRegisteredListener == listener);
+            }
+            this.keyCodeReference = null;
+            if (keyCodeReference != null) {
+                this.keyCodeReference = keyCodeReference;
+                this.keyCodeReference.addUpdateListenerWithUpdate(thisRegisteredListener);
+            }
+        }
+    }
+
+    public KeyBindRef getKeyCodeReference() {
+        return keyCodeReference;
+    }
+
+    static ThreadLocal<Boolean> recursiveCheck = ThreadLocal.withInitial(() -> false);
+
     public void setKeyCodes(MultiKeyBind keyCode) {
+        // add KeyCodeRef update path
+        if (this.keyCodeReference != null && !recursiveCheck.get()) {
+            recursiveCheck.set(true);
+            try {
+                this.keyCodeReference.set(keyCode);
+            } finally {
+                recursiveCheck.set(false);
+            }
+        } else {
+            setKeyCodes0(keyCode);
+        }
+    }
+
+    private void setKeyCodes0(MultiKeyBind keyCode) {
         // lazy update
         if (!Objects.equals(keyCode, this.keyCode)) {
             this.keyCode = keyCode;
@@ -72,7 +109,9 @@ public class SimpleHotKey implements IHotKey {
     }
 
     public interface InputHandler {
-        public static InputHandler EMPTY = HotKeyUtils.wrapAsHandler(Runnables.doNothing());
+        public static InputHandler EMPTY = ((iHotKey, manager) -> {
+            return false;
+        });
 
         public boolean handle(IHotKey iHotKey, IInputManager manager);
     }

@@ -1,10 +1,10 @@
-package me.matl114.mixins.fix;
+package me.matl114.mixins.hack;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
-import me.matl114.hacks.ExtraTasks;
+import me.matl114.hacks.modules.extra.ClientExtra;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.network.PacketDecoder;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Environment(EnvType.CLIENT)
 @Mixin(PacketDecoder.class)
-public abstract class DecoderByteBufExceptionFixMixin {
+public abstract class DecoderHandlerMixin {
     @WrapOperation(
             method = "decode",
             at =
@@ -26,7 +26,7 @@ public abstract class DecoderByteBufExceptionFixMixin {
         try {
             return original.call(instance, object);
         } catch (DecoderException exception) {
-            if (ExtraTasks.getClientExtra().noDecodeException.get() && object instanceof ByteBuf buf) {
+            if (ClientExtra.INSTANCE.noDecodeException.get() && object instanceof ByteBuf buf) {
                 buf.skipBytes(buf.readableBytes());
             }
             throw exception;

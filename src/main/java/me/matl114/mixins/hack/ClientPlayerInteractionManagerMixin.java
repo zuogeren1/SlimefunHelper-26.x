@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.datafixers.util.Pair;
 import java.util.Objects;
+import java.util.Optional;
 import javax.annotation.Nullable;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.hacks.CombatTasks;
@@ -19,6 +20,7 @@ import me.matl114.hacks.modules.task.ServerFeature;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.managers.Tasks;
 import me.matl114.hacks.utils.AttributeUtils;
+import me.matl114.utils.InventoryUtils;
 import me.matl114.utils.ItemStackUtils;
 import me.matl114.hacks.utils.WorldUtils;
 import me.matl114.utils.collections.IndexEntry;
@@ -44,6 +46,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -402,9 +405,15 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
 
     @Unique
     public boolean calculateInstantBlockBreakingDeltaWithGhostHand(BlockState instance, BlockPos pos) {
-        if (MineExtra.INSTANCE.ghostHandMine.get()) {
+        return calculateInstantBlockBreakingDeltaWithGhostHand(instance, pos, MineExtra.INSTANCE.getDefaultGhostHand());
+    }
+
+    @Unique
+    public boolean calculateInstantBlockBreakingDeltaWithGhostHand(
+            BlockState instance, BlockPos pos, Optional<GhostHandMode> useGhostHand) {
+        if (useGhostHand.isPresent()) {
             var bestTool = MineExtra.INSTANCE.getGhostHandMiningTool(
-                    instance, ServerFeature.INSTANCE.attributeSwap.get());
+                    instance, ServerFeature.INSTANCE.attributeSwap.get(), useGhostHand);
             if (MineExtra.INSTANCE.ghostHandSwapWhenStart.get()
                     || WorldUtils.calcBlockBreakingDelta(
                                     instance,
@@ -413,9 +422,8 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                                     WorldUtils.getPlayerBlockBreakingSpeedWithCanMineMultiply(
                                             minecraft.player, instance, bestTool.val(), false))
                             > 1.01) {
-                GhostHandMode preferred = MineExtra.INSTANCE.ghostHandPreferredMode.get();
-                GhostHandMode modeSelect =
-                        preferred.isAcceptable(bestTool.index()) ? preferred : GhostHandMode.INV_SWAP;
+                GhostHandMode preferred = useGhostHand.get();
+                GhostHandMode modeSelect = preferred.getPreferredMode(bestTool.index());
                 MineExtra.INSTANCE.instaBreakGhostHand =
                         Pair.of(InvExtra.INSTANCE.swapItemToHand(bestTool.index(), false, modeSelect), pos);
                 return true;
@@ -431,15 +439,17 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
      */
     @Override
     @Unique
-    public void startMiningBlock(BlockPos pos, Direction direction) {
+    public boolean startMiningBlock(BlockPos pos, Direction direction, Optional<GhostHandMode> useGhostHand) {
+        MutableBoolean instantBreak = new MutableBoolean(false);
         this.startPrediction(Minecraft.getInstance().level, (sequence -> {
             BlockState state = minecraft.level.getBlockState(pos);
             DisablerManager.INSTANCE.flushACPlaceBreakQueue();
             if (this.minecraft.player.getAbilities().instabuild
                     || (!state.isAir()
-                            && (calculateInstantBlockBreakingDeltaWithGhostHand(state, pos)
-                                    || WorldUtils.calcBlockBreakingDelta(state, minecraft.level, pos) > 1.0))) {
+                            && (calculateInstantBlockBreakingDeltaWithGhostHand(state, pos, useGhostHand)
+                                    || WorldUtils.calcBlockBreakingDelta(state, this.minecraft.level, pos) > 1.0))) {
                 this.destroyBlock(pos);
+                instantBreak.setValue(true);
                 // insta break do not change current breaking pos
             } else {
                 resetLocalMiningProgress();
@@ -448,6 +458,7 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             return new ServerboundPlayerActionPacket(
                     ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, direction, sequence);
         }));
+        return instantBreak.getValue();
     }
 
     public void abortBreak(Direction direction) {
@@ -467,8 +478,9 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
     //        }
     //    }
 
+    @Override
     @Unique
-    public boolean breakIfComplete() {
+    public boolean breakIfComplete(Optional<GhostHandMode> useGhostHand) {
         BlockState state = this.minecraft.level.getBlockState(destroyBlockPos);
         if (state.isAir() || state.liquid()) {
             return true;
@@ -476,11 +488,17 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
         Vec3 shouldFacing = Vec3.atCenterOf(destroyBlockPos)
                 .subtract(Minecraft.getInstance().player.getEyePosition());
         Direction direction = Direction.getApproximateNearest(shouldFacing).getOpposite();
-        return breakIfComplete(destroyBlockPos, state, direction);
+        return breakIfComplete(destroyBlockPos, state, direction, useGhostHand);
     }
 
     @Unique
     public boolean breakIfComplete(BlockPos pos, BlockState blockState, Direction direction) {
+        return breakIfComplete(pos, blockState, direction, MineExtra.INSTANCE.getDefaultGhostHand());
+    }
+
+    @Unique
+    public boolean breakIfComplete(
+            BlockPos pos, BlockState blockState, Direction direction, Optional<GhostHandMode> useGhostHand) {
         if (blockState.isAir() || blockState.liquid()) {
             return true;
         }
@@ -488,16 +506,18 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             return false;
         }
         MineExtra mineExtra = MineExtra.INSTANCE;
+        // if the pickaxe is ok to mine at current status( keeping current mining efficiency issues ), then mine
         IndexEntry<ItemStack> tool = MineExtra.INSTANCE.getGhostHandMiningTool(
-                blockState, ServerFeature.INSTANCE.attributeSwap.get());
+                blockState, ServerFeature.INSTANCE.attributeSwap.get(), useGhostHand);
+        // Without a ghost hand the tool is the held item, so the swap below is a no-op whatever the mode.
+        GhostHandMode preferred = useGhostHand.orElse(MineExtra.INSTANCE.ghostHandPreferredMode.get());
         int extraTicks = MineExtra.INSTANCE.quickMine.get() ? MineExtra.INSTANCE.breakSpeedExtraTicks.get() : 0;
         float progress = predictCurrentMiningProgressWithTool(tool.val(), extraTicks);
         if (mineExtra.shouldExecuteFastBreak(progress)) {
             this.destroyProgress = progress;
             DisablerManager.INSTANCE.flushACPlaceBreakQueue();
             clearBreakingState();
-            GhostHandMode preferred = MineExtra.INSTANCE.ghostHandPreferredMode.get();
-            GhostHandMode modeSelect = preferred.isAcceptable(tool.index()) ? preferred : GhostHandMode.INV_SWAP;
+            GhostHandMode modeSelect = preferred.getPreferredMode(tool.index());
             Runnable fastBreakGhostHand = InvExtra.INSTANCE.swapItemToHand(tool.index(), false, modeSelect);
             AttributeUtils.updateAttribute(this.minecraft.player);
             float speed = blockState.getDestroyProgress(Minecraft.getInstance().player, this.minecraft.level, pos);
@@ -512,6 +532,22 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             mineExtra.onPostStopMiningFastBreak(pos, speed, this.destroyProgress);
             applyPostStopState(!mineExtra.optimizeOneBlock.get());
             return true;
+        } else if (ServerFeature.INSTANCE.attributeSwap.get()) {
+            // if not, and attributeSwap, then predict with attributeSwap = false to predict the future attribute change
+            tool = mineExtra.getGhostHandMiningTool(blockState, false, useGhostHand);
+            if (tool.index() != InventoryUtils.getSelectedSlot()) {
+                float progressPrediction = predictCurrentMiningProgressWithTool(tool.val(), extraTicks + 1, false);
+                float progressPrePrediction = predictCurrentMiningProgressWithTool(tool.val(), extraTicks, false);
+                MineExtra.INSTANCE.submitProgress(progressPrePrediction);
+                if (mineExtra.shouldExecuteFastBreak(progressPrediction)) {
+                    GhostHandMode modeSelect = preferred.getPreferredMode(tool.index());
+                    Runnable fastBreakGhostHand = InvExtra.INSTANCE.swapItemToHand(tool.index(), false, modeSelect);
+                    if (fastBreakGhostHand != null) {
+                        MineExtra.INSTANCE.finishMineGhostHand(fastBreakGhostHand);
+                    }
+                }
+                return false;
+            }
         }
         return false;
     }

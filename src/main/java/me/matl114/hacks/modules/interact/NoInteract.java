@@ -130,13 +130,13 @@ public class NoInteract extends BaseModule {
     int lastStartRenderFailPlace = 0;
 
     public void onPreInteractBlock(Event<UseItemOnBlock> event) {
-        if (enable.get() && (!vanillaOnly.get() || InteractManager.INSTANCE.duringVanillaInput)) {
+        if (enable.get() && (!vanillaOnly.get() || InteractTweaks.INSTANCE.duringVanillaInput)) {
             InteractionHand hand = event.context.hand();
             ItemStack stack = mc.player.getItemInHand(hand);
             BlockHitResult hitResult = event.context.hitResult();
             if (autoDisableSameTickOffHand.get()
                     && hand == InteractionHand.OFF_HAND
-                    && InteractManager.INSTANCE.duringVanillaInput
+                    && InteractTweaks.INSTANCE.duringVanillaInput
                     && Tasks.getTick() == lastCancelMainHandVanillaInputTick) {
                 event.cancel();
                 event.context.actionResult(InteractionResult.TRY_WITH_EMPTY_HAND);
@@ -192,7 +192,7 @@ public class NoInteract extends BaseModule {
 
                     event.cancel();
                     event.context.actionResult(InteractionResult.TRY_WITH_EMPTY_HAND);
-                    if (InteractManager.INSTANCE.duringVanillaInput && hand == InteractionHand.MAIN_HAND) {
+                    if (InteractTweaks.INSTANCE.duringVanillaInput && hand == InteractionHand.MAIN_HAND) {
                         lastCancelMainHandVanillaInputTick = Tasks.getTick();
                     }
                 }

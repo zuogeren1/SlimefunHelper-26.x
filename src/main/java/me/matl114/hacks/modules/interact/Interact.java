@@ -742,7 +742,8 @@ public class Interact extends BaseModule {
             default -> {
                 if (isWithinDistance) {
                     return InteractionTasks.handlePlaceMode(
-                            blockMode.get(), hitResult, InteractionHand.MAIN_HAND, swingHandBlock.get());
+                                    blockMode.get(), hitResult, InteractionHand.MAIN_HAND, swingHandBlock.get())
+                            .isFinished();
                 }
                 return false;
             }

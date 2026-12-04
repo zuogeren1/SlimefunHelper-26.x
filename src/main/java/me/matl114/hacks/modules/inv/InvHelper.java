@@ -12,7 +12,7 @@ import me.matl114.events.impl.UseItemOnBlock;
 import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.modules.interact.InteractManager;
+import me.matl114.hacks.modules.interact.InteractTweaks;
 import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.managers.Configs;
@@ -243,7 +243,7 @@ public class InvHelper extends BaseModule {
     boolean hasAnyUseOn = false;
 
     public void onPostUseItem(Event<UseItem> event) {
-        if (resupplyUsing.get() && InteractManager.INSTANCE.duringInputEvent) {
+        if (resupplyUsing.get() && InteractTweaks.INSTANCE.duringInputEvent) {
             ItemStack stack = event.context.handItem();
             if (stack.isEmpty()) return;
             InteractionHand hand = event.context.hand();
@@ -279,7 +279,7 @@ public class InvHelper extends BaseModule {
     }
 
     public void onPostUseItemOn(Event<UseItemOnBlock> event) {
-        if (resupplyUsingOn.get() && InteractManager.INSTANCE.duringInputEvent) {
+        if (resupplyUsingOn.get() && InteractTweaks.INSTANCE.duringInputEvent) {
             ItemStack stack = event.context.handItem();
             if (stack.isEmpty()) return;
             InteractionHand hand = event.context.hand();
@@ -315,7 +315,7 @@ public class InvHelper extends BaseModule {
 
     // prevent resupply to ghost hand
     public void onPreSlotClick(Event<SlotClickAction> event) {
-        if (InteractManager.INSTANCE.duringInputEvent) {
+        if (InteractTweaks.INSTANCE.duringInputEvent) {
             hasAnyUse = false;
             hasAnyUseOn = false;
         }

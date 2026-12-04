@@ -275,7 +275,8 @@ public class AutoSlab extends BaseModule {
                                     targetState,
                                     swingHand.get())
                             : InteractionTasks.handlePlaceMode(
-                                    mode.get(), hitResult.val(), InteractionHand.MAIN_HAND, swingHand.get());
+                                            mode.get(), hitResult.val(), InteractionHand.MAIN_HAND, swingHand.get())
+                                    .isFinished();
                     cnt += 1;
                     if (!completed || cnt >= multiply) {
                         break;

@@ -460,10 +460,11 @@ public class AutoSurround extends BaseModule {
                             invCallback = InvExtra.INSTANCE.swapItemToHand(supply.index(), offhandOk, ghostHand.get());
                         }
                         boolean completed = InteractionTasks.handlePlaceMode(
-                                mode.get(),
-                                hitResult.val(),
-                                offhandOk ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
-                                swingHand.get());
+                                        mode.get(),
+                                        hitResult.val(),
+                                        offhandOk ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                                        swingHand.get())
+                                .isFinished();
                         placeCnt += 1;
                         if (!completed || placeCnt >= mul) {
                             break;
@@ -495,7 +496,8 @@ public class AutoSurround extends BaseModule {
                     invCallback = InvExtra.INSTANCE.swapItemToHand(supply.index(), offhandOk, ghostHand.get());
                 }
                 boolean completed = InteractionTasks.handlePlaceMode(
-                        mode.get(), selfHitResult, offhandOk ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get());
+                                mode.get(), selfHitResult, offhandOk ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get())
+                        .isFinished();
                 placeCnt += 1;
                 if (!completed || placeCnt >= mul) {
                     break;

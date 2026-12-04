@@ -29,7 +29,7 @@ public abstract class EntryPoint<W> {
         }
     }
 
-    protected List<H<W>> handlers = new ArrayList<>();
+    protected final List<H<W>> handlers = new ArrayList<>();
 
     public void registerHandler(Predicate<W> val) {
         registerHandlerInternal(val, 0);

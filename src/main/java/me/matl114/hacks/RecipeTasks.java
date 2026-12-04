@@ -221,7 +221,8 @@ public class RecipeTasks {
         Listener.getPacketPoint()
                 .getChannel(ClientboundRecipeBookRemovePacket.class)
                 .registerHandler(RecipeTasks::removeRecipe);
-        Listener.registerSinglePacketListener(
-                ClientboundUpdateRecipesPacket.class, (Consumer<ClientboundUpdateRecipesPacket>) (p) -> resetCache());
+        Listener.getPacketPoint()
+                .getChannel(ClientboundUpdateRecipesPacket.class)
+                .registerHandler((Event<ClientboundUpdateRecipesPacket> p) -> resetCache());
     }
 }

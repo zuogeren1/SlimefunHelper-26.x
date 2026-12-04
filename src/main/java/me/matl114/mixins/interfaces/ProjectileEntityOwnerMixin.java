@@ -1,4 +1,4 @@
-package me.matl114.mixins.fix;
+package me.matl114.mixins.interfaces;
 
 import java.util.OptionalInt;
 import me.matl114.accessors.access.ProjectileAccess;
@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Environment(EnvType.CLIENT)
 @Mixin(Projectile.class)
-public abstract class ProjectileOwnerFixMixin extends Entity implements ProjectileAccess {
+public abstract class ProjectileEntityOwnerMixin extends Entity implements ProjectileAccess {
     @Shadow
     protected EntityReference<Entity> owner;
 
@@ -29,7 +29,7 @@ public abstract class ProjectileOwnerFixMixin extends Entity implements Projecti
     @Unique
     OptionalInt ownerEid = OptionalInt.empty();
 
-    public ProjectileOwnerFixMixin(EntityType<?> type, Level world) {
+    public ProjectileEntityOwnerMixin(EntityType<?> type, Level world) {
         super(type, world);
     }
 

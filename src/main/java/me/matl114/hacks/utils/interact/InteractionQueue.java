@@ -7,6 +7,8 @@ import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
+import me.matl114.hacks.utils.player.InteractResult;
+import me.matl114.managers.Tasks;
 import me.matl114.utils.InventoryUtils;
 import me.matl114.utils.collections.FlagEntry;
 import me.matl114.utils.collections.IndexEntry;
@@ -35,6 +37,15 @@ public final class InteractionQueue {
     private long tick;
     private long windowStart = -1;
     private int windowInteractions;
+
+    public InteractionQueue(
+            InteractionHand hand,
+            GhostHandMode ghostHandMode,
+            boolean airPlace,
+            LegalInteractMode interactMode,
+            boolean swingHand) {
+        this(9, hand, ghostHandMode, airPlace, interactMode, swingHand);
+    }
 
     public InteractionQueue(
             int maxPerTick,
@@ -146,12 +157,25 @@ public final class InteractionQueue {
                             result.hitResult() != null && result.hitResult().val() instanceof BlockHitResult blockHit
                                     ? blockHit
                                     : null;
-                    if (hit != null && !place(request, item, hit)) {
+                    if (hit == null) {
+                        clear();
+                        return;
+                    }
+                    InteractResult result0 = place(request, item, hit);
+                    if (!result0.isSuccess()) {
                         clear();
                         return;
                     }
                     requests.removeFirst();
-                    request.successCallback(this);
+                    if (result0.isFinished()) {
+                        request.successCallback(this);
+                    } else if (result0.isDelayedFinish()) {
+                        Tasks.scheduleDelayed(
+                                () -> {
+                                    request.successCallback(this);
+                                },
+                                0);
+                    }
                     if (status == TaskAction.Action.TERMINATE) return;
                 } else {
                     requests.removeFirst();
@@ -219,13 +243,17 @@ public final class InteractionQueue {
         return stack != null && request.itemScore(this, stack) != null;
     }
 
-    private boolean place(InteractRequest request, IndexEntry<ItemStack> item, BlockHitResult hit) {
-        if (item == null || !InteractionTasks.canHandleInteract(interactMode, hit)) return false;
-        if (!selectItem(request, item)) return false;
-        if (!InteractionTasks.handlePlaceMode(interactMode, hit, hand, swingHand)) return false;
+    private InteractResult place(InteractRequest request, IndexEntry<ItemStack> item, BlockHitResult hit) {
+        if (item == null || !InteractionTasks.canHandleInteract(interactMode, hit))
+            return InteractResult.UNREACHABLE_STATE;
+        if (!selectItem(request, item)) return InteractResult.UNREACHABLE_STATE;
+        InteractResult result = InteractionTasks.handlePlaceMode(interactMode, hit, hand, swingHand);
+        if (!result.isSuccess()) {
+            return result;
+        }
         if (windowStart < 0) windowStart = tick;
         windowInteractions++;
-        return true;
+        return result;
     }
 
     private boolean selectItem(InteractRequest request, IndexEntry<ItemStack> item) {
@@ -286,4 +314,4 @@ public final class InteractionQueue {
 
     private record SwapFrame(ItemStack previousHand, int previousSlot, Runnable restore) {}
 }
-
+

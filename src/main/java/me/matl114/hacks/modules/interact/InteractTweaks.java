@@ -70,8 +70,8 @@ import org.joml.Vector3d;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.InteractUtils;
 
-public class InteractManager extends BaseModule {
-    public static InteractManager INSTANCE;
+public class InteractTweaks extends BaseModule {
+    public static InteractTweaks INSTANCE;
 
     private static final List<String> HAND_TABS = List.of("mainhand", "offhand");
     private static final List<String> SCHEDULE_TABS = List.of("once", "inf", "1", "4", "10", "20");
@@ -91,8 +91,8 @@ public class InteractManager extends BaseModule {
 
     public final ModulePath module = makePath(Configs.INTERACT_CONFIG, "interaction-tweaks.interact-manager");
 
-    public InteractManager() {
-        super("InteractManager");
+    public InteractTweaks() {
+        super("InteractTweaks");
         INSTANCE = this;
     }
 
@@ -919,7 +919,7 @@ public class InteractManager extends BaseModule {
 
         UseContextSelector hand();
 
-        public void execute(InteractManager manager, Player player);
+        public void execute(InteractTweaks manager, Player player);
     }
 
     public record AttackContext(UseContextSelector hand, EntitySelector entity) implements InteractContext {
@@ -929,7 +929,7 @@ public class InteractManager extends BaseModule {
         }
 
         @Override
-        public void execute(InteractManager manager, Player player) {
+        public void execute(InteractTweaks manager, Player player) {
             Entity entitySelect = entity.first(PlayerStateManager.createServer());
             if (entitySelect == null) return;
             var entry = hand.getUseContext();
@@ -937,14 +937,14 @@ public class InteractManager extends BaseModule {
                 Runnable runnable = InvExtra.INSTANCE.swapItemToHand(entry.index(), false, manager.ghostHand.get());
                 if (runnable != null) {
                     CombatTasks.getAttack().attackEntity(entitySelect);
-                    if (InteractManager.INSTANCE.logA.get()) {
+                    if (InteractTweaks.INSTANCE.logA.get()) {
                         Component text = EntityUtils.getEntityDisplayable(entitySelect);
                         manager.logI18NSub("Interact", "message.module.interact-manager.interact.attack", text);
                     }
                     runnable.run();
                 }
             } else {
-                if (InteractManager.INSTANCE.logA.get()) {
+                if (InteractTweaks.INSTANCE.logA.get()) {
                     manager.logI18NSub("Interact", "message.module.interact-manager.interact.no-item", hand.toString());
                 }
             }
@@ -958,7 +958,7 @@ public class InteractManager extends BaseModule {
         }
 
         @Override
-        public void execute(InteractManager manager, Player player) {
+        public void execute(InteractTweaks manager, Player player) {
             Vector3d vector3d = target.getPosition(PlayerStateManager.createServer());
             BlockPos blockPos = new BlockPos((int) vector3d.x, (int) vector3d.y, (int) vector3d.z);
             var entry = hand.getUseContext();
@@ -969,7 +969,7 @@ public class InteractManager extends BaseModule {
                             blockPos,
                             Direction.getApproximateNearest(
                                     mc.player.getEyePosition().subtract(Vec3.atCenterOf(blockPos))));
-                    if (InteractManager.INSTANCE.logA.get()) {
+                    if (InteractTweaks.INSTANCE.logA.get()) {
                         manager.logI18NSub(
                                 "Interact",
                                 "message.module.interact-manager.interact.mine",
@@ -978,7 +978,7 @@ public class InteractManager extends BaseModule {
                     runnable.run();
                 }
             } else {
-                if (InteractManager.INSTANCE.logA.get()) {
+                if (InteractTweaks.INSTANCE.logA.get()) {
                     manager.logI18NSub("Interact", "message.module.interact-manager.interact.no-item", hand.toString());
                 }
             }
@@ -992,12 +992,12 @@ public class InteractManager extends BaseModule {
         }
 
         @Override
-        public void execute(InteractManager manager, Player player) {
+        public void execute(InteractTweaks manager, Player player) {
             Vec2 supply = target.getLook(player);
             if (supply != null) {
                 var entry = hand.getUseContext();
                 if (entry != null) {
-                    boolean shouldUseOffHand = InteractManager.shouldUseOffhandByDefault() || entry.index() == 40;
+                    boolean shouldUseOffHand = InteractTweaks.shouldUseOffhandByDefault() || entry.index() == 40;
                     var runnable =
                             InvExtra.INSTANCE.swapItemToHand(entry.index(), shouldUseOffHand, manager.ghostHand.get());
                     if (runnable != null) {
@@ -1006,7 +1006,7 @@ public class InteractManager extends BaseModule {
                         player.setYRot(supply.y);
                         InteractionHand hand = shouldUseOffHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                         var result = mc.gameMode.useItem(mc.player, hand);
-                        if (InteractManager.INSTANCE.logA.get()) {
+                        if (InteractTweaks.INSTANCE.logA.get()) {
                             Component text = VItem.getInstance().getFormattedName(entry.val());
                             manager.logI18NSub("Interact", "message.module.interact-manager.interact.use", text);
                         }
@@ -1018,7 +1018,7 @@ public class InteractManager extends BaseModule {
                         runnable.run();
                     }
                 } else {
-                    if (InteractManager.INSTANCE.logA.get()) {
+                    if (InteractTweaks.INSTANCE.logA.get()) {
                         manager.logI18NSub(
                                 "Interact", "message.module.interact-manager.interact.no-item", hand.toString());
                     }
@@ -1043,15 +1043,15 @@ public class InteractManager extends BaseModule {
         }
 
         @Override
-        public void execute(InteractManager manager, Player player) {
+        public void execute(InteractTweaks manager, Player player) {
             var entry = hand.getUseContext();
             if (entry != null) {
-                boolean offhand = InteractManager.INSTANCE.offHandHoldUsage.get() || entry.index() == 40;
+                boolean offhand = InteractTweaks.INSTANCE.offHandHoldUsage.get() || entry.index() == 40;
                 var runnable = InvExtra.INSTANCE.swapItemToHand(entry.index(), offhand, manager.ghostHand.get());
                 if (runnable != null) {
                     InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
                     var result = mc.gameMode.useItem(mc.player, hand);
-                    if (InteractManager.INSTANCE.logA.get()) {
+                    if (InteractTweaks.INSTANCE.logA.get()) {
                         Component text = VItem.getInstance().getFormattedName(entry.val());
                         manager.logI18NSub("Interact", "message.module.interact-manager.interact.use", text);
                     }
@@ -1059,10 +1059,10 @@ public class InteractManager extends BaseModule {
                     if (shouldSwingHandAfterUse()) {
                         InteractUtils.swingHandIfSuccess(result, hand);
                     }
-                    InteractManager.INSTANCE.holdUseCallback = runnable;
+                    InteractTweaks.INSTANCE.holdUseCallback = runnable;
                 }
             } else {
-                if (InteractManager.INSTANCE.logA.get()) {
+                if (InteractTweaks.INSTANCE.logA.get()) {
                     manager.logI18NSub("Interact", "message.module.interact-manager.interact.no-item", hand.toString());
                 }
             }
@@ -1127,7 +1127,7 @@ public class InteractManager extends BaseModule {
             if (!item.equals(stack.getItem())) return null;
             if (potionType == null) return 10.0D;
             PotionContents contents = stack.get(DataComponents.POTION_CONTENTS);
-            if (InteractManager.INSTANCE.ignorePotionLevel.get()) {
+            if (InteractTweaks.INSTANCE.ignorePotionLevel.get()) {
                 if (contents == null) return null;
                 if (contents.is(potionType)) {
                     return 10.0D;

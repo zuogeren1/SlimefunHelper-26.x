@@ -10,6 +10,7 @@ import me.matl114.events.annotations.ExtraArgs;
 import me.matl114.events.annotations.Modifiable;
 import me.matl114.events.channels.EventChannel;
 import me.matl114.events.channels.EventChannelDispatcher;
+import me.matl114.events.impl.ItemModel;
 import me.matl114.events.impl.Render2D;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.impl.RenderScreen;
@@ -20,7 +21,7 @@ import me.matl114.utils.Debug;
 import net.minecraft.ReportedException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.Particle;
-import net.minecraft.client.renderer.item.ItemModel;
+import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -66,8 +67,9 @@ public class RenderListener {
     }
 
     public static ItemModel getCustomModelOf(Identifier identifier) {
-        ItemModel model = mc.getModelManager().getItemModel(identifier);
-        return model == mc.getModelManager().missingModels.item() ? null : model;
+        net.minecraft.client.renderer.item.ItemModel model =
+                mc.getModelManager().getItemModel(identifier);
+        return model == mc.getModelManager().missingModels.item() ? null : new ItemModel(model);
     }
 
     public static final String RESOURCE_SPECIAL_VARIANT = "fabric_resource";
@@ -130,6 +132,14 @@ public class RenderListener {
     @Getter
     @Broadcast
     private static final EventChannel<ResourceManager> resourceReload = new EventChannel<>();
+
+    @Getter
+    @Broadcast
+    private static final EventChannel<SoundManager> soundApply = new EventChannel<>();
+
+    public static void onSoundApply(SoundManager manager) {
+        soundApply.handleValue(new Event<>(manager, false, false));
+    }
 
     @Getter
     @Broadcast

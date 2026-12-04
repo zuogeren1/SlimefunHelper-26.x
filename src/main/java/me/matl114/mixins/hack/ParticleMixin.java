@@ -1,4 +1,4 @@
-package me.matl114.mixins.fix;
+package me.matl114.mixins.hack;
 
 import me.matl114.hacks.RenderTasks;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Particle.class)
-public abstract class ParticleTickFix {
+public abstract class ParticleMixin {
     @Shadow
     protected boolean hasPhysics;
 

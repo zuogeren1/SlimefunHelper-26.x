@@ -43,7 +43,7 @@ public class SetBackLog extends BaseModule {
     @Override
     public void registerAll() {
         super.registerAll();
-        registerListener(Listener.getPacketListenerPoint(ClientboundPlayerPositionPacket.class), this::onSetBack);
+        registerListener(Listener.getPacketPoint().getChannel(ClientboundPlayerPositionPacket.class), this::onSetBack);
     }
 
     public int maxTpId = -1;

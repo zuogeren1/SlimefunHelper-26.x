@@ -399,7 +399,7 @@ public abstract class MinecraftClientEvents {
         return original;
     }
 
-    // 同理：界面打开期间把光标当成已锁定，否则原版会抢鼠标导致输入被吞。
+    // avoid screen interact issues and lock mouse issues
     @ModifyExpressionValue(
             method = "handleKeybinds",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/MouseHandler;isMouseGrabbed()Z"))

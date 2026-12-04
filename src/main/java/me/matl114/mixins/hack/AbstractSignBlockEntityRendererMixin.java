@@ -1,4 +1,4 @@
-package me.matl114.mixins.fix;
+package me.matl114.mixins.hack;
 
 import me.matl114.accessors.interfaces.MetadataHolder;
 import me.matl114.hacks.RenderTasks;
@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(AbstractSignRenderer.class)
-public abstract class SignBlockEntityRendererFixMixin {
+public abstract class AbstractSignBlockEntityRendererMixin {
 
     @Inject(
             method =

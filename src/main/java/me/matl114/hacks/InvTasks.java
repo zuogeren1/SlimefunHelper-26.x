@@ -71,6 +71,16 @@ public class InvTasks {
     }
 
     @ApiMethod
+    public static AbstractContainerMenu getCurrentHandler() {
+        return inventoryManager.getCurrentServerScreenHandler(mc.player);
+    }
+
+    @ApiMethod
+    public static AbstractContainerMenu getCurrentHandler(LocalPlayer player) {
+        return inventoryManager.getCurrentServerScreenHandler(player);
+    }
+
+    @ApiMethod
     public static AbstractContainerMenu getCurrentServerScreenHandler(LocalPlayer player) {
         return inventoryManager.getCurrentServerScreenHandler(player);
     }

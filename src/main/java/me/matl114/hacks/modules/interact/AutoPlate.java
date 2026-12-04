@@ -231,7 +231,8 @@ public class AutoPlate extends BaseModule {
                         ? BlockRotate.INSTANCE.handleYawDeceivePlace(
                                 mode.get(), blockHitResult.val(), InteractionHand.MAIN_HAND, state, swingHand.get())
                         : InteractionTasks.handlePlaceMode(
-                                mode.get(), blockHitResult.val(), InteractionHand.MAIN_HAND, swingHand.get());
+                                        mode.get(), blockHitResult.val(), InteractionHand.MAIN_HAND, swingHand.get())
+                                .isFinished();
                 if (completed) {
                     mc.level.setBlock(bp, state, WorldUtils.UPDATE_BLOCK_NO_PHYSICS);
                 }

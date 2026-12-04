@@ -12,6 +12,11 @@ accessible	method	net/minecraft/world/item/component/CustomData	<init>	(Lnet/min
 accessible	method	net/minecraft/world/item/ItemStack	transmuteCopyIgnoreEmpty	(Lnet/minecraft/world/level/ItemLike;I)Lnet/minecraft/world/item/ItemStack;
 accessible	method	net/minecraft/nbt/CompoundTag	<init>	(Ljava/util/Map;)V
 accessible	field	net/minecraft/client/gui/components/MultilineTextField	selectCursor	I
+accessible	field	net/minecraft/client/sounds/SoundManager	soundCache	Ljava/util/Map;
+accessible	field	net/minecraft/client/sounds/SoundManager	soundEngine	Lnet/minecraft/client/sounds/SoundEngine;
+accessible	field	net/minecraft/client/sounds/SoundEngine	soundBuffers	Lnet/minecraft/client/sounds/SoundBufferLibrary;
+accessible	field	net/minecraft/client/sounds/SoundEngine	instanceToChannel	Ljava/util/Map;
+accessible	field	net/minecraft/client/sounds/SoundEngine	queuedSounds	Ljava/util/Map;
 accessible	method	net/minecraft/core/component/DataComponentPatch	<init>	(Lit/unimi/dsi/fastutil/objects/Reference2ObjectMap;)V
 accessible	field	net/minecraft/client/renderer/GameRenderer	renderBuffers	Lnet/minecraft/client/renderer/RenderBuffers;
 accessible	field	net/minecraft/world/entity/LivingEntity	DATA_LIVING_ENTITY_FLAGS	Lnet/minecraft/network/syncher/EntityDataAccessor;

@@ -2,7 +2,7 @@ package me.matl114.mixins.events;
 
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.accessors.events.EntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
@@ -27,12 +27,12 @@ public abstract class PlayerEntityEvents implements EntityAccess<Player> {
             if (event.isCancelled()) {
                 ci.cancel();
             } else {
-                if (!ClientPlayerAccess.of(clientPlayerEntity)
+                if (!ClientPlayerEntityAccess.of(clientPlayerEntity)
                                 .getLegalMovementManager()
                                 .preTravelTick(clientPlayerEntity, event)
                         || event.isCancelled()) {
                     ci.cancel();
-                    ClientPlayerAccess.of(clientPlayerEntity)
+                    ClientPlayerEntityAccess.of(clientPlayerEntity)
                             .getLegalMovementManager()
                             .postTravelTick(clientPlayerEntity, event);
                 } else {
@@ -47,7 +47,7 @@ public abstract class PlayerEntityEvents implements EntityAccess<Player> {
     @Inject(method = "travel", at = @At("RETURN"))
     private void onPlayerTravelReturn(Vec3 movementInput, CallbackInfo ci) {
         if ((Object) this instanceof LocalPlayer clientPlayerEntity && checkClientPlayer()) {
-            ClientPlayerAccess.of(clientPlayerEntity)
+            ClientPlayerEntityAccess.of(clientPlayerEntity)
                     .getLegalMovementManager()
                     .postTravelTick(clientPlayerEntity, new Event<>(movementInput, false, false, clientPlayerEntity));
         }
