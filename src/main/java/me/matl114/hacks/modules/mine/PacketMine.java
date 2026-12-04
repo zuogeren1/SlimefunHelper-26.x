@@ -374,11 +374,7 @@ public class PacketMine extends BaseModule {
                 return InventoryUtils.getSelectedItem();
             }
             var re = InventoryUtils.findBestPlayerItem(
-                    item -> {
-                        return (double)
-                                WorldUtils.getPlayerBlockBreakingSpeedWithCanMineMultiply(
-                                        mc.player, calS, item, false);
-                    },
+                    item -> MineExtra.scoreTool(calS, item, false),
                     ghostHand.get().getSearchSize(false),
                     false,
                     true);

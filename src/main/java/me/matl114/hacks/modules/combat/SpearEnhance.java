@@ -337,7 +337,7 @@ public class SpearEnhance extends BaseModule {
                     }
                 }
                 // reset speed and rotation
-                LegacySnapRotManager.INSTANCE.snapAt(look, true);
+                LegacySnapRotManager.INSTANCE.requestPostRotate(look);
             }
         }
     }

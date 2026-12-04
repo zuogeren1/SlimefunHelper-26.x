@@ -698,7 +698,10 @@ public class PathManager extends BaseModule {
                 stack.translate(0, TextRenderers.getCompositeTextYOffset(), 0);
                 VRender.getInstance()
                         .drawTextCameraCoord(
-                                Component.literal("距离: %.1f".formatted(scaling)).getVisualOrderText(),
+                                Component.translatable(
+                                                "message.module.path-manager.distance",
+                                                String.format(java.util.Locale.ROOT, "%.1f", scaling))
+                                        .getVisualOrderText(),
                                 stack,
                                 Vec3.ZERO,
                                 VRender.createTextPositionFlag(0, 1),

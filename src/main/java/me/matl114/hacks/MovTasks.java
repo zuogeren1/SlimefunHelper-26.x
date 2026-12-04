@@ -1046,16 +1046,16 @@ public class MovTasks {
     //$$ private static int lastPositionPacketTick = -1;
     //#endif
 
-    private static void doIntercepteMovingPacketsWhileTp(Event<ServerboundMovePlayerPacket> packetEvent) {
+    private static void doIntercepteMovingPacketsWhileTp(Event<ServerboundMovePlayerPacket> packet) {
         if (doingTp) {
             // capture no-tp packets
-            packetEvent.cancel();
+            packet.cancel();
         }
         //#if MC >= 260300
-        //$$ if (packetEvent.context.hasPosition()) {
+        //$$ if (packet.context.hasPosition()) {
         //$$     int tick = Tasks.getTick();
         //$$     if (lastPositionPacketTick == tick) {
-        //$$         packetEvent.cancel();
+        //$$         packet.cancel();
         //$$         return;
         //$$     }
         //$$     lastPositionPacketTick = tick;

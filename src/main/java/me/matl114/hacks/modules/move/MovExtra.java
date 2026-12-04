@@ -1,7 +1,7 @@
 package me.matl114.hacks.modules.move;
 
 import java.util.Objects;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.accessors.events.EntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
@@ -126,7 +126,7 @@ public class MovExtra extends BaseModule {
                     .sneak(false);
             if (!Objects.equals(PlayerStateManager.INSTANCE.lastInput, input)) {
                 input.sendPlayerInputPacket();
-                ClientPlayerAccess.of(player).resyncInput();
+                ClientPlayerEntityAccess.of(player).resyncInput();
             }
         }
     }

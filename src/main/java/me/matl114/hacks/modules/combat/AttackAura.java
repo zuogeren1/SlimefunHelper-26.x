@@ -303,7 +303,8 @@ public class AttackAura extends BaseModule {
                         interval = 0;
                         lastArua = Tasks.getTick();
                         for (Entity target : targets) {
-                            if (attack.attackEntity(target, attack.createAttackSettings())) break;
+                            if (attack.attackEntity(target, attack.createAttackSettings())
+                                    .isDelayedFinish()) break;
                             if (--max <= 0) {
                                 return;
                             }

@@ -14,8 +14,8 @@ import javax.annotation.Nullable;
 import lombok.Setter;
 import lombok.experimental.Accessors;
 import me.matl114.SlimefunHelper;
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.access.PlayerInteractEntityC2SPacketAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.accessors.hacks.EntityInternalAccess;
 import me.matl114.accessors.hacks.PlayerInternalAccess;
 import me.matl114.events.Event;
@@ -458,6 +458,13 @@ public class ElytraBot extends BaseModule {
             .show(() -> mode.get().isIn(Mode.MACE_ARUA) && netherOptimizationEnabled.get())
             .build();
 
+    public final NBTRef<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>> netherAlgorithmOverride = builder(
+                    netherOptimization.add("override-axis-limit"),
+                    (Class<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>>) (Class) OptionalPrimitive.class)
+            .defaultValue(
+                    new OptionalPrimitive<>(false, NBTTypes.CONFIG_ENUM_TYPE.cast(), new WrapEnum<>(ElytraExtra.Al.V5)))
+            .build();
+
     public final ModulePath spear = elytraBot.add("spear-mode");
 
     public final IntRef spearPullawayCooldown = intBuilder(spear.add("cooldown"))
@@ -745,7 +752,11 @@ public class ElytraBot extends BaseModule {
     boolean heightLimitEnvironment = false;
 
     public boolean isNoPullUpEnvironment() {
-        return (heightLimitEnvironment && netherOptimizationEnabled.get()) || currentOnGround;
+        return isNetherEnabled() || currentOnGround;
+    }
+
+    public boolean isNetherEnabled() {
+        return (heightLimitEnvironment && netherOptimizationEnabled.get());
     }
 
     public boolean isTargetUsingSpear() {
@@ -790,17 +801,7 @@ public class ElytraBot extends BaseModule {
         if (currentBehaviour != null) {
             refreshTarget();
             updateTargetAction();
-            currentBehaviour.movementDirection = new ElytraMotion(
-                    overrideAxisLimit
-                            .get()
-                            .asOptional()
-                            .map(WrapEnum::get)
-                            .orElseGet(() -> ElytraExtra.INSTANCE.autoRescale.get()
-                                    ? ElytraExtra.INSTANCE.autoRescaleAl.get()
-                                    : null),
-                    new Vec2(mc.player.getXRot(), mc.player.getYRot()),
-                    0,
-                    10.0D);
+            currentBehaviour.resetMovementDirection();
             currentBehaviour.onUpdate();
         }
     }
@@ -1011,7 +1012,7 @@ public class ElytraBot extends BaseModule {
         } else {
             PlayerStateManager.setPlayerRotationSafe(player, direction);
         }
-        ClientPlayerAccess.of(player).getLegalMovementManager().markForResetRot();
+        ClientPlayerEntityAccess.of(player).getLegalMovementManager().markForResetRot();
         velocity.velocity(direction.scale(velocity.maxVelocity()));
     }
 
@@ -1082,6 +1083,20 @@ public class ElytraBot extends BaseModule {
         ElytraMotion movementDirection = new ElytraMotion(null, new Vec3(0, 1, 0), 0, 10.0D);
         // todo: update target considering blocks , can we async calculate to let
         // use pitch search
+
+        public void resetMovementDirection() {
+            this.movementDirection = new ElytraMotion(
+                    base.overrideAxisLimit
+                            .get()
+                            .asOptional()
+                            .map(WrapEnum::get)
+                            .orElseGet(() -> ElytraExtra.INSTANCE.autoRescale.get()
+                                    ? ElytraExtra.INSTANCE.autoRescaleAl.get()
+                                    : null),
+                    new Vec2(mc.player.getXRot(), mc.player.getYRot()),
+                    0,
+                    10.0D);
+        }
 
         // todo: calculate reachable, if entity can reach reach distance
         public void onElytra(Event<ElytraMotion> event) {
@@ -2289,6 +2304,18 @@ public class ElytraBot extends BaseModule {
     }
 
     public static class MaceAuraGround extends AbstractMaceBehaviour implements HitListener {
+        public void resetMovementDirection() {
+            if (base.isNetherEnabled() && base.netherAlgorithmOverride.get().isPresent()) {
+                this.movementDirection = new ElytraMotion(
+                        base.netherAlgorithmOverride.get().getValue().get(),
+                        new Vec2(mc.player.getXRot(), mc.player.getYRot()),
+                        0,
+                        10.0D);
+            } else {
+                super.resetMovementDirection();
+            }
+        }
+
         @Override
         protected double getPullUpHeight() {
             return base.heightLimitEnvironment && base.netherOptimizationEnabled.get()

@@ -1,6 +1,6 @@
 package me.matl114.hacks.modules.move;
 
-import me.matl114.accessors.access.LivingEntityAccess;
+import me.matl114.accessors.events.LivingEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.MovTasks;

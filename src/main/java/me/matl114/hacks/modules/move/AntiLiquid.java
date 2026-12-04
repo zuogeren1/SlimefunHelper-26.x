@@ -1,8 +1,6 @@
 package me.matl114.hacks.modules.move;
 
 import java.util.List;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 import me.matl114.events.Event;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
@@ -173,8 +171,6 @@ public class AntiLiquid extends BaseModule implements LegalMovementManager.Movem
         }
     }
 
-    @Getter
-    @AllArgsConstructor
     public static enum Mode implements ConfigEnum {
         NONE(false, false),
         ANTI_WATER(true, false),
@@ -182,6 +178,19 @@ public class AntiLiquid extends BaseModule implements LegalMovementManager.Movem
         ALL(true, true);
         final boolean antiWater;
         final boolean antiLava;
+
+        private Mode(boolean antiWater, boolean antiLava) {
+            this.antiWater = antiWater;
+            this.antiLava = antiLava;
+        }
+
+        public boolean isAntiWater() {
+            return antiWater;
+        }
+
+        public boolean isAntiLava() {
+            return antiLava;
+        }
 
         @Override
         public String getConfigEnumType() {

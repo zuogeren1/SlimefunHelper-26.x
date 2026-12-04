@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.access.PlayerInteractEntityC2SPacketAccess;
 import me.matl114.accessors.access.PlayerMoveC2SPacketAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.PacketManager;
@@ -39,10 +41,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundAttackPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
-import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 //#if MC >= 260300
 //$$ import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 //#else
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundSwingPacket;
 //#endif
 import net.minecraft.util.*;
@@ -323,7 +325,7 @@ public class Criticals extends BaseModule implements LegalMovementManager.Moveme
         mc.getConnection()
                 .send(VPacket.newPositionAndOnGround(
                         x, y + customInWallJumpPacketHeight.get() * 0.75, z, false, false));
-        ClientPlayerAccess.of(mc.player).resyncPos();
+        ClientPlayerEntityAccess.of(mc.player).resyncPos();
     }
 
     //#if MC >= 260300
@@ -537,7 +539,7 @@ public class Criticals extends BaseModule implements LegalMovementManager.Moveme
                         storedRotation1205 = mc.player.getLookAngle();
                         PlayerStateManager.INSTANCE.restoreLastRotation(mc.player);
                     }
-                    ClientPlayerAccess.of(mc.player).resyncPos();
+                    ClientPlayerEntityAccess.of(mc.player).resyncPos();
                 }
             }
         }

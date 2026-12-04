@@ -221,14 +221,13 @@ public class AutoTotem extends BaseModule {
     }
 
     private void swapTo(int toSlot) {
-        AbstractContainerMenu handled = InvTasks.getCurrentServerScreenHandler(mc.player);
+        AbstractContainerMenu handled = InvTasks.getCurrentHandler();
         List<Slot> slots = handled.slots;
         for (var i = 0; i < slots.size(); ++i) {
             if ((slots.get(i).container instanceof Inventory || handled == mc.player.inventoryMenu)
                     && slots.get(i).getItem().getItem() == Items.TOTEM_OF_UNDYING) {
                 MovTasks.getMovExtra().sendPacketsForInventoryAction();
-                InvTasks.clickSlotAsync(i, toSlot, ContainerInput.SWAP);
-                Debug.debug("handle swap success");
+                mc.gameMode.handleContainerInput(handled.containerId, i, toSlot, ContainerInput.SWAP, mc.player);
                 handleTotemSwapSuccess();
                 return;
             }
@@ -248,7 +247,7 @@ public class AutoTotem extends BaseModule {
             int consumeSlot =
                     stackInMainHand.getItem() == Items.TOTEM_OF_UNDYING ? InventoryUtils.getSelectedSlot() : 40;
             mc.player.getInventory().setItem(consumeSlot, ItemStack.EMPTY);
-            AbstractContainerMenu handled = InvTasks.getCurrentServerScreenHandler(mc.player);
+            AbstractContainerMenu handled = InvTasks.getCurrentHandler();
             List<Slot> slots = handled.slots;
             // revert usage to avoid conflict
             for (var i = slots.size() - 1; i >= 0; --i) {
@@ -256,7 +255,7 @@ public class AutoTotem extends BaseModule {
                         && (slots.get(i).container instanceof Inventory || handled == mc.player.inventoryMenu)
                         && slots.get(i).getItem().getItem() == Items.TOTEM_OF_UNDYING) {
                     MovTasks.getMovExtra().sendPacketsForInventoryAction();
-                    InvTasks.clickSlotAsync(i, consumeSlot, ContainerInput.SWAP);
+                    mc.gameMode.handleContainerInput(handled.containerId, i, consumeSlot, ContainerInput.SWAP, mc.player);
                     handleTotemSwapSuccess();
                     Debug.debug("handle antimiss success");
                     // pre tick

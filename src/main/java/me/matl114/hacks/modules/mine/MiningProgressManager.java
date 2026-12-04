@@ -11,11 +11,14 @@ import me.matl114.managers.Tasks;
 import me.matl114.utils.ItemStackUtils;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import java.util.Comparator;
 import me.matl114.hacks.modules.interact.InteractExtra;
@@ -136,15 +139,31 @@ public class MiningProgressManager extends BaseModule {
         private static float predictGhostHandBreakSpeed(Player player, BlockPos pos) {
             PlayerStateManager.PlayerStatus status = PlayerStateManager.INSTANCE.getPlayerStatus(player);
             BlockState blockState = mc.level.getBlockState(pos);
-            ItemStack bestTool = status.trackedInventoryItems.stream()
-                    .max(Comparator.comparingDouble(s -> {
-                        return WorldUtils.getPlayerBlockBreakingSpeedWithCanMineMultiply(
-                                player, blockState, s.sample(), false);
-                    }))
-                    .map(ItemStackSample::sample)
-                    .orElse(ItemStack.EMPTY);
+            ItemStack bestTool = status == null
+                    ? player.getItemInHand(InteractionHand.MAIN_HAND)
+                    : status.trackedInventoryItems.stream()
+                            .max(Comparator.comparingDouble(
+                                    s -> MineExtra.scoreTool(player, blockState, s.sample(), false)))
+                            .map(ItemStackSample::sample)
+                            .orElse(player.getItemInHand(InteractionHand.MAIN_HAND));
+            ItemStack stackCopy = bestTool.copy();
+            if (!stackCopy.isEmpty()) {
+                int level = ItemStackUtils.getEnchantmentLevel(
+                        ItemStackUtils.getItemEnchant(stackCopy), Enchantments.EFFICIENCY);
+                if (level < 5) {
+                    ItemEnchantments.Mutable enchantments =
+                            new ItemEnchantments.Mutable(ItemStackUtils.getItemEnchant(stackCopy));
+                    enchantments.set(
+                            ItemStackUtils.registry()
+                                    .lookupOrThrow(Registries.ENCHANTMENT)
+                                    .getOrThrow(Enchantments.EFFICIENCY),
+                            5);
+                    ItemStackUtils.setEnchantment(stackCopy, enchantments.toImmutable());
+                }
+            }
+
             float speed =
-                    WorldUtils.getPlayerBlockBreakingSpeedWithCanMineMultiply(player, blockState, bestTool, false);
+                    WorldUtils.getPlayerBlockBreakingSpeedWithCanMineMultiply(player, blockState, stackCopy, false);
             return WorldUtils.calcBlockBreakingDelta(blockState, mc.level, pos, speed);
         }
 

@@ -8,7 +8,6 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import me.matl114.events.Event;
-import me.matl114.hacks.modules.move.FloatingUtils;
 import me.matl114.hacks.modules.survival.BaritoneFix;
 import me.matl114.hooks.BaritoneHooks;
 import me.matl114.hooks.impl.baritone.BaritoneFuture;
@@ -182,38 +181,6 @@ public abstract class ElytraProcessMixin {
     //        }
     //    }
 
-    @Inject(
-            method = "onTick",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target = "Lbaritone/process/elytra/ElytraBehavior;a(Ljava/lang/String;)V",
-                            ordinal = 2),
-            require = 0,
-            remap = false)
-    private void onNoSolution1(boolean par1, boolean par2, CallbackInfoReturnable<PathingCommand> cir) {
-        if (BaritoneFix.INSTANCE.freezeWhenFailCalculate.get()) {
-            BaritoneFix.INSTANCE.logI18N("message.module.baritone-fix.freeze-all");
-            FloatingUtils.INSTANCE.setGrimFloatingTick(true);
-        }
-    }
-
-    @Inject(
-            method = "onTick",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target = "Lbaritone/process/elytra/ElytraBehavior;a(Ljava/lang/String;)V",
-                            ordinal = 3),
-            require = 0,
-            remap = false)
-    private void onNoSolution2(boolean par1, boolean par2, CallbackInfoReturnable<PathingCommand> cir) {
-        if (BaritoneFix.INSTANCE.freezeWhenFailCalculate.get()) {
-            BaritoneFix.INSTANCE.logI18N("message.module.baritone-fix.freeze-pitch");
-            FloatingUtils.INSTANCE.setGrimFloatingTick(true);
-        }
-    }
-
     @WrapOperation(
             method = "onTick",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;onGround()Z"),
@@ -223,6 +190,13 @@ public abstract class ElytraProcessMixin {
             return false;
         }
         return original.call(instance);
+    }
+
+    @Inject(method = "pathTo(Lnet/minecraft/core/BlockPos;)V", at = @At("HEAD"), require = 0, cancellable = true)
+    private void pathToPre(BlockPos par1, CallbackInfo ci) {
+        if (!BaritoneHooks.getElytraPrePathingEvent().fireEvent(par1)) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "pathTo(Lnet/minecraft/core/BlockPos;)V", at = @At("RETURN"), require = 0)

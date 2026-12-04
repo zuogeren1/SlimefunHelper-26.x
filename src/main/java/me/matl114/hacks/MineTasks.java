@@ -4,10 +4,8 @@ import lombok.Getter;
 import me.matl114.hacks.api.ModuleGroup;
 import me.matl114.hacks.api.ModuleManager;
 import me.matl114.hacks.modules.HackModules;
-import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.mine.*;
 import me.matl114.utils.*;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.*;
@@ -18,15 +16,6 @@ import net.minecraft.world.phys.Vec3;
 @ApiMethod
 public class MineTasks {
     public static void init() {}
-
-    private static final Minecraft mc = Minecraft.getInstance();
-
-    public static boolean distanceOutOfReach(BlockPos pos1, Vec3 playerPos) {
-        if (pos1 == null || playerPos == null) {
-            return true;
-        }
-        return new AABB(pos1).distanceToSqr(playerPos) > MathUtils.s2(InteractExtra.INSTANCE.getBlockReachDistance());
-    }
 
     @Getter
     @ApiMethod

@@ -42,7 +42,7 @@ public class SlimefunRecipeWidget extends SubScreenWidget {
             BiConsumer<ItemStack, Boolean> itemClickEvent,
             BiConsumer<String, Boolean> rtypeClickEvent) {
         super(x, y, DX, DY);
-        this.rid = entry.rid();
+        this.rid = entry.recipeType();
         this.rtypeIcon = SlimefunTasks.getRecipeTypeIcon(rid);
         this.output = entry.output();
         this.ingredients = entry.ingredient();

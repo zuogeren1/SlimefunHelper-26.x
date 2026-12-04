@@ -4,9 +4,9 @@ import java.util.Arrays;
 import net.minecraft.world.item.ItemStack;
 
 public interface RecipeEntry {
-    public String rid();
+    public String recipeType();
 
-    public String id();
+    public String recipeId();
 
     public RecipeIngredient[] ingredient();
 
@@ -14,12 +14,12 @@ public interface RecipeEntry {
 
     public static final RecipeEntry EMPTY = new RecipeEntry() {
         @Override
-        public String rid() {
+        public String recipeType() {
             return "";
         }
 
         @Override
-        public String id() {
+        public String recipeId() {
             return "";
         }
 

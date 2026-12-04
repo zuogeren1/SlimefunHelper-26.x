@@ -5,7 +5,8 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.hacks.utils.recipes.NetworkRecipeWrap;
+import me.matl114.events.impl.RecipeClickable;
+import me.matl114.hacks.utils.recipes.NetworkRecipe;
 import me.matl114.hacks.utils.recipes.RecipeIngredient;
 import me.matl114.hacks.utils.recipes.WrapRecipe;
 import net.minecraft.client.Minecraft;
@@ -106,8 +107,8 @@ public class RecipeTasks {
     }
 
     private static WrapRecipe wrap(RecipeDisplayEntry entry) {
-        ContextMap context = SlotDisplayContext.fromLevel(mc.level);
-        return NetworkRecipeWrap.of(entry, context);
+        net.minecraft.util.context.ContextMap context = SlotDisplayContext.fromLevel(mc.level);
+        return NetworkRecipe.of(entry, context);
     }
 
     public static RecipeIngredient[] transfer3x3RecipeDisplay(RecipeDisplay instance, ContextMap map) {
@@ -173,24 +174,6 @@ public class RecipeTasks {
         return ingredient.items().map(Holder::value).map(ItemStack::new);
     }
 
-    public static List<Ingredient> getIngredients(RecipeDisplayId recipeEntry) {
-        RecipeDisplayEntry entry = mc.player.getRecipeBook().known.get(recipeEntry);
-        if (entry == null) {
-            return List.of();
-        }
-        return entry.craftingRequirements().orElse(List.of());
-    }
-
-    public static ItemStack getRecipeResult(RecipeDisplayId recipeEntry) {
-        RecipeDisplayEntry entry = mc.player.getRecipeBook().known.get(recipeEntry);
-        if (entry == null) {
-            return ItemStack.EMPTY;
-        }
-        ContextMap contextParameterMap = SlotDisplayContext.fromLevel(mc.level);
-        List<ItemStack> stacks = entry.resultItems(contextParameterMap);
-        return stacks.isEmpty() ? ItemStack.EMPTY : stacks.get(0);
-    }
-
     public static void addRecipe(Event<ClientboundRecipeBookAddPacket> event) {
         if (mc.level == null) return;
         var map = getAllRecipe();
@@ -211,6 +194,21 @@ public class RecipeTasks {
         }
     }
 
+    public static Optional<WrapRecipe> lookupRecipe(RecipeClickable clickable) {
+        if (clickable instanceof WrapRecipe entry) {
+            return Optional.of(entry);
+        } else {
+            RecipeDisplayId recipeId = clickable.getInternalId().orElse(null);
+            if (recipeId != null) {
+                return CACHE.values().stream()
+                        .filter(s -> Objects.equals(recipeId, s.getInternalId().orElse(null)))
+                        .findFirst();
+            } else {
+                return Optional.empty();
+            }
+        }
+    }
+
     static {
         Listener.getServerLeavePoint().registerHandler((v) -> {
             resetCache();
@@ -218,11 +216,11 @@ public class RecipeTasks {
         Listener.getPacketPostHandlePoint()
                 .getChannel(ClientboundRecipeBookAddPacket.class)
                 .registerHandler(RecipeTasks::addRecipe);
-        Listener.getPacketPoint()
+        Listener.getPacketPostHandlePoint()
                 .getChannel(ClientboundRecipeBookRemovePacket.class)
                 .registerHandler(RecipeTasks::removeRecipe);
-        Listener.getPacketPoint()
+        Listener.getPacketPostHandlePoint()
                 .getChannel(ClientboundUpdateRecipesPacket.class)
-                .registerHandler((Event<ClientboundUpdateRecipesPacket> p) -> resetCache());
+                .registerHandler((Consumer<Event<ClientboundUpdateRecipesPacket>>) (p) -> resetCache());
     }
 }

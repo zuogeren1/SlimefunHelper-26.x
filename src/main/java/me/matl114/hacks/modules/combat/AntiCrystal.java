@@ -25,7 +25,7 @@ import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.MiningProgressManager;
 import me.matl114.hacks.modules.move.LegacySnapRotManager;
-import me.matl114.hacks.modules.move.PlayerInputManager;
+import me.matl114.hacks.modules.move.RotationManager;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.Regex;
@@ -247,11 +247,8 @@ public class AntiCrystal extends BaseModule {
                         if (!ViaFabricPlusHooks.isSupportDupRot() && mc.player.getTicksUsingItem() >= ticks.get() - 1) {
                             var pitchYaw = EntityUtils.rotationToPitchYaw(
                                     targetPoint.subtract(mc.player.getEyePosition()).normalize());
-                            PlayerInputManager.INSTANCE.addInputModifier(
-                                    PlayerInputManager.Modifier.empty(0)
-                                            .withPitch(pitchYaw.x)
-                                            .withYaw(pitchYaw.y),
-                                    0);
+                            RotationManager.INSTANCE.request(RotationManager.ofDirection(pitchYaw.x, pitchYaw.y)
+                                    .priority(Integer.MIN_VALUE));
                         }
                     }
                 } else {

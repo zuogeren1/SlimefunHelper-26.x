@@ -1,7 +1,7 @@
 package me.matl114.hacks.modules.move;
 
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.access.PlayerMoveC2SPacketAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.InteractionTasks;
@@ -38,6 +38,11 @@ public class LegacySnapRotManager extends BaseModule implements LegalMovementMan
                 Listener.getPacketPoint().getChannel(ServerboundMovePlayerPacket.class),
                 this::onSendPlayerPosRotPacket,
                 Integer.MIN_VALUE);
+    }
+
+    public void requestPostRotate(Vec3 rot) {
+        Vec2 py = EntityUtils.rotationToPitchYaw(rot.normalize());
+        requestPostRotate(py.x, py.y);
     }
 
     public void requestPostRotate(float pitch, float yaw) {
@@ -94,7 +99,7 @@ public class LegacySnapRotManager extends BaseModule implements LegalMovementMan
 
     public void resyncSnap() {
         if (lastSnapPitchYaw != null && PlayerStateManager.INSTANCE.isRotationDifferent()) {
-            ClientPlayerAccess access = ClientPlayerAccess.of(mc.player);
+            ClientPlayerEntityAccess access = ClientPlayerEntityAccess.of(mc.player);
             access.resyncRot();
         }
         lastSnapPitchYaw = null;

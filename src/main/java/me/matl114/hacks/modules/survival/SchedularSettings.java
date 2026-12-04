@@ -14,6 +14,7 @@ import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 
 public class SchedularSettings extends BaseModule {
     public static SchedularSettings INSTANCE;
@@ -141,6 +142,20 @@ public class SchedularSettings extends BaseModule {
         if (warn.get()) {
             timerNoContainer.run(
                     100, () -> logI18N("message.module.schedular-settings.logic-error.no-suitable-container-source"));
+        }
+    }
+
+    TimerExecutor timerUnreachableContainer = new TimerExecutor();
+
+    public void logUnreachableContainer(BlockPos pos) {
+        if (warn.get()) {
+            timerUnreachableContainer.run(
+                    100,
+                    () -> logI18N(
+                            "message.module.schedular-settings.logic-error.unreachable-container",
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ()));
         }
     }
 

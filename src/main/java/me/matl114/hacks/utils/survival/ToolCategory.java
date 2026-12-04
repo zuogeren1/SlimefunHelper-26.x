@@ -3,14 +3,17 @@ package me.matl114.hacks.utils.survival;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.MaceItem;
 
 public enum ToolCategory {
     SWORD,
+    BOW,
     AXE,
     MACE,
     HELMET,
     CHEST_PLATE,
+    ELYTRA,
     LEGGINGS,
     BOOTS,
     TOOL;
@@ -26,11 +29,17 @@ public enum ToolCategory {
         if (stack.is(ItemTags.SWORDS)) {
             return SWORD;
         }
+        if (item == Items.BOW) {
+            return BOW;
+        }
         if (stack.is(ItemTags.AXES)) {
             return AXE;
         }
         if (stack.is(ItemTags.HEAD_ARMOR)) {
             return HELMET;
+        }
+        if (item == Items.ELYTRA) {
+            return ELYTRA;
         }
         if (stack.is(ItemTags.CHEST_ARMOR)) {
             return CHEST_PLATE;

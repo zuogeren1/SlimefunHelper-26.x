@@ -1,8 +1,6 @@
 package me.matl114.hacks.modules.combat;
 
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import me.matl114.accessors.interfaces.MetadataHolder;
@@ -31,7 +29,6 @@ import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.hacks.utils.InteractUtils;
 import me.matl114.utils.InventoryUtils;
-import me.matl114.utils.MathUtils;
 import me.matl114.utils.ScreenUtils;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -42,7 +39,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 
 public class AntiReplenish extends BaseModule {
     private static final String KEY_NEWLY_PLACED_SHULKER_BOX =
@@ -58,12 +54,6 @@ public class AntiReplenish extends BaseModule {
 
     public final KeyBindRef hotkey =
             moduleEntry(root.addHotkey(), new MultiKeyBind(), root.addEnable()).build();
-    public List<Vec3i> blockSeq = new ArrayList<>();
-    public final DoubleRef searchRange = doubleBuilder(root.add("search-range"))
-            .defaultValue(4.5D)
-            .validator(Configs.doubleRange(0, 100))
-            .updateListener(s -> blockSeq = MathUtils.create3DPointListAroundPlayer(s))
-            .build();
 
     public final FlagRef onlyWhenEnemyNearby =
             flagBuilder(root.add("only-when-enemy-nearby")).build();
@@ -147,10 +137,9 @@ public class AntiReplenish extends BaseModule {
                 return;
             }
 
-            BlockPos currentPlayerPos = mc.player.blockPosition();
-            for (var re : blockSeq) {
-                BlockPos testPos = currentPlayerPos.offset(re);
-                if (!cachedStolenPoses.contains(testPos)
+            for (var testPos : InteractExtra.INSTANCE.getCurrentInteractBlocksAround(mc.player.position())) {
+                if (InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), testPos)
+                        && !cachedStolenPoses.contains(testPos)
                         && mc.level.getBlockState(testPos).getBlock() instanceof ShulkerBoxBlock
                         && mc.level.getBlockEntity(testPos) instanceof ShulkerBoxBlockEntity be
                         && (!onlyNewPlacedBoxes.get()
@@ -159,31 +148,37 @@ public class AntiReplenish extends BaseModule {
                                         && holder.getMetadata().get(this, KEY_NEWLY_PLACED_SHULKER_BOX) != null))
                         && (!ChestHistory.INSTANCE.isShulkerBoxPlacedBySelf(testPos) && !doesShulkerContainsAnyData(be))
                         && !mc.player.isSecondaryUseActive()
-                        && InteractUtils.canShulkerOpen(mc.level, testPos, mc.level.getBlockState(testPos))
-                        && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), testPos)) {
+                        && InteractUtils.canShulkerOpen(mc.level, testPos, mc.level.getBlockState(testPos))) {
                     if (timerExecutor.canRun(delay.get())) {
                         Consumer<AbstractContainerMenu> runnable = (ch) -> {
                             timerExecutor.mark();
                             execute(ch);
                             cachedStolenPoses.add(testPos);
-                            if (autoClose.get())
+                            if (autoClose.get() && zeroTick.get())
                                 mc.getConnection().send(new ServerboundContainerClosePacket(ch.containerId));
                         };
                         if (zeroTick.get()) {
                             Interact.INSTANCE.interactBlock(testPos);
                             InvTasks.executePredictInventoryAction(be, runnable);
-                            ScreenUtils.getOpenScreenFuture().thenAccept((handled) -> {
-                                if (autoClose.get()) mc.player.closeContainer();
-                            });
+                            ScreenUtils.getOpenScreenFuture()
+                                    .thenAcceptAsync(
+                                            (handled) -> {
+                                                // send duplicate CloseScreen to bypass GrimAC inv check
+                                                if (autoClose.get()) InvTasks.closeServerScreen();
+                                            },
+                                            mc::execute);
                         } else {
                             if (!SequencedActionManager.INSTANCE.isWaitingBlockResponse(testPos)) {
                                 Interact.INSTANCE.interactBlock(testPos);
                                 pendingWaitingScreen = true;
-                                ScreenUtils.getOpenScreenFuture().thenAccept((handled) -> {
-                                    pendingWaitingScreen = false;
-                                    runnable.accept(handled.getMenu());
-                                    if (autoClose.get()) mc.player.clientSideCloseContainer();
-                                });
+                                ScreenUtils.getOpenScreenFuture()
+                                        .thenAcceptAsync(
+                                                (handled) -> {
+                                                    pendingWaitingScreen = false;
+                                                    runnable.accept(handled.getMenu());
+                                                    if (autoClose.get()) InvTasks.closeServerScreen();
+                                                },
+                                                mc::execute);
                             }
                         }
                     }

@@ -12,12 +12,17 @@ import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.move.ElytraExtra;
 import me.matl114.hacks.modules.move.FloatingUtils;
 import me.matl114.hacks.modules.move.PlayerStateManager;
+import me.matl114.hacks.utils.config.NBTTypes;
+import me.matl114.hacks.utils.config.OptionalPrimitive;
+import me.matl114.hacks.utils.config.WrapEnum;
+import me.matl114.hacks.utils.entity.LegalMovementManager;
 import me.matl114.hacks.utils.move.ElytraMotion;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.hooks.BaritoneHooks;
 import me.matl114.hooks.impl.baritone.BaritoneFuture;
 import me.matl114.hooks.impl.baritone.BaritoneLanding;
 import me.matl114.managers.Configs;
+import me.matl114.managers.config.*;
 import me.matl114.managers.config.DoubleRef;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
@@ -38,13 +43,6 @@ public class BaritoneFix extends BaseModule {
     }
 
     public final ModulePath fix = makePath(Configs.SURVIVAL_CONFIG, "baritone.fix");
-
-    {
-        portConfigs(makePath(Configs.MOV_CONFIG, "baritone.fix"), fix);
-        portConfigs(
-                makePath(Configs.MOV_CONFIG, "elytra.custom-fireworks.baritone-use-rocket-boost"),
-                fix.add("baritone-use-rocket-boost"));
-    }
 
     public final FlagRef enableMiningCooldown =
             flagBuilder(fix.add("add-baritone-mine-cooldown-override")).build();
@@ -73,6 +71,13 @@ public class BaritoneFix extends BaseModule {
     public final FlagRef baritoneUseRocketBoost =
             flagBuilder(fix.add("baritone-use-rocket-boost")).build();
 
+    public final NBTRef<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>> baritoneUseRocketBoostMode = builder(
+                    fix.add("baritone-use-rocket-boost-mode"),
+                    (Class<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>>) (Class) OptionalPrimitive.class)
+            .defaultValue(
+                    new OptionalPrimitive<>(true, NBTTypes.CONFIG_ENUM_TYPE.cast(), new WrapEnum<>(ElytraExtra.Al.V2)))
+            .build();
+
     public final FlagRef enableBaritoneCommandProtect =
             flagBuilder(fix.add("enable-baritone-command-protect")).build();
 
@@ -100,16 +105,6 @@ public class BaritoneFix extends BaseModule {
 
     public final FlagRef fixSimulateError =
             flagBuilder(fix.add("fix-baritone-simulate-error")).build();
-
-    public final FlagRef freezeWhenFailCalculate =
-            flagBuilder(fix.add("fix-when-fail-calculate")).build();
-
-    public final FlagRef baritoneExperimental1 =
-            flagBuilder(fix.add("baritone-experiment-1")).build();
-
-    public final DoubleRef baritoneExperimentHeight = doubleBuilder(fix.add("baritone-experiment-height-1"))
-            .defaultValue(36.0D)
-            .build();
 
     public final FlagRef baritoneExperimental2 =
             flagBuilder(fix.add("baritone-experiment-2")).build();
@@ -144,6 +139,8 @@ public class BaritoneFix extends BaseModule {
             return;
         }
         ElytraMotion motion = event.context();
+        motion.algorithm(
+                baritoneUseRocketBoostMode.get().asOptional().map(WrapEnum::get).orElse(null));
         var rotation = hooks.getBaritoneCurrentMoveRot(mc.player);
         if (rotation.hasRotate()) {
             float pitch = rotation.getPitch(mc.player.getXRot());

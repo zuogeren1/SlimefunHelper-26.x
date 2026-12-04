@@ -3,6 +3,7 @@ package me.matl114.hacks.modules.mine;
 import java.awt.*;
 import java.util.ArrayDeque;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Queue;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.Event;
@@ -15,6 +16,7 @@ import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.utils.config.WrapColor;
+import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalMiningMode;
 import me.matl114.hacks.utils.render.RenderCollectors;
 import me.matl114.managers.Configs;
@@ -70,6 +72,11 @@ public class QueueMine extends BaseModule {
             .defaultValue(LegalMiningMode.NONE)
             .build();
 
+    public final EnumRef<GhostHandMode> ghostHandPreferredMode = builder(
+                    packetMine.add("ghost-hand-preferred-mode"), GhostHandMode.class)
+            .defaultValue(GhostHandMode.INV_SWAP)
+            .build();
+
     public final FlagRef render = flagBuilder(packetMine.add("render")).build();
 
     public final NBTRef<WrapColor> color = builder(packetMine.add("render-color"), WrapColor.class)
@@ -98,9 +105,8 @@ public class QueueMine extends BaseModule {
                 tickQueue();
             }
             if (PlayerInteractionAccess.of(mc.gameMode).getCurrentFailBreakPos() != null) {
-                if (useDoubleBreak.get() && supportDoubleBreakGhostHand.get()) {
-                    MineExtra.INSTANCE.tickGhostHandDoubleBreak(
-                            null, MineExtra.INSTANCE.ghostHandFailBreakMode.get(), false);
+                if (useDoubleBreak.get() && supportDoubleBreakGhostHand.get() && lastRequestContainsDoubleBreak) {
+                    MineExtra.INSTANCE.tickGhostHandDoubleBreak(null, ghostHandPreferredMode.get(), false);
                 }
             } else {
                 lastRequestContainsDoubleBreak = false;
@@ -110,6 +116,10 @@ public class QueueMine extends BaseModule {
         for (var re : breakRequest) {
             outline.submit(new AABB(re).inflate(-0.2), color.get().withAlpha(255));
         }
+    }
+
+    private Optional<GhostHandMode> useGhostHand() {
+        return Optional.of(ghostHandPreferredMode.get());
     }
 
     public void tickQueue() {
@@ -153,7 +163,7 @@ public class QueueMine extends BaseModule {
                 if (!MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get())) {
                     break;
                 }
-                access.sendStartBreakPacket(posLatest);
+                access.sendStartBreakPacket(posLatest, useGhostHand());
                 if (currentCanDoubleBreak && access.sendFailBreakCurrentPos(null)) {
                     lastRequestContainsDoubleBreak = true;
                     breakRequest.poll();
@@ -173,7 +183,7 @@ public class QueueMine extends BaseModule {
             if (Objects.equals(posLatest, access.getCurrentMiningPos())
                     && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), posLatest)
                     && MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get())) {
-                if (access.breakIfComplete()) {
+                if (access.breakIfComplete(useGhostHand())) {
                     breakRequest.poll();
                 }
             }

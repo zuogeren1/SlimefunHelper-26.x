@@ -319,8 +319,9 @@ public class SlimefunDispensorSuggestBookWidget extends SubScreenWidget {
             recipes = SlimefunTasks.getAllSlimefunRecipeEntry().toList();
         }
         if (this.type != null && !this.type.isEmpty()) {
-            recipes =
-                    recipes.stream().filter(it -> this.type.contains(it.rid())).toList();
+            recipes = recipes.stream()
+                    .filter(it -> this.type.contains(it.recipeType()))
+                    .toList();
         }
         recipeEntries.add(RecipeEntry.EMPTY);
         recipeEntries.addAll(recipes);

@@ -210,7 +210,7 @@ public class AutoBreed extends BaseModule {
                 || Interact.INSTANCE == null) {
             return;
         }
-        Runnable restore = InvExtra.INSTANCE.swapItemToHand(breedItem.index(), false);
+        Runnable restore = InvExtra.INSTANCE.swapItemToHotbarCache(breedItem.index());
         if (restore == null) {
             return;
         }

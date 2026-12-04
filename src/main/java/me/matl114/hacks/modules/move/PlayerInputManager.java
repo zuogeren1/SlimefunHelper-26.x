@@ -6,9 +6,9 @@ import lombok.With;
 import me.matl114.events.Event;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.modules.task.MovementManager;
+import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
 import me.matl114.managers.Tasks;
-import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.PlayerInputUtils;
 import net.minecraft.client.player.LocalPlayer;
 import org.jetbrains.annotations.NotNull;
@@ -97,22 +97,6 @@ public class PlayerInputManager extends BaseModule implements LegalMovementManag
         addInputModifier(Modifier.empty(priority).sprint(sprint), startTicks, ticks);
     }
 
-    public void addYawModifier(int priority, float yaw, int ticks) {
-        addYawModifier(priority, yaw, 0, ticks);
-    }
-
-    public void addYawModifier(int priority, float yaw, int startTicks, int ticks) {
-        addInputModifier(Modifier.empty(priority).yaw(yaw), startTicks, ticks);
-    }
-
-    public void addPitchModifier(int priority, float pitch, int ticks) {
-        addPitchModifier(priority, pitch, 0, ticks);
-    }
-
-    public void addPitchModifier(int priority, float pitch, int startTicks, int ticks) {
-        addInputModifier(Modifier.empty(priority).pitch(pitch), startTicks, ticks);
-    }
-
     private void addTimedModifier(TimedModifier timedModifier) {
         int index = 0;
         while (index < priorityQueue.size() && priorityQueue.get(index).compareTo(timedModifier) <= 0) {
@@ -124,22 +108,6 @@ public class PlayerInputManager extends BaseModule implements LegalMovementManag
     @Override
     public int priority() {
         return Integer.MIN_VALUE + 1;
-    }
-
-    @Override
-    public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
-        LegalMovementManager.MovementModifier.super.applyPreTickModify(movementManagerEvent);
-        if (priorityQueue.isEmpty() || mc.player == null) {
-            return;
-        }
-        boolean rotModify = false;
-        for (var re : priorityQueue) {
-            boolean val = re.tickRotation(mc.player);
-            rotModify |= val;
-        }
-        if (rotModify) {
-            movementManagerEvent.context.markForResetRot();
-        }
     }
 
     @Override
@@ -168,49 +136,39 @@ public class PlayerInputManager extends BaseModule implements LegalMovementManag
             @Nullable Boolean right,
             @Nullable Boolean jump,
             @Nullable Boolean sneak,
-            @Nullable Boolean sprint,
-            @Nullable Float pitch,
-            @Nullable Float yaw) {
-        public static final Modifier EMPTY = new Modifier(0, null, null, null, null, null, null, null, null, null);
+            @Nullable Boolean sprint) {
+        public static final Modifier EMPTY = new Modifier(0, null, null, null, null, null, null, null);
 
         public static Modifier empty(int priority) {
             return EMPTY.withPriority(priority);
         }
 
         public Modifier forward(boolean value) {
-            return new Modifier(priority, value, backward, left, right, jump, sneak, sprint, pitch, yaw);
+            return new Modifier(priority, value, backward, left, right, jump, sneak, sprint);
         }
 
         public Modifier backward(boolean value) {
-            return new Modifier(priority, forward, value, left, right, jump, sneak, sprint, pitch, yaw);
+            return new Modifier(priority, forward, value, left, right, jump, sneak, sprint);
         }
 
         public Modifier left(boolean value) {
-            return new Modifier(priority, forward, backward, value, right, jump, sneak, sprint, pitch, yaw);
+            return new Modifier(priority, forward, backward, value, right, jump, sneak, sprint);
         }
 
         public Modifier right(boolean value) {
-            return new Modifier(priority, forward, backward, left, value, jump, sneak, sprint, pitch, yaw);
+            return new Modifier(priority, forward, backward, left, value, jump, sneak, sprint);
         }
 
         public Modifier jump(boolean value) {
-            return new Modifier(priority, forward, backward, left, right, value, sneak, sprint, pitch, yaw);
+            return new Modifier(priority, forward, backward, left, right, value, sneak, sprint);
         }
 
         public Modifier sneak(boolean value) {
-            return new Modifier(priority, forward, backward, left, right, jump, value, sprint, pitch, yaw);
+            return new Modifier(priority, forward, backward, left, right, jump, value, sprint);
         }
 
         public Modifier sprint(boolean value) {
-            return new Modifier(priority, forward, backward, left, right, jump, sneak, value, pitch, yaw);
-        }
-
-        public Modifier pitch(float value) {
-            return new Modifier(priority, forward, backward, left, right, jump, sneak, sprint, value, yaw);
-        }
-
-        public Modifier yaw(float value) {
-            return new Modifier(priority, forward, backward, left, right, jump, sneak, sprint, pitch, value);
+            return new Modifier(priority, forward, backward, left, right, jump, sneak, value);
         }
 
         public void modifyInput(PlayerInputUtils.Input input) {
@@ -237,21 +195,6 @@ public class PlayerInputManager extends BaseModule implements LegalMovementManag
             }
         }
 
-        public void modifyRotation(LocalPlayer player) {
-            if (player != null) {
-                if (pitch != null) {
-                    EntityUtils.setEntityPitchSafe(player, pitch);
-                }
-                if (yaw != null) {
-                    EntityUtils.setEntityYawSafe(player, yaw);
-                }
-            }
-        }
-
-        public boolean hasRotation() {
-            return pitch != null || yaw != null;
-        }
-
         public boolean isEmpty() {
             return forward == null
                     && backward == null
@@ -259,9 +202,7 @@ public class PlayerInputManager extends BaseModule implements LegalMovementManag
                     && right == null
                     && jump == null
                     && sneak == null
-                    && sprint == null
-                    && pitch == null
-                    && yaw == null;
+                    && sprint == null;
         }
     }
 
@@ -287,19 +228,6 @@ public class PlayerInputManager extends BaseModule implements LegalMovementManag
             }
             if (Tasks.getTick() >= startTicks) {
                 modifier.modifyInput(input);
-            }
-            return false;
-        }
-
-        public boolean tickRotation(LocalPlayer player) {
-            if (isExpired()) {
-                return false;
-            }
-            if (Tasks.getTick() >= startTicks) {
-                if (modifier.hasRotation()) {
-                    modifier.modifyRotation(player);
-                    return true;
-                }
             }
             return false;
         }

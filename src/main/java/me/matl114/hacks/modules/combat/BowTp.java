@@ -6,7 +6,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.events.Event;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
@@ -92,10 +92,14 @@ public class BowTp extends BaseModule {
                         targetingDistance.get(), true, e -> targetSelector.checkWeapon(e, true));
                 // rewrite tp system
                 if (entity != null) {
-                    Debug.chat(Component.literal("[Bow Attack] Aim at %s"
-                                    .formatted(entity instanceof Player ? "player " : "entity "))
-                            .append(EntityUtils.getEntityDisplayable(entity))
-                            .withStyle(ChatFormatting.GREEN));
+                    logI18NSub(
+                            "Bow Attack",
+                            "message.module.bow-tp.aim-at",
+                            Component.translatable(
+                                    entity instanceof Player
+                                            ? "message.module.target-kind.player"
+                                            : "message.module.target-kind.entity"),
+                            EntityUtils.getEntityDisplayable(entity));
                     onBowTpAttack(packetEvent, entity);
                 } else {
                     return;
@@ -167,7 +171,7 @@ public class BowTp extends BaseModule {
         MovTasks.setupAutoResync();
 
         // check fall damage
-        ClientPlayerAccess.of((LocalPlayer) player).setForceNoFall(true);
+        PlayerNoFallStatusAccess.of((LocalPlayer) player).setForceNoFall(true);
         // in case that resync packet cause OnGround falldamage
         player.setOnGround(false);
         packetEvent.cancel();
@@ -216,7 +220,7 @@ public class BowTp extends BaseModule {
                 }
                 return true;
             } else {
-                Debug.chat("[Bow Attack] Can not reach the target");
+                logI18NSub("Bow Attack", "message.module.bow-tp.cannot-reach-target");
             }
         }
         return false;
@@ -241,9 +245,7 @@ public class BowTp extends BaseModule {
             double minAvailableHeight = 0.0F;
 
             if (maceHeightMultiplier - minAvailableHeight > 0.0) {
-                Debug.chat(Component.literal("[Bow Attack] Bow Attack Simulation: simulate height %.2f"
-                                .formatted(maceHeightMultiplier))
-                        .withStyle(ChatFormatting.GREEN));
+                logI18NSub("Bow Attack", "message.module.bow-tp.simulate-height", maceHeightMultiplier);
                 movementStack.addLast(MovTasks.MovInfo.createNoUpdate(playerPos.add(0, maceHeightMultiplier, 0)));
                 // Debug.info("add", playerPos.add(0, maceHeightMultiplier,0));
                 // create the movement with pitchYaw update

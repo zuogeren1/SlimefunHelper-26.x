@@ -25,6 +25,7 @@ import me.matl114.hacks.utils.move.AdjustmentSchedular;
 import me.matl114.hacks.utils.move.PathingSchedular;
 import me.matl114.hacks.utils.move.goal.*;
 import me.matl114.hacks.utils.render.RenderCollectors;
+import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
@@ -74,6 +75,8 @@ import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.RenderUtils;
 
 public class AutoLibrarian extends BaseModule {
+
+    private static final int MAX_LECTERN_REFRESH_WAIT_TICKS = 10 * 20;
 
     public AutoLibrarian() {
         super("AutoLibrarian");
@@ -234,6 +237,7 @@ public class AutoLibrarian extends BaseModule {
         targetWorkStationBase = null;
         hasOpened = false;
         lastMerchantScreenSyncId = -1;
+        waitingForLecternRefresh = false;
         pathingSchedular.disable();
     }
 
@@ -300,6 +304,10 @@ public class AutoLibrarian extends BaseModule {
     public void onPreInputEvent() {
         if (checkNull()) return;
         if (enable.get()) {
+            if (enchantments.get().map().isEmpty()) {
+                enable.set(false);
+                return;
+            }
             refreshTarget();
             if (targetVillager != null && targetWorkStationBase != null) {
                 tickRefreshEnchantment();
@@ -335,6 +343,8 @@ public class AutoLibrarian extends BaseModule {
     private int lastMerchantScreenSyncId = -1;
     private boolean currentAccepted = false;
     private boolean hasOpened = false;
+    private final TimerExecutor lecternRefreshTimer = new TimerExecutor();
+    private boolean waitingForLecternRefresh = false;
 
     public void tickRefreshEnchantment() {
         if (!(isRefreshTradeVillager(targetVillager))) {
@@ -365,15 +375,18 @@ public class AutoLibrarian extends BaseModule {
                 IndexEntry<ItemStack> findStack = InventoryUtils.findPlayerItem(s -> s.is(Items.LECTERN), false, false);
                 if (findStack != null) {
                     noLecternNotify = false;
-                    Runnable callback = InvExtra.INSTANCE.swapItemToHand(findStack.index(), false);
+                    Runnable callback = InvExtra.INSTANCE.swapItemToHotbarCache(findStack.index());
                     if (callback != null) {
                         Direction direction = MathUtils.getHorizontalFacing(
                                 Vec3.atCenterOf(targetWorkspace).subtract(targetVillager.position()));
-                        Interact.INSTANCE.placeBlockStrict(
-                                targetWorkspace,
-                                Blocks.LECTERN
-                                        .defaultBlockState()
-                                        .setValue(HorizontalDirectionalBlock.FACING, direction));
+                        if (Interact.INSTANCE
+                                .placeBlockStrict(
+                                        targetWorkspace,
+                                        Blocks.LECTERN.defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, direction))
+                                .isSuccess()) {
+                            lecternRefreshTimer.mark();
+                            waitingForLecternRefresh = true;
+                        }
                         callback.run();
                         return;
                     }
@@ -390,6 +403,26 @@ public class AutoLibrarian extends BaseModule {
             }
             return;
         }
+
+        if (Objects.equals(professionRegistryKey, VillagerProfession.NONE)) {
+            if (currentState.is(Blocks.LECTERN)) {
+                if (!waitingForLecternRefresh) {
+                    lecternRefreshTimer.mark();
+                    waitingForLecternRefresh = true;
+                }
+                if (lecternRefreshTimer.canRun(MAX_LECTERN_REFRESH_WAIT_TICKS)) {
+                    if (!Objects.equals(access.getCurrentMiningPos(), targetWorkspace)) {
+                        access.sendStartBreakPacket(targetWorkspace);
+                    }
+                    if (access.predictCurrentMiningProgressWithTool(ItemStack.EMPTY) >= 0.7) {
+                        ClientUtils.swing(mc.player, InteractionHand.MAIN_HAND);
+                        access.sendBreakPacket(true);
+                    }
+                }
+            }
+            return;
+        }
+        waitingForLecternRefresh = false;
 
         // refresh a trade
         if (Objects.equals(professionRegistryKey, VillagerProfession.LIBRARIAN)) {
@@ -564,22 +597,27 @@ public class AutoLibrarian extends BaseModule {
 
     boolean pickupLecterns = false;
 
+    /** The nearest dropped lectern around the player, ignoring items inside the villager's cell. */
+    private ItemEntity findNearestDroppedLectern() {
+        BlockPos doNotIntersect = targetVillager.blockPosition();
+        AABB doNotIntersectBox = new AABB(doNotIntersect).inflate(0, 1, 0);
+        List<ItemEntity> nearbyLecterns = mc.level.getEntities(
+                EntityTypes.ITEM,
+                mc.player.getBoundingBox().inflate(6, 2, 6),
+                (item) -> !doNotIntersectBox.intersects(item.getBoundingBox())
+                        && (item).getItem().is(Items.LECTERN));
+        return nearbyLecterns.stream()
+                .min(Comparator.comparingDouble(s -> s.position().distanceToSqr(mc.player.position())))
+                .orElse(null);
+    }
+
     public IPathGoal processGoal() {
         IndexEntry<ItemStack> findLectern = InventoryUtils.findItem(mc.player.getInventory(), Items.LECTERN);
         if (findLectern == null) {
             pickupLecterns = true;
         }
         if (pickupLecterns) {
-            BlockPos doNotIntersect = targetVillager.blockPosition();
-            AABB doNotIntersectBox = new AABB(doNotIntersect).inflate(0, 1, 0);
-            List<ItemEntity> nearbyLecterns = mc.level.getEntities(
-                    EntityTypes.ITEM,
-                    mc.player.getBoundingBox().inflate(6, 2, 6),
-                    (item) -> !doNotIntersectBox.intersects(item.getBoundingBox())
-                            && (item).getItem().is(Items.LECTERN));
-            ItemEntity nearest = nearbyLecterns.stream()
-                    .min(Comparator.comparingDouble(s -> s.position().distanceToSqr(mc.player.position())))
-                    .orElse(null);
+            ItemEntity nearest = findNearestDroppedLectern();
             if (nearest == null) {
                 pickupLecterns = false;
                 return null;
@@ -619,6 +657,14 @@ public class AutoLibrarian extends BaseModule {
 
     public Vec3 adjustmentGoal() {
         if (adjustmentControl.get() && targetVillager != null && targetWorkStationBase != null) {
+            if (pickupLecterns) {
+                // Baritone only reaches the block next to a dropped lectern (GoalNearBlockPos), which can leave the
+                // item outside the pickup range: the adjustment scheduler walks the last part onto the nearby item.
+                ItemEntity nearest = findNearestDroppedLectern();
+                if (nearest != null) {
+                    return nearest.position();
+                }
+            }
             BlockPos targetWorkSpace = targetWorkStationBase.offset(0, 1, 0);
             Vec3 playerVec = mc.player.position();
 

@@ -16,6 +16,7 @@ import me.matl114.hacks.modules.extra.SoundNotify;
 import me.matl114.hacks.modules.task.ServerStorage;
 import me.matl114.hacks.utils.config.AssetPath;
 import me.matl114.hacks.utils.config.EntrySet;
+import me.matl114.hacks.utils.config.WeakHolder;
 import me.matl114.hacks.utils.world.ChunkStorage;
 import me.matl114.hooks.impl.xaerowaypoints.IXWaypoint;
 import me.matl114.managers.Configs;
@@ -27,8 +28,10 @@ import me.matl114.hacks.utils.WorldUtils;
 import me.matl114.versioned.api.VDataFlag;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -246,7 +249,7 @@ public class SearchLabel extends BaseModule {
                 EventNotify.INSTANCE.notify("[SlimefunHelper]自动标点", createLabel(record));
             }
             if (notifySound.get()) {
-                SoundNotify.INSTANCE.playSound(this.searchLabelSound.get());
+                SoundNotify.INSTANCE.playSound(searchLabelSound.get());
             }
             if (log.get()) {
                 logI18N("message.module.search-label.label-update", createLabel(record));

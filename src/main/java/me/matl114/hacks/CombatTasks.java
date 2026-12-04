@@ -62,11 +62,6 @@ public class CombatTasks {
         return getTargetSelector().getAimableEntities(true);
     }
 
-    @ApiMethod
-    public static boolean attackEntity(Player player, Entity target) {
-        return attack.attackEntity(target);
-    }
-
     // todo add Auto crystal
     // return whether the attack will execute delay
     // todo: add attack target render, render the attackTarget if attack is on, refresh every two ticks

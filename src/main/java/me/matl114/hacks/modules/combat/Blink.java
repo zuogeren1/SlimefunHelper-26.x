@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.awt.*;
 import java.util.List;
 import java.util.OptionalInt;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.PacketManager;
@@ -205,7 +205,7 @@ public class Blink extends BaseModule {
                         },
                         Runnables.doNothing());
             } finally {
-                ClientPlayerAccess.of(mc.player).resyncInput();
+                ClientPlayerEntityAccess.of(mc.player).resyncInput();
                 startPlayerPos.restore();
             }
         }

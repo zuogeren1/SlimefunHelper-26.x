@@ -115,18 +115,18 @@ public class WalkControl extends BaseModule {
             }
             PlayerInputManager.Modifier modifier = PlayerInputManager.Modifier.empty(0);
             if (currentForward) {
-                modifier = modifier.withForward(true);
+                modifier = modifier.forward(true);
             }
             if (currentJump) {
-                modifier = modifier.withJump(true);
+                modifier = modifier.jump(true);
             }
             if (currentSneak) {
-                modifier = modifier.withSneak(true);
+                modifier = modifier.sneak(true);
             }
             if (!currentJump && enableAutoJump.get()) {
                 // todo: calculate landing
                 if (mc.player.horizontalCollision) {
-                    modifier = modifier.withJump(true);
+                    modifier = modifier.jump(true);
                 }
             }
             if (!modifier.isEmpty()) {

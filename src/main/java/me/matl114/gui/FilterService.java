@@ -74,7 +74,7 @@ public class FilterService {
         if (str == null || str.isEmpty()) return true;
         if (str.startsWith("@")) {
             String str1 = str.substring(1);
-            return i.id().toLowerCase(Locale.ROOT).contains(str1.toLowerCase(Locale.ROOT));
+            return i.recipeId().toLowerCase(Locale.ROOT).contains(str1.toLowerCase(Locale.ROOT));
         } else {
             return nameMatch(i.output().getHoverName().getString().replaceAll("§.", ""), str);
         }

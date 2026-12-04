@@ -25,6 +25,7 @@ import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.utils.EntityUtils;
+import me.matl114.hacks.utils.player.InteractResult;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.hacks.utils.DamageUtils;
@@ -227,12 +228,21 @@ public class CombatManager extends BaseModule {
         }
     }
 
+    // return whether wait attack
     public boolean attackCrystal(Entity entity) {
-        if (!Attack.INSTANCE.attackEntity(entity)) {
+        InteractResult result = Attack.INSTANCE.attackEntity(entity);
+        if (result.isFinished()) {
             pendingCrystalRemovals.put(entity, Tasks.getTick());
             return true;
+        } else if (result.isDelayedFinish()) {
+            Tasks.scheduleDelayed(
+                    () -> {
+                        pendingCrystalRemovals.put(entity, Tasks.getTick());
+                    },
+                    0);
+            return false;
         }
-        return false;
+        return true;
     }
 
     public void markCrystalPlace(BlockPos pos) {

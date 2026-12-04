@@ -4,7 +4,6 @@ import java.util.HashSet;
 import java.util.Set;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.Listener;
-import me.matl114.hacks.MineTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.interact.InteractExtra;
@@ -83,11 +82,9 @@ public class AntiAXray extends BaseModule {
 
     @ApiMethod
     public void doSimpleDetection() {
-        BlockPos currentPlayer = mc.player.getOnPos().offset(0, 1, 0);
         int limitation = 0;
-        for (var posDelta : InteractExtra.INSTANCE.getBlocksAround()) {
-            BlockPos testPos = currentPlayer.offset(posDelta);
-            if (!MineTasks.distanceOutOfReach(testPos, mc.player.getEyePosition())) {
+        for (var testPos : InteractExtra.INSTANCE.getCurrentInteractBlocksAround(mc.player.position())) {
+            if (InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), testPos)) {
                 if (!simpleDetection.contains(testPos)) {
                     simpleDetection.add(testPos);
                     if (rotate.get() && ViaFabricPlusHooks.isSupportDupRot()) {

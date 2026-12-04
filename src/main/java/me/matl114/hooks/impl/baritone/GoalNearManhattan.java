@@ -25,19 +25,22 @@ public final class GoalNearManhattan implements Goal, IGoalRenderPos {
         this.threshold = threshold;
     }
 
+    // Baritone passes the feet block; a player standing in it is at the block's bottom centre (x + 0.5, y, z + 0.5),
+    // the position GoalNear.isInGoal(Vec3) measures. Measuring from the block corner instead made goals whose centre
+    // has large fractional x/z (e.g. a dropped item at .56/.34 with radius 0.5) impossible for every block.
     @Override
     public boolean isInGoal(int x, int y, int z) {
-        double dx = Math.abs(x - this.x);
+        double dx = Math.abs(x + 0.5 - this.x);
         double dy = Math.abs(y - this.y);
-        double dz = Math.abs(z - this.z);
+        double dz = Math.abs(z + 0.5 - this.z);
         return dx + dy + dz <= threshold;
     }
 
     @Override
     public double heuristic(int x, int y, int z) {
-        double dx = x - this.x;
+        double dx = x + 0.5 - this.x;
         double dy = y - this.y;
-        double dz = z - this.z;
+        double dz = z + 0.5 - this.z;
 
         double manhattan = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
         if (manhattan <= threshold) {

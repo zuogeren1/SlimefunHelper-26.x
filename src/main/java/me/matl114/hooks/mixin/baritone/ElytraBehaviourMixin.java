@@ -8,7 +8,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.function.Predicate;
 import me.matl114.hacks.modules.move.ElytraExtra;
-import me.matl114.hacks.modules.move.FloatingUtils;
 import me.matl114.hacks.modules.survival.BaritoneFix;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -177,38 +176,6 @@ public abstract class ElytraBehaviourMixin {
     //            cachedBox = null;
     //        }
     //    }
-
-    @Inject(
-            method = "Lbaritone/process/elytra/ElytraBehavior;tick()V",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target = "Lbaritone/process/elytra/ElytraBehavior;logVerbose(Ljava/lang/String;)V",
-                            ordinal = 2),
-            require = 0,
-            remap = false)
-    private void onNoSolution3(CallbackInfo ci) {
-        if (BaritoneFix.INSTANCE.freezeWhenFailCalculate.get()) {
-            BaritoneFix.INSTANCE.logI18N("message.module.baritone-fix.freeze-all");
-            FloatingUtils.INSTANCE.setGrimFloatingTick(true);
-        }
-    }
-
-    @Inject(
-            method = "Lbaritone/process/elytra/ElytraBehavior;tick()V",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target = "Lbaritone/process/elytra/ElytraBehavior;logVerbose(Ljava/lang/String;)V",
-                            ordinal = 3),
-            require = 0,
-            remap = false)
-    private void onNoSolution4(CallbackInfo ci) {
-        if (BaritoneFix.INSTANCE.freezeWhenFailCalculate.get()) {
-            BaritoneFix.INSTANCE.logI18N("message.module.baritone-fix.freeze-pitch");
-            FloatingUtils.INSTANCE.setGrimFloatingTick(true);
-        }
-    }
 
     @ModifyExpressionValue(
             method = {"a()V", "Lbaritone/process/elytra/ElytraBehavior;pathTo()V"},

@@ -20,6 +20,7 @@ import me.matl114.events.catchers.TimedPacketCatcherImpl;
 import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.utils.ClientUtils;
 import me.matl114.hacks.utils.config.Regex;
 import me.matl114.hacks.utils.multiblock.BlockMatcher;
 import me.matl114.hacks.utils.recipes.RecipeEntry;
@@ -35,6 +36,7 @@ import me.matl114.utils.ItemStackUtils;
 import me.matl114.utils.collections.Point;
 import me.matl114.utils.itemdb.ItemStackData;
 import me.matl114.utils.itemdb.ItemStackDataWithAmount;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.core.BlockPos;
@@ -46,6 +48,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -236,14 +240,19 @@ public class RecipeDatabase extends BaseModule {
 
     public void onScreenOpen(Event<ClientboundOpenScreenPacket> event) {
         if (mc.player == null) return;
-        AbstractContainerScreen screen = InvTasks.getCurrentServerOpeningScreen(mc.player);
-        if (screen == null || screen.getMenu().containerId != event.context.getContainerId()) {
+        AbstractContainerMenu handler = InvTasks.getCurrentHandler();
+
+        if (handler == mc.player.inventoryMenu || handler.containerId != event.context.getContainerId()) {
+            return;
+        }
+        Screen screen = ClientUtils.getScreen(mc);
+        if (screen == null) {
             return;
         }
         if (this.enable.get()
                 && !lockCurrentData.get()
-                && SCREEN_TYPES.contains(screen.getMenu().getType())
-                && screen instanceof ContainerScreen container
+                && SCREEN_TYPES.contains(handler.getType())
+                && handler instanceof ChestMenu generic
                 && screen.getTitle() != null) {
             String title = screen.getTitle().getString();
             if (title != null) {
@@ -252,11 +261,8 @@ public class RecipeDatabase extends BaseModule {
                     Listener.addPostPacketCatcher(new TimedPacketCatcherImpl<>(
                             ClientboundContainerSetContentPacket.class, 20, (packetEvent) -> {
                                 var packet = packetEvent.context();
-                                if (packet.containerId() == container.getMenu().containerId) {
-                                    // execute immediately after the update of menu
-                                    mc.executeIfPossible(() -> {
-                                        onScreenContent(container);
-                                    });
+                                if (packet.containerId() == generic.containerId) {
+                                    mc.execute(() -> onScreenContent(generic));
                                     return true;
                                 }
                                 return false;
@@ -268,9 +274,9 @@ public class RecipeDatabase extends BaseModule {
 
     private static final int[] recipeSlots = {3, 4, 5, 12, 13, 14, 21, 22, 23};
 
-    public void onScreenContent(ContainerScreen screen) {
+    public void onScreenContent(ChestMenu handler) {
         if (mc.player == null) return;
-        NonNullList<Slot> slots = screen.getMenu().slots;
+        NonNullList<Slot> slots = handler.slots;
         // brief judgement of recipe
         if (slots.size() >= 27
                 && slots.get(2).getItem().isEmpty()
@@ -467,6 +473,16 @@ public class RecipeDatabase extends BaseModule {
             return finalizedIngredients;
         }
 
+        @Override
+        public String recipeType() {
+            return rid;
+        }
+
+        @Override
+        public String recipeId() {
+            return id;
+        }
+
         public RecipeIngredient[] ingredient() {
             RecipeIngredient[] items = new RecipeIngredient[9];
             for (int i = 0; i < finalizedIngredients.length; ++i) {
@@ -490,8 +506,8 @@ public class RecipeDatabase extends BaseModule {
         }
 
         public static final Codec<SlimefunRecipeEntry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                        Codec.STRING.optionalFieldOf("rid", "").forGetter(SlimefunRecipeEntry::rid),
-                        Codec.STRING.optionalFieldOf("id", "").forGetter(SlimefunRecipeEntry::id),
+                        Codec.STRING.optionalFieldOf("rid", "").forGetter(SlimefunRecipeEntry::recipeType),
+                        Codec.STRING.optionalFieldOf("id", "").forGetter(SlimefunRecipeEntry::recipeId),
                         Codec.list(InvTasks.CUSTOM_AMOUNT_ITEM_DATA_CODEC)
                                 .optionalFieldOf("ingredient", List.of())
                                 .forGetter(SlimefunRecipeEntry::getIngredientData),

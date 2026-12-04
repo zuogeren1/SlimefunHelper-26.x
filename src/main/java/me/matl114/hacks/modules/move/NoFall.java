@@ -3,7 +3,8 @@ package me.matl114.hacks.modules.move;
 import java.util.EnumMap;
 import java.util.function.Predicate;
 import lombok.Setter;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
+import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.EventContainer;
@@ -348,7 +349,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         @Override
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (module.isActive() || forceNoFall) {
                 if (forceNoFall || module.unsafeFallDistance()) {
                     if (!module.holdingMace) {
@@ -371,7 +372,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                     counter += 1;
                 }
                 if (forceNoFall) {
-                    ClientPlayerAccess.of(args).setForceNoFall(false);
+                    PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
                 }
                 // ?
                 if (counter > 100) {
@@ -406,7 +407,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         @Override
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
 
             if (forceNoFall) {
                 runningThisTick = true;
@@ -429,7 +430,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
                 //#endif
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -538,7 +539,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                 }
             }
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (module.isActive() || forceNoFall) {
                 if (forceNoFall || module.unsafeFallDistance()) {
                     if (!args.onGround()) {
@@ -600,7 +601,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                         mc.getConnection().send(VPacket.newOnGroundOnly(true, player.horizontalCollision));
                         // 包吃住 不要过
                         noFallSetbackResponse = false;
-                        ClientPlayerAccess.of(player).setForceNoFall(false);
+                        PlayerNoFallStatusAccess.of(player).setForceNoFall(false);
                         module.lastOnGroundHeight = player.getY();
 
                         nofallWaitSetbackFlag = true;
@@ -694,7 +695,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         @Override
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (forceNoFall) {
                 runningThisTick = true;
                 // LAZY MODE: only if we trigger not onground -> onground should we reset
@@ -709,7 +710,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 false,
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -902,7 +903,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         @Override
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (forceNoFall) {
                 runningThisTick = true;
                 // LAZY MODE: only if we trigger not onground -> onground should we reset
@@ -917,7 +918,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 false,
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -982,7 +983,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                 // check Y after fall
                 if (step == Step.REAPPLY_MOVEMENT) {
                     movementManagerEvent.context.resetPos();
-                    ClientPlayerAccess.of(entity.entity).resyncPos();
+                    ClientPlayerEntityAccess.of(entity.entity).resyncPos();
                     step = Step.WAIT_FOR_RESYNC;
                 } else {
                     //                    if (lastNoFallPos != null) {
@@ -1173,7 +1174,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         @Override
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (forceNoFall) {
                 runningThisTick = true;
                 // LAZY MODE: only if we trigger not onground -> onground should we reset
@@ -1188,7 +1189,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 false,
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -1460,7 +1461,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             checkVersion();
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (forceNoFall) {
                 runningThisTick = true;
                 // LAZY MODE: only if we trigger not onground -> onground should we reset
@@ -1475,7 +1476,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 false,
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -1569,7 +1570,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             boolean modifyRot = false;
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (forceNoFall) {
                 runningThisTick = true;
                 // LAZY MODE: only if we trigger not onground -> onground should we reset
@@ -1584,7 +1585,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 false,
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -1856,7 +1857,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         @Override
         public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
             LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
-            boolean forceNoFall = ClientPlayerAccess.of(args).isForceNoFall();
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
             if (forceNoFall) {
                 runningThisTick = true;
                 // LAZY MODE: only if we trigger not onground -> onground should we reset
@@ -1871,7 +1872,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                                 false,
                                 args.horizontalCollision));
                 noFallSetbackResponse = true;
-                ClientPlayerAccess.of(args).setForceNoFall(false);
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
             } else if (module.isActive()) {
                 counter += 1;
             }
@@ -1915,13 +1916,13 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                             .with(Direction.Axis.Y, movementManagerEvent.context.playerStatus.pos.y + 9E-5));
                     // can not bypass
                     mc.player.setOnGround(false);
-                    ClientPlayerAccess.of(mc.player).resyncPos();
+                    ClientPlayerEntityAccess.of(mc.player).resyncPos();
                 }
                 if (shouldCheck && mc.player.onGround() && !movementManagerEvent.context.playerStatus.onGround) {
                     mc.player.setOnGround(false);
                     module.lastOnGroundHeight = mc.player.getY();
                     mc.player.setPos(movementManagerEvent.context.playerStatus.pos.add(0, DELTA_Y, 0));
-                    ClientPlayerAccess.of(mc.player).resyncPos();
+                    ClientPlayerEntityAccess.of(mc.player).resyncPos();
                     testFlag1 = true;
                 }
 

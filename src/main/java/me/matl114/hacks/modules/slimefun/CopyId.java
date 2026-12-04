@@ -58,9 +58,11 @@ public class CopyId extends BaseModule {
 
             if (sfid != null) {
                 client.keyboardHandler.setClipboard(sfid);
-                Debug.chat(Component.literal("成功将Slimefun ID拷贝至你的剪切板和公共参数! 值: ")
-                        .withStyle(ChatFormatting.GREEN)
-                        .append(Component.literal(sfid).withStyle(ChatFormatting.WHITE)));
+                Debug.chat(Component.translatable(
+                                "message.module.copy-id.slimefun-id-copied",
+                                Component.translatable("message.module.copy-id.id-value", sfid)
+                                        .withStyle(ChatFormatting.WHITE))
+                        .withStyle(ChatFormatting.GREEN));
 
                 return true;
             } else {
@@ -69,9 +71,11 @@ public class CopyId extends BaseModule {
                         .getPath()
                         .toUpperCase(Locale.ROOT);
                 client.keyboardHandler.setClipboard(id);
-                Debug.chat(Component.literal("该物品不是Slimefun物品,拷贝原版ID!")
-                        .withStyle(ChatFormatting.GREEN)
-                        .append(Component.literal(id).withStyle(ChatFormatting.WHITE)));
+                Debug.chat(Component.translatable(
+                                "message.module.copy-id.vanilla-id-copied",
+                                Component.translatable("message.module.copy-id.id-value", id)
+                                        .withStyle(ChatFormatting.WHITE))
+                        .withStyle(ChatFormatting.GREEN));
                 return true;
             }
         }
