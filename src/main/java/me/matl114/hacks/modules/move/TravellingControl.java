@@ -5,7 +5,6 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import javax.annotation.Nullable;
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.modules.task.MovementManager;

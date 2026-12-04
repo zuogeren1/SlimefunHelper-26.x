@@ -1,6 +1,5 @@
 package me.matl114.hacks.modules.move;
 
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.hacks.modules.task.MovementManager;
 import me.matl114.hacks.utils.ClientUtils;

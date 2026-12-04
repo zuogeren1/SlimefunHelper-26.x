@@ -7,7 +7,6 @@ import java.util.function.Predicate;
 import lombok.NonNull;
 import lombok.With;
 import me.matl114.accessors.access.ClientAccess;
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.access.PlayerInteractEntityC2SPacketAccess;
 import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.events.Event;

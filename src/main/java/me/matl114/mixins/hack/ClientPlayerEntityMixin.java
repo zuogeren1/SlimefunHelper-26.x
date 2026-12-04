@@ -1,6 +1,5 @@
 package me.matl114.mixins.hack;
 
-import me.matl114.accessors.access.ClientPlayerAccess;
 import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.hacks.modules.move.Flight;
 import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
@@ -61,7 +60,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Environment(EnvType.CLIENT)
 @Mixin(LocalPlayer.class)
 public abstract class ClientPlayerEntityMixin extends AbstractClientPlayer
-        implements PlayerNoFallStatusAccess, ClientPlayerEntityAccess, ClientPlayerAccess {
+        implements PlayerNoFallStatusAccess, ClientPlayerEntityAccess {
 
     @Unique
     private boolean forceNoFall;
