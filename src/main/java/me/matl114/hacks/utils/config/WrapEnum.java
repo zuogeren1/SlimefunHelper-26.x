@@ -122,7 +122,8 @@ public class WrapEnum<T extends ConfigEnum> implements NBTParsable<WrapEnum<T>> 
                                         dy);
 
                     } else {
-                        throw new IllegalStateException("Access to a config enum instance before it is registered");
+                        throw new IllegalStateException(
+                                "Access to a config enum instance before it is registered: " + wrapEnum.type);
                     }
                 },
                 WrapperFactory.of(WrapEnum::new, WrapEnum::asString),

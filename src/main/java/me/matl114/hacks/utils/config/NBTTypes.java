@@ -95,8 +95,8 @@ public interface NBTTypes {
                         }
                     },
                     MultiKeyBind::asString),
-            KeyBindRef.WIDGET_FACTORY,
-            KeyBindRef.FACTORY,
+            KeyBindAttrKeyValue.WIDGET_FACTORY,
+            KeyBindAttrKeyValue.FACTORY,
             new MultiKeyBind());
 
     @SuppressWarnings("unchecked")

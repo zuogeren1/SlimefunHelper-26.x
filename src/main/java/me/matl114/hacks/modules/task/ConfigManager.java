@@ -22,9 +22,9 @@ import me.matl114.gui.complex.file.FileSelectWidget;
 import me.matl114.gui.complex.file.FileTreeWidget;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.gui.presets.single.CenterScreen;
+import me.matl114.hacks.MainTasks;
 import me.matl114.managers.command.MainCommand;
 import me.matl114.hacks.ChatTasks;
-import me.matl114.hacks.MainTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.HackModules;
@@ -783,7 +783,7 @@ public class ConfigManager extends BaseModule {
     private List<BaseModule> readModuleArguments(me.matl114.utils.commands.params.ArgumentReader argsReader) {
         Map<String, BaseModule> moduleMap = HackModules.getModuleGroups().stream()
                 .flatMap(s -> s.getModules().stream())
-                .collect(Collectors.toMap(s -> s.getName().toLowerCase(Locale.ROOT), b -> b));
+                .collect(Collectors.toMap(s -> s.getName().toLowerCase(Locale.ROOT), b -> b, (a1, a2) -> a1));
         List<BaseModule> result = new ArrayList<>();
         for (String moduleName : argsReader.getRemainingArgs()) {
             if (moduleName != null && !moduleName.isBlank()) {

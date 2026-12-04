@@ -2,12 +2,12 @@ package me.matl114.hacks.modules.render;
 
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.utils.config.AssetPath;
 import me.matl114.hacks.utils.config.WrapColor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.IntRef;
 import me.matl114.managers.config.NBTRef;
-import me.matl114.managers.config.StringRef;
 
 public class CustomOverlay extends BaseModule {
     public final ModulePath customOverlay = makePath(Configs.RENDER_CONFIG, "custom-overlay");
@@ -24,9 +24,8 @@ public class CustomOverlay extends BaseModule {
 
     public FlagRef enable = flagBuilder(customOverlay.add("enable-custom")).build();
 
-    public StringRef texturePath = builder(customOverlay.add("enable-custom-path"), StringRef.TYPE)
-            .defaultValue("slimefunhelper:textures/custom/genshin_impact.png")
-            .validator(Configs.IDENTIFIER_VALIDATOR)
+    public NBTRef<AssetPath> texturePath = builder(customOverlay.add("enable-custom-path"), AssetPath.class)
+            .defaultValue(AssetPath.of("textures/custom/genshin_impact.png"))
             .build();
 
     public IntRef color = builder(customOverlay.add("custom-background-color"), IntRef.TYPE)

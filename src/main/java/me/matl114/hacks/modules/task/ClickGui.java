@@ -30,7 +30,6 @@ import me.matl114.gui.elements.IconElement;
 import me.matl114.gui.interfaces.CombinedElementFactory;
 import me.matl114.gui.interfaces.CustomElementFactory;
 import me.matl114.gui.interfaces.ElementFactory;
-import me.matl114.gui.interfaces.VanillaElementFactory;
 import me.matl114.gui.presets.single.CenterScreen;
 import me.matl114.gui.presets.single.SimpleScreen;
 import me.matl114.hacks.MainTasks;
@@ -218,7 +217,8 @@ public class ClickGui extends BaseModule {
             //            )
             yLevel += re.getHeight();
         }
-        SimpleScreen screen = new SimpleScreen(Component.literal("Options Screen"), 400, 320, widget);
+        SimpleScreen screen =
+                new SimpleScreen(Component.translatable("widget.module.click-gui.options-screen"), 400, 320, widget);
 
         ScreenAccess.of(screen).openFromCurrent();
     }
@@ -229,8 +229,8 @@ public class ClickGui extends BaseModule {
         if (screenEvent.context() instanceof JoinMultiplayerScreen mp) {
             // todo: add
             ExecutableWidget executableWidget = ExecutableWidget.instance(0, 0, 100, 20)
-                    .setElementHandler(VanillaElementFactory.INSTANCE.createButton(
-                            TextProvider.of(Component.literal("SlimefunHelper")),
+                    .setElementHandler(BaseModule.ELEMENT_FACTORY.createButton(
+                            TextProvider.of(Component.translatable("widget.module.click-gui.button")),
                             TooltipHandler.of(List.of()),
                             ButtonAction.run(this::openClickGui),
                             () -> true,
@@ -352,9 +352,11 @@ public class ClickGui extends BaseModule {
                 baseModule.getName());
     }
 
-    private static final List<Component> TOOLTIP_HAS_BIND =
-            List.of(Component.literal("左键切换模块是否启用"), Component.literal("右键打开模块配置界面"));
-    private static final List<Component> TOOLTIPS_NO_BIND = List.of(Component.literal("点击打开模块配置界面"));
+    private static final List<Component> TOOLTIP_HAS_BIND = List.of(
+            Component.translatable("widget.module.click-gui.tooltip.toggle-module"),
+            Component.translatable("widget.module.click-gui.tooltip.open-module-config"));
+    private static final List<Component> TOOLTIPS_NO_BIND =
+            List.of(Component.translatable("widget.module.click-gui.tooltip.open-module-config"));
 
     public List<Component> getModuleButtonTooltips(BaseModule baseModule) {
         List<Component> texts = new ArrayList<>(ChatUtils.parseTooltipsTranslation(
@@ -397,14 +399,6 @@ public class ClickGui extends BaseModule {
         return createModuleSettingsList(baseModule, metaData, MODULE_CONFIG_LAYOUT, true, guiElementFactory);
     }
 
-    public DynamicListWidget createModuleSettingsList(
-            BaseModule baseModule,
-            ClickGuiMetaData metaData,
-            WidgetUtils.ConfigScreenLayout layout,
-            boolean withTitle) {
-        return createModuleSettingsList(baseModule, metaData, layout, withTitle, configElementFactory);
-    }
-
     private DynamicListWidget createModuleSettingsList(
             BaseModule baseModule,
             ClickGuiMetaData metaData,
@@ -412,10 +406,11 @@ public class ClickGui extends BaseModule {
             boolean withTitle,
             ElementFactory displayFactory) {
         int width = layout.totalWidth();
-        DynamicListWidget listWidget = new DynamicListWidget(0, 0, width);
+        DynamicListWidget header = new DynamicListWidget(0, 0, width);
+        DynamicListWidget body = new DynamicListWidget(0, 0, width);
 
         if (withTitle) {
-            listWidget.addDrawableChild(ExecutableWidget.instance(0, 0, width, layout.buttonHeight())
+            header.addDrawableChild(ExecutableWidget.instance(0, 0, width, layout.buttonHeight())
                     .setElementHandler(displayFactory.createTitle(
                             TextProvider.of(getModuleName(baseModule)),
                             TooltipHandler.of(getModuleDescriptionTooltips(baseModule)))));
@@ -428,25 +423,24 @@ public class ClickGui extends BaseModule {
                 String prefix = entry.getKey();
                 if (shouldShowConfigSubGroupHead(prefix)) {
                     WidgetUtils.addConditionalWidgets(
-                            listWidget,
+                            body,
                             List.of(createConfigSubGroupHead(
                                     baseModule, prefix, metaData, entry.getValue(), layout, displayFactory)));
                 } else {
                     for (var configWidget : entry.getValue()) {
                         WidgetUtils.addConditionalWidgets(
-                                listWidget, List.of(createBaseModuleConfigurateRow(configWidget, layout)));
+                                body, List.of(createBaseModuleConfigurateRow(configWidget, layout)));
                     }
                 }
             }
         } else {
             for (var configWidget : editableConfigs) {
-                WidgetUtils.addConditionalWidgets(
-                        listWidget, List.of(createBaseModuleConfigurateRow(configWidget, layout)));
+                WidgetUtils.addConditionalWidgets(body, List.of(createBaseModuleConfigurateRow(configWidget, layout)));
             }
         }
         baseModule.addCustomWidgets(
-                listWidget::addDrawableChild, width, layout.buttonHeight(), layout.buttonBlank(), CONFIG_FACTORY);
-        return listWidget;
+                body::addDrawableChild, width, layout.buttonHeight(), layout.buttonBlank(), CONFIG_FACTORY);
+        return new HeaderListWidget(header, body);
     }
 
     public Map<String, List<WrapperConfigRef<?>>> collectConfigSubGroups(List<WrapperConfigRef<?>> editableConfigs) {
@@ -586,6 +580,7 @@ public class ClickGui extends BaseModule {
         selections.put("BaseSettings", (width, height) -> createBaseSettings(width, height, meta));
         selections.put("GuiSettings", (width, height) -> createGuiSettings(width, height, meta));
         selections.put("Font", (width, height) -> createFontSettings(width, height, meta));
+        selections.put("Resources", (width, height) -> createResourcesSettings(width, height, meta));
         selections.put("Config", (width, height) -> createConfig(meta, width, height));
         if (BaritoneHooks.getInstance().isBaritoneAPISupported()) {
             selections.put("Baritone", (width, height) -> createBaritoneScreen(width, height, meta));
@@ -605,6 +600,11 @@ public class ClickGui extends BaseModule {
 
     public DrawableWidget createFontSettings(int width, int height, ClickGuiMetaData metaData) {
         DrawableWidget widget = createBaseModuleConfigurateScreen(MainTasks.getTextFont(), metaData);
+        return WidgetUtils.createCenterScreenWidget(widget, width, height);
+    }
+
+    public DrawableWidget createResourcesSettings(int width, int height, ClickGuiMetaData metaData) {
+        DrawableWidget widget = createBaseModuleConfigurateScreen(MainTasks.getCustomResources(), metaData);
         return WidgetUtils.createCenterScreenWidget(widget, width, height);
     }
 
@@ -645,7 +645,7 @@ public class ClickGui extends BaseModule {
         List<Pair<String, ValueAccessor>> baritones = BaritoneHooks.getInstance().getAllSettings().entrySet().stream()
                 .map(entry -> Pair.of("widget.click-gui.baritone." + entry.getKey(), (ValueAccessor) entry.getValue()))
                 .toList();
-        var widget = WidgetUtils.createValueAccessorsEditScreen(
+        DrawableWidget widget = WidgetUtils.createValueAccessorsEditScreen(
                 Component.translatable("widget.click-gui.selection.Baritone"),
                 List::of,
                 (List) baritones,
@@ -655,17 +655,18 @@ public class ClickGui extends BaseModule {
         return WidgetUtils.createCenterScreenWidget(widget, width, height);
     }
 
-    public DynamicListWidget createConfigScreen(
+    public HeaderListWidget createConfigScreen(
             Component title,
             Supplier<List<Component>> titleTooltips,
             List<BaseModule.WrapperConfigRef<?>> configs,
             WidgetUtils.ConfigScreenLayout layout,
             ElementFactory factory) {
         int width = layout.totalWidth();
-        DynamicListWidget listWidget = new DynamicListWidget(0, 0, width);
+        DynamicListWidget header = new DynamicListWidget(0, 0, width);
+        DynamicListWidget body = new DynamicListWidget(0, 0, width);
 
         if (title != null) {
-            listWidget.addDrawableChild(ExecutableWidget.instance(0, 0, width, layout.buttonHeight())
+            header.addDrawableChild(ExecutableWidget.instance(0, 0, width, layout.buttonHeight())
                     .setElementHandler(factory.createTitle(TextProvider.of(title), TooltipHandler.of(titleTooltips))));
         }
 
@@ -676,10 +677,10 @@ public class ClickGui extends BaseModule {
                     DisplayWidget.instance(0, 0, width, layout.buttonBlank() + layout.buttonHeight()));
             keyValueRow.addDrawableChild(createKeyValueWidget(configWidget, layout, factory));
             WidgetUtils.addConditionalWidgets(
-                    listWidget, List.of(new ConditionalWidget(configWidget.showPredicate(), keyValueRow)));
+                    body, List.of(new ConditionalWidget(configWidget.showPredicate(), keyValueRow)));
         }
 
-        return listWidget;
+        return new HeaderListWidget(header, body);
     }
 
     private static SubScreenWidget createKeyValueWidget(

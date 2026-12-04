@@ -122,11 +122,10 @@ public class EnderEyeLog extends BaseModule {
                             .thenAcceptAsync(
                                     i -> {
                                         if (!i.isEmpty()) {
-
-                                            Debug.chat("[EnderEye] Potentials Positions:");
+                                            logSub("EnderEye", "Potentials Positions:");
                                             for (int d : i) {
                                                 int y = (int) Math.round(k * d + b);
-                                                Debug.chat("[EnderEye] ", ChatUtils.getDisplayedLocation(d, y));
+                                                logSub("EnderEye", ChatUtils.getDisplayedLocation(d, y));
                                             }
                                             int findIdx = -1;
                                             filter:

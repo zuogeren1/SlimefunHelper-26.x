@@ -2,7 +2,7 @@ package me.matl114.hacks.modules.task;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import me.matl114.accessors.access.ClientPlayerAccess;
+import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.api.BaseModule;
@@ -50,7 +50,7 @@ public class MovementManager extends BaseModule {
 
     public void configurePipelinesForPlayer(Event<LocalPlayer> playerEvent) {
         var player = playerEvent.context();
-        var legalMovement = ClientPlayerAccess.of(player).getLegalMovementManager();
+        var legalMovement = ClientPlayerEntityAccess.of(player).getLegalMovementManager();
         PLAYER_PIPELINE_0.resetForNewPlayer(player);
         legalMovement.addMovementModifier(PLAYER_PIPELINE_0);
     }

@@ -163,15 +163,13 @@ public class ProjectileESP extends BaseModule {
                 // cal direction
                 Vector2d playerLookat = EntityUtils.getEntityLookXZ(mc.player);
                 boolean front = planeVec.dot(playerLookat) > 0;
-                Debug.chat(
-                        type.getDescription(),
-                        "trace:",
+                INSTANCE.logI18N(
+                        "message.module.projectile-esp.fireball-trace",
+                        type.toShortString(),
                         Component.literal("%.2f".formatted(minDist)).withStyle(ChatFormatting.RED),
-                        (front ? Component.literal("in front of") : Component.literal("at back of"))
-                                .withStyle(ChatFormatting.GREEN),
-                        "you");
+                        (front ? Component.literal("你前方") : Component.literal("你后方")).withStyle(ChatFormatting.GREEN));
             } else {
-                Debug.chat("Fireball trace update: not towards you");
+                INSTANCE.logI18N("message.module.projectile-esp.fireball-not-towards-player");
             }
         } else {
             // Debug.info("null player");
@@ -210,14 +208,12 @@ public class ProjectileESP extends BaseModule {
                 // cal direction
                 Vector2d playerLookat = EntityUtils.getEntityLookXZ(mc.player);
                 boolean front = planeVec.dot(playerLookat) > 0;
-                Debug.chat(
-                        "Arrow trace update:",
+                INSTANCE.logI18N(
+                        "message.module.projectile-esp.arrow-trace",
                         Component.literal("%.2f".formatted(minDist)).withStyle(ChatFormatting.RED),
-                        (front ? Component.literal("in front of") : Component.literal("at back of"))
-                                .withStyle(ChatFormatting.GREEN),
-                        "you");
+                        (front ? Component.literal("你前方") : Component.literal("你后方")).withStyle(ChatFormatting.GREEN));
             } else {
-                Debug.chat("Arrow trace update: not towards you");
+                INSTANCE.logI18N("message.module.projectile-esp.arrow-not-towards-player");
             }
         } else {
             // Debug.info("null player");

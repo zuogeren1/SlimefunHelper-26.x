@@ -6,7 +6,6 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import me.matl114.managers.command.MainCommand;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.ChatTasks;
@@ -18,6 +17,7 @@ import me.matl114.hacks.utils.config.PrimitivePairList;
 import me.matl114.hacks.utils.config.StringFormat;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
+import me.matl114.managers.command.MainCommand;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
 import me.matl114.managers.config.NBTRef;
@@ -87,54 +87,11 @@ public class BindCommand extends BaseModule implements IHotKey {
     public void registerAll() {
         super.registerAll();
         SimpleInputManager.getInstance().registerHotKeys(this);
-        registerCommandBootstrap(this::registerBindCommandSetup);
     }
 
     public void unregisterAll() {
         super.unregisterAll();
         SimpleInputManager.getInstance().unregisterHotKeys(this);
-    }
-
-    public void registerBindCommandSetup(MainCommand command) {
-        TreeSubCommand main = command.subMainBuilder().name("bindc").build();
-        main.subBuilder(SubCommand.taskBuilder())
-                .name("opengui")
-                .helper("message.command.bindc.opengui.help")
-                .post(e -> e.executor(CommandContext.run(this::openGui)))
-                .complete()
-                .subBuilder(SubCommand.taskBuilder())
-                .name("list")
-                .helper("message.command.bindc.list.help")
-                .post(e -> e.executor(CommandContext.execute(this::listBindings)))
-                .complete()
-                .subBuilder(SubCommand.taskBuilder())
-                .name("help")
-                .helper("message.command.bindc.help.help")
-                .post(e -> e.executor(CommandContext.execute(this::showBindCommandHelp)))
-                .complete();
-    }
-
-    private boolean openGui() {
-        return true;
-    }
-
-    private void listBindings(CommandExecution execution, ArgumentInputStream args) {
-        List<Pair<MultiKeyBind, StringFormat>> list = commands.get().list();
-        execution.sendMessage(
-                Component.literal("bindc 当前绑定: " + list.size() + " 条").withStyle(ChatFormatting.GREEN));
-        for (int i = 0; i < list.size(); ++i) {
-            Pair<MultiKeyBind, StringFormat> binding = list.get(i);
-            MultiKeyBind hotkey = binding.getFirst();
-            String hotkeyText = hotkey == null || hotkey.isEmpty() ? "<empty>" : hotkey.asString();
-            execution.sendMessage(Component.literal(
-                    (i + 1) + ". " + hotkeyText + " -> " + binding.getSecond().formatString()));
-        }
-    }
-
-    private void showBindCommandHelp(CommandExecution execution, ArgumentInputStream args) {
-        execution.sendMessage(Component.literal("BindCommand 模块说明").withStyle(ChatFormatting.GREEN));
-        execution.sendMessage(Component.literal("该模块用于把自定义快捷键绑定到聊天文本、服务端指令或客户端指令。"));
-        execution.sendMessage(Component.literal("触发已配置的快捷键时，会自动发送对应内容。"));
     }
 
     @Override

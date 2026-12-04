@@ -85,25 +85,28 @@ public class ConfigSettingBuilder<T> {
     }
 
     public ConfigSettingBuilder<T> registerHotkey(SimpleHotKey.InputHandler handler) {
-        if (ref instanceof KeyBindRef keyBindRef) {
+        if (clazz == MultiKeyBind.class) {
             String pathHotkey = String.join(".", this.path);
-            IHotKey hotKey = SimpleInputManager.getInstance().getHotkey(pathHotkey);
-            if (hotKey instanceof SimpleHotKey simple) {
-                // keep track, and
-                simple.setInputHandler(handler);
-                ((ConfigSettingBuilder<MultiKeyBind>) this).updateListener(simple::setKeyCodes);
-                return this;
-            } else {
-                MultiKeyBind defaultKeyBind = this.defaultValue == null
-                        ? new MultiKeyBind("")
-                        : (MultiKeyBind) this.defaultValue.orElse(null);
-                SimpleHotKey hotKey1 = new SimpleHotKey(path, defaultKeyBind);
-                hotKey1.setInputHandler(handler);
-                SimpleInputManager.getInstance().registerHotKeys(hotKey1);
-                // register here
-                ((ConfigSettingBuilder<MultiKeyBind>) this).updateListener(hotKey1::setKeyCodes);
-                return this;
-            }
+            addPost(() -> {
+                IHotKey hotKey = SimpleInputManager.getInstance().getHotkey(pathHotkey);
+                SimpleHotKey hotkey1;
+                KeyBindRef keyBind = (KeyBindRef) getRef();
+                if (hotKey instanceof SimpleHotKey simple) {
+                    // keep track, and
+                    hotkey1 = simple;
+                } else {
+                    // register here
+                    MultiKeyBind defaultKeyBind = this.defaultValue == null
+                            ? new MultiKeyBind("")
+                            : (MultiKeyBind) this.defaultValue.orElse(null);
+                    hotkey1 = new SimpleHotKey(path, defaultKeyBind);
+                    SimpleInputManager.getInstance().registerHotKeys(hotkey1);
+                }
+                hotkey1.setInputHandler(handler);
+                hotkey1.setKeyCodeReference(keyBind);
+            });
+            return this;
+
         } else {
             throw new IllegalArgumentException("Not a hotkey");
         }

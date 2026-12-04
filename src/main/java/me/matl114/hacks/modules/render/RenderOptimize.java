@@ -52,9 +52,11 @@ import me.matl114.hacks.utils.RenderUtils;
 
 public class RenderOptimize extends BaseModule {
     public final ModulePath renderOptimize = makePath(Configs.RENDER_CONFIG, "render-optimize");
+    public static RenderOptimize INSTANCE;
 
     public RenderOptimize() {
         super("Optimize");
+        INSTANCE = this;
     }
 
     public final FlagRef enableItemTickOpt =

@@ -3,11 +3,11 @@ package me.matl114.hacks.modules.render;
 import java.awt.Color;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.utils.config.AssetPath;
 import me.matl114.hacks.utils.config.WrapColor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.NBTRef;
-import me.matl114.managers.config.StringRef;
 import net.minecraft.resources.Identifier;
 
 public class SkyRender extends BaseModule {
@@ -24,9 +24,8 @@ public class SkyRender extends BaseModule {
             .build();
     public final FlagRef skyBackground =
             flagBuilder(backgroundSettings.addEnable()).build();
-    public final StringRef background = builder(backgroundSettings.add("texture"), StringRef.TYPE)
-            .defaultValue("slimefunhelper:textures/custom/skybox_example.png")
-            .validator(value -> value.isEmpty() || Configs.IDENTIFIER_VALIDATOR.test(value))
+    public final NBTRef<AssetPath> background = builder(backgroundSettings.add("texture"), AssetPath.class)
+            .defaultValue(AssetPath.of("textures/custom/skybox_example.png"))
             .build();
 
     public SkyRender() {
@@ -40,8 +39,6 @@ public class SkyRender extends BaseModule {
     }
 
     public Identifier getBackground() {
-        return isActive() && skyBackground.get() && !background.get().isEmpty()
-                ? Identifier.tryParse(background.get())
-                : null;
+        return isActive() && skyBackground.get() ? background.get().id() : null;
     }
 }

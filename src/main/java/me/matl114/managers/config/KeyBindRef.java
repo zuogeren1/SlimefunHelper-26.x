@@ -1,10 +1,10 @@
 package me.matl114.managers.config;
 
-import me.matl114.gui.presets.single.KeyBindConfigurateWidget;
 import me.matl114.managers.input.MultiKeyBind;
-import me.matl114.utils.config.AttrKeyValue;
+import me.matl114.managers.input.SimpleHotKey;
+import me.matl114.managers.input.SimpleInputManager;
 import me.matl114.utils.config.BaseAttrKeyValue;
-import me.matl114.utils.config.WrapperFactory;
+import me.matl114.utils.config.kv.KeyBindAttrKeyValue;
 
 public class KeyBindRef extends ObjectRef<MultiKeyBind> {
     public static final Class<MultiKeyBind> TYPE = MultiKeyBind.class;
@@ -34,7 +34,13 @@ public class KeyBindRef extends ObjectRef<MultiKeyBind> {
 
     @Override
     public BaseAttrKeyValue<MultiKeyBind> _createKeyValue0(String key) {
-        return new BaseAttrKeyValue<>(key, this.get(), WIDGET_FACTORY, FACTORY);
+        SimpleHotKey hotKey1 = SimpleInputManager.getInstance().getHotkeys().stream()
+                .filter(s -> s instanceof SimpleHotKey)
+                .map(SimpleHotKey.class::cast)
+                .filter(s -> s.getKeyCodeReference() == this)
+                .findFirst()
+                .orElse(null);
+        return new KeyBindAttrKeyValue(key, this.get(), hotKey1);
     }
 
     @Override
@@ -51,19 +57,4 @@ public class KeyBindRef extends ObjectRef<MultiKeyBind> {
         }
         return null;
     }
-
-    public static final AttrKeyValue.CustomWidgetGenerator<MultiKeyBind> WIDGET_FACTORY =
-            (factory, s, x, y, dx, dy) -> {
-                return new KeyBindConfigurateWidget(factory, x, y, dx, dy, s);
-            };
-
-    public static final WrapperFactory<String, MultiKeyBind> FACTORY = WrapperFactory.of(
-            (s) -> {
-                if (s.startsWith("hotkey:")) {
-                    return new MultiKeyBind(s);
-                } else {
-                    throw WrapperFactory.PARSE_FAILURE;
-                }
-            },
-            MultiKeyBind::asString);
 }

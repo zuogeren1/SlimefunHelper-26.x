@@ -269,11 +269,6 @@ public class InteractUtils {
         return actionResult;
     }
 
-    /** Delegates to {@link #simulateInteractEntity(EntityHitResult)} for existing callers. */
-    public static InteractionResult simulateInteract(EntityHitResult entityHitResult) {
-        return simulateInteractEntity(entityHitResult);
-    }
-
     /**
      * Uses the local player's stack in {@code hand}, unless it is cooling down. Applies a successful
      * result's replacement hand stack and returns the item's {@link InteractionResult}; cooldown returns

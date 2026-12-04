@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 import me.matl114.gui.Constants;
-import me.matl114.gui.McWidgetHelpers;
 import me.matl114.gui.basic.ButtonAction;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.gui.basic.SubScreenWidget;
+import me.matl114.gui.basic.TooltipHandler;
 import me.matl114.gui.elements.IconElement;
 import me.matl114.gui.elements.SlotElement;
 import me.matl114.gui.interfaces.ElementFactory;
@@ -18,6 +18,7 @@ import me.matl114.managers.config.NBTParsable;
 import me.matl114.managers.config.NBTType;
 import me.matl114.utils.ItemStackUtils;
 import me.matl114.utils.config.AttrKeyValue;
+import me.matl114.utils.config.BaseAttrKeyValue;
 import me.matl114.versioned.api.VItem;
 import me.matl114.versioned.api.VNbt;
 import net.minecraft.client.Minecraft;
@@ -154,23 +155,24 @@ public final class ItemStackTemplate implements NBTParsable<ItemStackTemplate> {
         int iconSize = Math.min(dy, dx / (hasPlayer ? 4 : 2));
         int inputWidth = Math.max(0, dx - (hasPlayer ? 4 : 2) * iconSize);
         BooleanSupplier canEdit = () -> getDynamicRegistryManager() != null;
-        var input = McWidgetHelpers.createTextFieldEditBox(
-                iconSize,
-                0,
-                inputWidth,
-                dy,
-                raw -> {
-                    Identifier id = Identifier.tryParse(raw);
-                    ItemStackTemplate template = value.get();
-                    if (template != null
-                            && id != null
-                            && BuiltInRegistries.ITEM.containsKey(id)
-                            && !id.equals(template.itemId())) {
-                        template.setType(id);
-                        value.accept(template);
-                    }
-                },
+        BaseAttrKeyValue<String> itemIdValue = AttrKeyValue.str(
+                "item-id",
                 value.get() == null ? "minecraft:air" : value.get().itemId().toString());
+        itemIdValue.addValidator(raw -> {
+            Identifier id = Identifier.tryParse(raw);
+            return id != null && BuiltInRegistries.ITEM.containsKey(id);
+        });
+        itemIdValue.addListener(raw -> {
+            ItemStackTemplate template = value.get();
+            Identifier id = Identifier.tryParse(raw);
+            if (template != null && id != null && !id.equals(template.itemId())) {
+                template.setType(id);
+                value.accept(template);
+            }
+        });
+        itemIdValue.setUpdater(() ->
+                value.get() == null ? "minecraft:air" : value.get().itemId().toString());
+        var input = factory.createInput(itemIdValue, iconSize, 0, inputWidth, dy);
         ButtonAction openEditor = ButtonAction.run(() -> {
             if (!canEdit.getAsBoolean()) {
                 return;
@@ -182,7 +184,6 @@ public final class ItemStackTemplate implements NBTParsable<ItemStackTemplate> {
             InvTasks.openEditScreen(template.itemStack(), edited -> {
                 template.setItemStack(edited);
                 value.accept(template);
-                input.getDelegate().setValue(template.itemId().toString());
             });
         });
 
@@ -207,7 +208,9 @@ public final class ItemStackTemplate implements NBTParsable<ItemStackTemplate> {
         if (iconSize > 0) {
             widget.addDrawableChild(factory.createElement(
                     IconElement.fixedGui(Constants.EDITOR_SPRITE, openEditor)
-                            .withActiveActionCondition(icon -> canEdit.getAsBoolean()),
+                            .withActiveActionCondition(icon -> canEdit.getAsBoolean())
+                            .withTooltips(TooltipHandler.of(List.of(
+                                    Component.translatable("widget.nbt-parsable.item-stack-template.edit.tooltips")))),
                     null,
                     null,
                     iconSize + inputWidth,
@@ -218,7 +221,7 @@ public final class ItemStackTemplate implements NBTParsable<ItemStackTemplate> {
         if (hasPlayer && iconSize > 0) {
             widget.addDrawableChild(factory.createExecuteButton(
                     () -> Component.translatableWithFallback("widget.nbt-parsable.item-stack-template.import", "导入"),
-                    List::of,
+                    () -> List.of(Component.translatable("widget.nbt-parsable.item-stack-template.import.tooltips")),
                     ButtonAction.run(() -> {
                         if (MC.player == null) {
                             return;
@@ -226,7 +229,6 @@ public final class ItemStackTemplate implements NBTParsable<ItemStackTemplate> {
                         ItemStackTemplate imported = new ItemStackTemplate(
                                 MC.player.getMainHandItem().copy());
                         value.accept(imported);
-                        input.getDelegate().setValue(imported.itemId().toString());
                     }),
                     2 * iconSize + inputWidth,
                     (dy - iconSize) / 2,

@@ -44,7 +44,6 @@ public class TextFont extends BaseModule {
 
     public final StringRef textFontType = builder(root.add("font-name"), StringRef.TYPE)
             .defaultValue("")
-            // 本地字体名只在 SYSTEM 下被 updateTextFont 使用，显示条件必须与之一致（上游写的 VANILLA 是笔误）
             .show(() -> textStyle.get().isIn(TextStyle.SYSTEM))
             .updateListener(s -> updateTextFont())
             .build();
@@ -56,7 +55,7 @@ public class TextFont extends BaseModule {
             .build();
 
     public final DoubleRef fontSize = doubleBuilder(root.add("font-size"))
-            .defaultValue(7.0D)
+            .defaultValue(9.0D)
             .validator(Configs.doubleRange(1.0D, 96.0D))
             .show(() -> textStyle.get().isIn(TextStyle.SYSTEM))
             .updateListener(size -> updateTextFont())

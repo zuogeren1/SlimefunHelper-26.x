@@ -191,10 +191,11 @@ public class EnumAttrKeyValue<T> extends BaseAttrKeyValue<T> {
                 MutableBoolean show = new MutableBoolean(false);
                 subScreen.addDrawableChild(factory.createElement(
                         IconElement.statedGuiPredicate(
-                                Constants.EXPAND_GUI_ON_SPRITE,
-                                Constants.EXPAND_GUI_OFF_SPRITE,
-                                ButtonAction.run(() -> show.setValue(!show.booleanValue())),
-                                (eee) -> show.booleanValue()),
+                                        Constants.EXPAND_GUI_ON_SPRITE,
+                                        Constants.EXPAND_GUI_OFF_SPRITE,
+                                        ButtonAction.run(() -> show.setValue(!show.booleanValue())),
+                                        (eee) -> show.booleanValue())
+                                .setGuiTextureInset(2),
                         null,
                         null,
                         dx - dy,
@@ -229,7 +230,7 @@ public class EnumAttrKeyValue<T> extends BaseAttrKeyValue<T> {
                     return selectors;
                 });
                 ContentDelegateWidget<SubScreenWidget> dynamicDelegate =
-                        new DynamicContentWidget<>(() -> show.booleanValue() ? subScreenSupplier.get() : null, 2, dy);
+                        new DynamicContentWidget<>(() -> show.booleanValue() ? subScreenSupplier.get() : null, 0, dy);
                 subScreen.addDrawableChild(dynamicDelegate);
             }
             return subScreen;

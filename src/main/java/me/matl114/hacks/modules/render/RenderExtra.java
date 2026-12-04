@@ -56,20 +56,18 @@ public class RenderExtra extends BaseModule {
             var sendPacket = resourceEvent.context();
             connection.send(
                     new ServerboundResourcePackPacket(sendPacket.id(), ServerboundResourcePackPacket.Action.ACCEPTED));
-            connection.send(new ServerboundResourcePackPacket(
-                    sendPacket.id(), ServerboundResourcePackPacket.Action.DOWNLOADED));
+            connection.send(
+                    new ServerboundResourcePackPacket(sendPacket.id(), ServerboundResourcePackPacket.Action.DOWNLOADED));
             connection.send(new ServerboundResourcePackPacket(
                     sendPacket.id(), ServerboundResourcePackPacket.Action.SUCCESSFULLY_LOADED));
-            Debug.chat(
-                    Component.literal("Successfully reject server resourcepack").withStyle(ChatFormatting.GREEN),
-                    sendPacket.id());
+            logI18N("message.module.render-extra.resource-pack-rejected", sendPacket.id());
             Style st = Style.EMPTY;
             try {
                 st = st.withClickEvent(new ClickEvent.OpenUrl(URI.create(sendPacket.url())));
             } catch (Exception e) {
             }
-            Debug.chat(
-                    Component.literal("Download url:").withStyle(ChatFormatting.GREEN),
+            logI18N(
+                    "message.module.render-extra.resource-pack-url",
                     Component.literal(sendPacket.url()).setStyle(st).withStyle(ChatFormatting.YELLOW));
             resourceEvent.cancel();
         }

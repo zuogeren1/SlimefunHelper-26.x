@@ -14,8 +14,8 @@ import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.extra.EventNotify;
 import me.matl114.hacks.modules.extra.SoundNotify;
 import me.matl114.hacks.modules.task.ServerStorage;
+import me.matl114.hacks.utils.config.AssetPath;
 import me.matl114.hacks.utils.config.EntrySet;
-import me.matl114.hacks.utils.config.WeakHolder;
 import me.matl114.hacks.utils.world.ChunkStorage;
 import me.matl114.hooks.impl.xaerowaypoints.IXWaypoint;
 import me.matl114.managers.Configs;
@@ -29,7 +29,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -126,9 +125,8 @@ public class SearchLabel extends BaseModule {
     public final FlagRef notifySound =
             flagBuilder(searchControl.add("sound-when-update-label")).build();
 
-    public final NBTRef<WeakHolder<SoundEvent>> searchLabelSound = builder(
-                    searchControl.add("sound"), WeakHolder.<SoundEvent>parameter())
-            .defaultValue(SoundNotify.soundHolder(SoundNotify.SEARCH_LABEL_SOUND))
+    public final NBTRef<AssetPath> searchLabelSound = builder(searchControl.add("sound"), AssetPath.class)
+            .defaultValue(AssetPath.of("sounds/event/search-label.ogg"))
             .build();
 
     public final FlagRef log =
@@ -248,7 +246,7 @@ public class SearchLabel extends BaseModule {
                 EventNotify.INSTANCE.notify("[SlimefunHelper]自动标点", createLabel(record));
             }
             if (notifySound.get()) {
-                SoundNotify.INSTANCE.playSound(SoundNotify.resolveSound(this.searchLabelSound.get()));
+                SoundNotify.INSTANCE.playSound(this.searchLabelSound.get());
             }
             if (log.get()) {
                 logI18N("message.module.search-label.label-update", createLabel(record));

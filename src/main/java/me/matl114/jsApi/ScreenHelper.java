@@ -1,5 +1,6 @@
 package me.matl114.jsApi;
 
+import me.matl114.hacks.modules.inv.InventoryManager;
 import me.matl114.hacks.utils.ClientUtils;
 
 import java.util.List;
@@ -45,7 +46,8 @@ public class ScreenHelper {
     private static final Minecraft mc = Minecraft.getInstance();
 
     public static boolean isServerScreenOpen() {
-        return mc.player.containerMenu != mc.player.inventoryMenu;
+        var handler = InvTasks.getCurrentServerScreenHandler(mc.player);
+        return handler != mc.player.inventoryMenu;
     }
 
     public static boolean isScreenOpen() {
@@ -60,7 +62,7 @@ public class ScreenHelper {
     @Nonnull
     public static Object createServerInventoryView() {
         LocalPlayer player = mc.player;
-        AbstractContainerScreen<?> handledScreen = InvTasks.getCurrentServerOpeningScreen(player);
+        AbstractContainerScreen<?> handledScreen = InventoryManager.INSTANCE.getCurrentServerOpeningScreen(player);
         // create backpack inventory if null
         return handledScreen != null
                 ? createInventoryView(handledScreen)
