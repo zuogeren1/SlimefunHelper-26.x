@@ -1,5 +1,7 @@
 ## 粘液助手
 
+> **【停止更新公告】**：官方组织已通过 [SlimefunHelperDev/SlimefunHelper-Backport](https://github.com/SlimefunHelperDev/SlimefunHelper-Backport) 正式发布对 **Minecraft 26.1 与 26.3** 的支持，因此本分支（`SlimefunHelper-26.x`）将于 `v1.2.2.2` 发布后**停止更新**。后续请前往官方仓库及官方 Backport 仓库获取最新版本；配套插件 [sfhplus](https://github.com/zuogeren1/sfhplus) 仍可独立维护适配。
+
 该mod由 m1919810 开发
 
 由 zuogeren 将版本移植到26.1.2、26.2和26.3

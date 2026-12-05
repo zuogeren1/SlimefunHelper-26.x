@@ -1,3 +1,12 @@
+# 📦 UPDATE 1.2.2.2
+
+- 📢 说明：官方组织 `SlimefunHelperDev`（`SlimefunHelper-Backport`）已正式支持 Minecraft 26.1 与 26.3，**本分支将于本版发布后停止更新**
+- 🛠️ 同步上游 1.2.2.2（细节与完整改动以上游更新说明为准）
+  - ✨ 新增本地资源目录扩展：可直接将资源放到 `slimefunhelper/assets/` 下自动挂载为资源包，支持通过 `!!assets openfolder` / `!!assets reload` / `!!assets play` 加载和播放自定义音效
+  - ✨ 新增 **BatchMiner**、**InfMiner** 与 **MoveTimer** 模块，交互辅助重写为 **InteractTweaks**（支持 Tweakeroo 风格自动交互配置与 `!!interact` 指令）
+  - 🛠️ 重写 **EnchantHelper** 自动附魔、**CraftHelper** 特殊合成（烟花火箭、烟火之星渐变、复制旗帜、复制/扩展/锁定地图、复制成书、下界合金升级）、**AutoOpenScreen** 自动打开容器、**KitReplenish** 套装补给、生存工具/经验修补与 **ElytraReplenish** 鞘翅补给
+  - 🛠️ 改进多行文本与列表配置编辑器、内置命令与 `SoundNotify` 测试/暂停控制，适配 Baritone 与 Minecraft 26.1.2 / 26.2 / 26.3
+
 # 📦 UPDATE 1.2.2.1-fix1
 
 - ✨ 恢复 Minecraft 26.3 下地牢预测（`FeatureLabel`）的主世界地形与战利品推算能力
