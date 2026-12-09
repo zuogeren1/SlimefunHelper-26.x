@@ -20,6 +20,7 @@ import me.matl114.hacks.utils.move.ElytraMotion;
 import me.matl114.hacks.utils.move.ElytraOptimizeUtils;
 import me.matl114.hacks.utils.tasks.PressExecutor;
 import me.matl114.managers.Configs;
+import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.MathUtils;
@@ -100,10 +101,6 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.INT_TYPE, 10))
             .build();
 
-    public final FlagRef useAutoRescale = flagBuilder(simpleFlightControl.add("use-auto-rescale"))
-            .show(() -> ElytraExtra.INSTANCE.autoRescale.get())
-            .build();
-
     public final NBTRef<OptionalPrimitive<Double>> overridePullupAngle = builder(
                     simpleFlightControl.add("override-pullup-angle"), OptionalPrimitive.DOUBLE_TYPE)
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 45.0D))
@@ -127,12 +124,15 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
 
     public final FlagRef autoRescaleBestClimbingSpeed = flagBuilder(
                     simpleFlightControl.add("use-auto-rescale-best-climbing-speed"))
-            .show(() -> ElytraExtra.INSTANCE.autoRescale.get())
+            .build();
+
+    public final EnumRef<ElytraExtra.Al> fireworkAl = builder(
+                    simpleFlightControl.add("firework-al"), ElytraExtra.Al.class)
+            .defaultValue(ElytraExtra.Al.VANILLA)
             .build();
 
     public final FlagRef autoPullupModeWhenPressBlankOnly = flagBuilder(
                     simpleFlightControl.add("auto-pull-up-mode-when-press-blank-only"))
-            .show(() -> ElytraExtra.INSTANCE.autoRescale.get())
             .build();
 
     boolean currentTakeOff = false;
@@ -228,7 +228,7 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
                     // close
                     return;
                 }
-                ElytraExtra.Al algorithm = ElytraExtra.INSTANCE.autoRescaleAl.get();
+                ElytraExtra.Al algorithm = fireworkAl.get();
                 Vec3 controlMotion;
                 boolean shouldControl = false;
                 double motionAmount = this.packetMotion.get();
@@ -250,7 +250,7 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
                         }
                         Vec2 rotation = EntityUtils.movementInputToRotation(movementInput, player.getYRot());
                         motionRotation = rotation;
-                        if (useAutoRescale.get() && autoRescaleBestClimbingSpeed.get()) {
+                        if (autoRescaleBestClimbingSpeed.get()) {
                             if (movementInput.y > 0 && rotation.x < 0 && rotation.x > -60) {
                                 Vec2 best =
                                         ElytraOptimizeUtils.calculateBestPullupSpeed(rotation.x, rotation.y, algorithm);
@@ -323,10 +323,7 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
                         } else {
                             motionRotation = EntityUtils.rotationToPitchYaw(velocity.normalize());
                         }
-                        if (input.upwardSpeed() > 0
-                                && velocity.y > 0
-                                && useAutoRescale.get()
-                                && autoRescaleBestClimbingSpeed.get()) {
+                        if (input.upwardSpeed() > 0 && velocity.y > 0 && autoRescaleBestClimbingSpeed.get()) {
                             Vec2 best = ElytraOptimizeUtils.calculateBestPullupSpeed(
                                     motionRotation.x, motionRotation.y, algorithm);
                             motionRotation = best;
@@ -365,11 +362,26 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
 
                 Vec3 realVector0 = wayVector.scale(motionAmount);
                 // add custom elytra event for bot to control elytra
-                ElytraMotion motion = new ElytraMotion(
-                        ElytraExtra.INSTANCE.autoRescale.get() && useAutoRescale.get() ? algorithm : null,
-                        motionRotation,
-                        realVector0.length(),
-                        motionAmount);
+                ElytraMotion motion = new ElytraMotion(algorithm, motionRotation, realVector0.length(), motionAmount);
+                // VANILLA has no velocity override to cancel gravity: level flight instead tilts the pitch so that the
+                // next firework tick (current velocity -> glide -> firework boosts) leaves no vertical velocity
+                if (motion.algorithm() == ElytraExtra.Al.VANILLA
+                        && horizontalFlyNoGravity.get()
+                        && Math.abs(motion.pitch()) <= 1e-1
+                        && motion.speed() > 1e-3
+                        && !player.onGround()
+                        && ElytraExtra.INSTANCE.canFireworkControlMotion()) {
+                    // canFireworkControlMotion: at least one firework boosts the next tick
+                    int fireworkCount = Math.max(1, ElytraExtra.INSTANCE.getAttachedFireworkCount(-1));
+                    motion.pitch(ElytraOptimizeUtils.calculateNoGravityFireworkPitch(
+                            player,
+                            player.getDeltaMovement(),
+                            motion.pitch(),
+                            motion.yaw(),
+                            fireworkCount,
+                            !player.isNoGravity(),
+                            Tasks.getTick() + 1));
+                }
                 float pitchBeforeFlightMotion = motion.pitch();
                 float yawBeforeFlightMotion = motion.yaw();
                 flightMotion.broadcast(motion);
@@ -383,22 +395,17 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
                     shouldCheckRocket = false;
                     shouldControlRotation = false;
                 } else if (useFloatingUtils.get() && motion.speed() < 1E-4) {
-                    if (!MovTasks.getElytraExtra().canFireworkControlMotion()) {
-                        if (ElytraExtra.INSTANCE.shouldApplyOnGroundFly()
-                                && PlayerStateManager.INSTANCE.lastHasGroundSupport) {
-                            shouldControl = true;
-                            shouldCheckRocket = false;
-                        } else {
-                            motion.speed(0);
-                            FloatingUtils.INSTANCE.setGrimFloatingTick(true);
-                            // here we set
-                            shouldControl = true;
-                            shouldCheckRocket = false;
-                            shouldControlRotation = false;
-                        }
-                    } else {
+                    // speed == 0: switch to FloatingUtils immediately, even while a firework can still control motion
+                    if (ElytraExtra.INSTANCE.shouldApplyOnGroundFly()
+                            && PlayerStateManager.INSTANCE.lastHasGroundSupport) {
                         shouldControl = true;
                         shouldCheckRocket = false;
+                    } else {
+                        motion.speed(0);
+                        FloatingUtils.INSTANCE.setGrimFloatingTick(true);
+                        shouldControl = true;
+                        shouldCheckRocket = false;
+                        shouldControlRotation = false;
                     }
                 }
                 // ground check
@@ -446,7 +453,7 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
                     RotationManager.INSTANCE.push(RotationManager.ofDirection(requestedRotation)
                             .priority(motionMode.get() == ElytraExtra.MotionMode.VOID ? -1 : Integer.MIN_VALUE + 1));
                     if (motionMode.get() == ElytraExtra.MotionMode.VOID || !shouldControl) {
-                        ElytraExtra.INSTANCE.pushAxisLimitTask(null, null, false);
+                        ElytraExtra.INSTANCE.pushAxisLimitTask(ElytraExtra.Al.MOTION, null, false);
                     }
                 }
                 if (shouldControl || shouldControlRotation) {

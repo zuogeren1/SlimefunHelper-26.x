@@ -7,6 +7,7 @@ import java.util.function.Predicate;
 import lombok.Getter;
 import me.matl114.accessors.access.PlayerInteractItemC2SPacketAccess;
 import me.matl114.accessors.events.ClientPlayerEntityAccess;
+import me.matl114.accessors.events.EntityAccess;
 import me.matl114.accessors.hacks.EntityInternalAccess;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.Event;
@@ -106,7 +107,6 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     public final ModulePath unbreakableElytra = elytra.add("unbreakable-elytra");
     public final ModulePath armorFlyPath = elytra.add("armor-fly");
     public final ModulePath elytraBlink = elytra.add("elytra-blink");
-    public final ModulePath customFireworksPath = elytra.add("custom-fireworks");
 
     public ElytraExtra() {
         super("ElytraExtra");
@@ -243,117 +243,6 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
             .defaultValue(1)
             .validator(Configs.intRange(0, 1000))
             .show(() -> this.armorMode.get() == ArmorFlyMode.TICK_3C3U)
-            .build();
-
-    public final DoubleRef fireworkMaxTicks = doubleBuilder(
-                    customFireworksPath.add("firework-max-delay-multiply-vanilla"))
-            .defaultValue(20.0D)
-            .validator(Configs.doubleRange(0.0D, 100.0D))
-            .build();
-
-    public final FlagRef offHand = builder(customFireworksPath.add("firework-offhand"), Boolean.class)
-            .defaultValue(true)
-            .build();
-
-    public final FireworkTimer timerVanilla = new FireworkTimer(fireworkMaxTicks);
-
-    public final FlagRef autoRescale =
-            flagBuilder(customFireworksPath.add("auto-rescale-firework-box")).build();
-
-    public final DoubleRef autoRescaleAmount = doubleBuilder(customFireworksPath.add("auto-rescale-firework-amount"))
-            .defaultValue(1.65D)
-            .validator(Configs.doubleRange(0.0D, Double.MAX_VALUE))
-            .show(this.autoRescale::get)
-            .build();
-
-    public final FlagRef fireworkSpeedLimitWeb = flagBuilder(customFireworksPath.add("firwork-speed-limit-web"), true)
-            .build();
-
-    public final NBTRef<OptionalPrimitive<Double>> fireworkSpeedLimitUp = builder(
-                    customFireworksPath.add("firework-speed-limit-up"), OptionalPrimitive.DOUBLE_TYPE)
-            .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 5.0D))
-            .show(this.autoRescale::get)
-            .build();
-
-    public final NBTRef<OptionalPrimitive<Double>> fireworkSpeedLimitDown = builder(
-                    customFireworksPath.add("firework-speed-limit-down"), OptionalPrimitive.DOUBLE_TYPE)
-            .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 5.0D))
-            .show(this.autoRescale::get)
-            .build();
-
-    public final EnumRef<Al> autoRescaleAl = builder(customFireworksPath.add("auto-rescale-firework-al"), Al.class)
-            .defaultValue(Al.V1)
-            .show(this.autoRescale::get)
-            .build();
-
-    public final DoubleRef autoRescaleThreshold = doubleBuilder(
-                    customFireworksPath.add("auto-rescale-firework-anti-lag-threshold"))
-            .defaultValue(0.002)
-            .build();
-
-    @ApiStatus.Experimental
-    public final KeyBindRef switchAlKey = hotkey(
-                    customFireworksPath.add("switch-auto-rescale-firework-al-key"), new MultiKeyBind())
-            .registerHotkey(HotKeyUtils.wrapAsHandler(() -> {
-                do {
-                    this.autoRescaleAl.next();
-                } while (autoRescaleAl.get().ordinal() < Al.V3.ordinal()
-                        || autoRescaleAl.get().isPullupOnly());
-                logI18NSub(
-                        "Firework",
-                        "message.module.elytra-extra.al-switch",
-                        this.autoRescaleAl.get().getDisplay());
-            }))
-            .experimental()
-            .build();
-
-    public final FlagRef rocketBoost =
-            flagBuilder(customFireworksPath.add("firework-boost-enable")).build();
-
-    public final KeyBindRef rocketBoostHotkey = toggleHotkey(
-                    customFireworksPath.add("firework-boost-hotkey"),
-                    new MultiKeyBind(),
-                    customFireworksPath.add("firework-boost-enable"))
-            .build();
-
-    public final DoubleRef rocketBoostSpeed = doubleBuilder(customFireworksPath.add("firework-boost-speed"))
-            .defaultValue(1.7D)
-            .validator(Configs.doubleRange(0.0d, 10000.0D))
-            .build();
-
-    public final FlagRef rocketBoostUseRescale = flagBuilder(customFireworksPath.add("firework-boost-use-rescale"))
-            .show(this.autoRescale::get)
-            .build();
-
-    public final FlagRef flyRocketOnFirstOff =
-            flagBuilder(customFireworksPath.add("fly-rocket-on-first-off")).build();
-
-    public final KeyBindRef flyRocketOnFirstOffHotkey = toggleHotkey(
-                    customFireworksPath.add("fly-rocket-on-first-off-hotkey"),
-                    new MultiKeyBind(),
-                    customFireworksPath.add("fly-rocket-on-first-off"))
-            .build();
-
-    public final KeyBindRef clickRocket = hotkey(customFireworksPath.add("click-firework-use"))
-            .defaultValue(new MultiKeyBind())
-            .registerHotkey(HotKeyUtils.wrapAsHandler(this::clickRocket))
-            .build();
-
-    public final FlagRef noEnoughFireworksNotify =
-            flagBuilder(customFireworksPath.add("log-no-fireworks")).build();
-
-    public final FlagRef fireworksLagDelay =
-            flagBuilder(customFireworksPath.add("fireworks-lag-delay")).build();
-
-    public final KeyBindRef fireworkLagHotkey = toggleHotkey(
-                    customFireworksPath.add("firework-lag-delay-hotkey"),
-                    new MultiKeyBind(),
-                    customFireworksPath.add("fireworks-lag-delay"))
-            .build();
-
-    public final IntRef fireworksDelayMS = builder(customFireworksPath.add("fireworks-delay-ms"), Integer.class)
-            .defaultValue(500)
-            .validator(Configs.intRange(0, 3600))
             .build();
 
     public final FlagRef elytraBlinkEnable =
@@ -538,31 +427,6 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         }
         MovTasks.getMovExtra().sendPacketsForPostStartFallFlying();
         return true;
-    }
-
-    public Vec3 clampFireworkSpeedInWeb(Vec3 oldVelocity) {
-        if (fireworkSpeedLimitWeb.get()
-                && canFireworkControlMotion()
-                && (PlayerStateManager.INSTANCE.lastInWeb || PlayerStateManager.INSTANCE.lastSlowByBlock)) {
-            Vec3 simulationVelocity = oldVelocity;
-            Vec3 stuckSpeedMultiplier = mc.player.stuckSpeedMultiplier;
-            if (stuckSpeedMultiplier != null && stuckSpeedMultiplier.horizontalDistanceSqr() > 1E-7) {
-                simulationVelocity = simulationVelocity.multiply(stuckSpeedMultiplier);
-            }
-            Vec3 slowMovement = new Vec3(0.25, 0.05F, 0.25);
-            if (mc.player.hasEffect(MobEffects.WEAVING)) {
-                slowMovement = new Vec3(0.5, 0.25, 0.5);
-            }
-            double multiplier = slowMovement.horizontalDistance() / (new Vec3(1, 0, 1).horizontalDistance());
-            double delta = 1 - multiplier;
-            double threshold = 0.245;
-            double maxLength = threshold / delta;
-            double scaling = maxLength / simulationVelocity.horizontalDistance();
-            if (scaling < 1.0D) {
-                return oldVelocity.scale(scaling);
-            }
-        }
-        return oldVelocity;
     }
 
     // elytra unbreakable?
@@ -905,7 +769,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     public Deque<ItemStack> delayQueue = new ConcurrentLinkedDeque<>();
 
     public void submitDelay(ItemStack stack) {
-        timerVanilla.fire();
+        FireworkExtra.INSTANCE.timerVanilla.fire();
         if (stack.isEmpty() || stack.is(Items.FIREWORK_ROCKET)) {
             delayQueue.removeIf(s -> s.isEmpty() || s.is(Items.FIREWORK_ROCKET));
             delayQueue.add(stack);
@@ -978,25 +842,25 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     private void sendUsePacket(float pitch, float yaw, Predicate<ItemStack> predicate) {
         ItemStack stack = mc.player.getItemInHand(InteractionHand.MAIN_HAND);
         if (predicate.test(stack)) {
-            timerVanilla.fire();
+            FireworkExtra.INSTANCE.timerVanilla.fire();
             sendFirework(InteractionHand.MAIN_HAND, yaw, pitch);
             onHasFirework();
         } else {
             stack = mc.player.getItemInHand(InteractionHand.OFF_HAND);
             if (predicate.test(stack)) {
-                timerVanilla.fire();
+                FireworkExtra.INSTANCE.timerVanilla.fire();
                 sendFirework(InteractionHand.OFF_HAND, yaw, pitch);
                 onHasFirework();
             } else {
                 // check hotbars
                 var findResult = InventoryUtils.findPlayerBackpackItem(predicate, false, true);
                 if (findResult != null) {
-                    Runnable callback = offHand.get()
+                    Runnable callback = FireworkExtra.INSTANCE.offHand.get()
                             ? InvExtra.INSTANCE.swapInventorySlotToOffhand(findResult.index())
                             : InvExtra.INSTANCE.swapInventorySlotToHand(findResult.index());
                     if (callback != null) {
-                        timerVanilla.fire();
-                        sendFirework(offHand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, yaw, pitch);
+                        FireworkExtra.INSTANCE.timerVanilla.fire();
+                        sendFirework(FireworkExtra.INSTANCE.offHand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, yaw, pitch);
                         callback.run();
                     }
                     onHasFirework();
@@ -1389,7 +1253,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     public void onElytraFlightStart(Event<Boolean> takeOff) {
         if (takeOff.isCancelled()) return;
         if (takeOff.context
-                && (flyRocketOnFirstOff.get()
+                && (FireworkExtra.INSTANCE.flyRocketOnFirstOff.get()
                         ||
                         // faster takeoff
                         (MovTasks.getElytraFlight().shouldFlyRocketOnFirstOff())
@@ -1700,26 +1564,8 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         }
 
         rocket_boost:
-        if (player.isFallFlying() && canFireworkControlMotion()) {
-            boolean hasOverride = hasFireworkMotionOverride();
-            Vec3 currentTarget = EntityUtils.pitchYawToRotation(player.getXRot(), player.getYRot());
-            Event<ElytraMotion> motionEvent;
-            if (hasOverride) {
-                motionEvent = new Event<>(overrideElytraMotion, true, false);
-            } else {
-                var motionVal = rocketBoostUseRescale.get()
-                        ? new ElytraMotion(
-                                autoRescale.get() ? autoRescaleAl.get() : null,
-                                mc.player.getXRot(),
-                                mc.player.getYRot(),
-                                rocketBoostSpeed.get(),
-                                rocketBoostSpeed.get())
-                        : new ElytraMotion(null, currentTarget, rocketBoostSpeed.get(), rocketBoostSpeed.get());
-                motionEvent = new Event<>(motionVal, true, false);
-                if (!rocketBoost.get()) {
-                    motionEvent.cancel();
-                }
-            }
+        if (player.isFallFlying() && canFireworkControlMotion() && hasFireworkMotionOverride()) {
+            Event<ElytraMotion> motionEvent = new Event<>(overrideElytraMotion, true, false);
             fireworkMotion.handleValue(motionEvent);
             if (motionEvent.isCancelled()) {
                 break rocket_boost;
@@ -1873,6 +1719,9 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     @Override
     public void applyAfterTravelTick(Event<LegalMovementManager> movementManagerEvent, Event<Vec3> moveEvent) {
         LocalPlayer player = movementManagerEvent.context.playerStatus.entity;
+        // the override belongs to this tick's travel only: drop it if travel did not consume it (cancelled travel,
+        // e.g. a frozen tick), so it can never be replayed with a later tick's rotation
+        nextRequestVelocity = null;
         if (pose != null) {
             player.dimensions = pose;
         }
@@ -1944,8 +1793,8 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         lastLaunchFindNoFireworks = -1;
         delayQueue.clear();
         flushing = false;
-        timerVanilla.lastTimeFire = 0;
-        timerVanilla.lastTimeWasAuto = false;
+        FireworkExtra.INSTANCE.timerVanilla.lastTimeFire = 0;
+        FireworkExtra.INSTANCE.timerVanilla.lastTimeWasAuto = false;
         overrideElytraMotion = null;
         nextRequestVelocity = null;
 
@@ -1978,6 +1827,27 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         return canFireworkControlMotion(1);
     }
 
+    /**
+     * Number of attached firework rockets that new Grim can already boost with this tick. Grim builds this tick's boost
+     * candidates when the previous movement finishes, from the rockets it knew then. Living ticks count from the
+     * LAST_TICK_POST stage, so a rocket that arrived after the last tick ({@code getLivingTicks() <= 1}) only boosts
+     * from the next tick.
+     */
+    public int getAttachedFireworkCount() {
+        return getAttachedFireworkCount(1);
+    }
+
+    /** Fireworks attached to the player that lived more than {@code minLivingTicks} ticks. */
+    public int getAttachedFireworkCount(int minLivingTicks) {
+        int count = 0;
+        for (FireworkRocketEntity rocket : recordedWorldFireworkRockets) {
+            if (EntityAccess.of(rocket).getLivingTicks() > minLivingTicks) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public boolean canFireworkControlMotion(int extraTicks) {
         extraTicks = Math.max(1, extraTicks);
         if (anyAliveRocket()) {
@@ -2007,7 +1877,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         // 10 s one mention
         if (lastLaunchFindNoFireworks < Tasks.getTick() - 10 * 20) {
             lastLaunchFindNoFireworks = Tasks.getTick();
-            if (noEnoughFireworksNotify.get()) {
+            if (FireworkExtra.INSTANCE.noEnoughFireworksNotify.get()) {
                 logI18NSub("Firework", "message.module.elytra-extra.firework-not-found");
             }
         }
@@ -2019,7 +1889,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
 
     public boolean isCurrentWaitingFireworkLaunch() {
         return SequencedActionManager.INSTANCE.isWaitingItemResponse(this::canBeUsedAsFireworks)
-                || !timerVanilla.canFire()
+                || !FireworkExtra.INSTANCE.timerVanilla.canFire()
                 || (!delayQueue.isEmpty());
     }
 
@@ -2028,10 +1898,10 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         if (rocket != null) {
             onHasFirework();
             int level = getRocketLevel(rocket);
-            FireworkTimer timer = timerVanilla;
+            FireworkExtra.FireworkTimer timer = FireworkExtra.INSTANCE.timerVanilla;
             boolean onFireworkDelay = currentDelayingLock != null;
             boolean onEndFireworkDelay = lastStartDelayOrReleaseMs > 0
-                    && (lastStartDelayOrReleaseMs + fireworksDelayMS.get() - 50L) < System.currentTimeMillis();
+                    && (lastStartDelayOrReleaseMs + FireworkExtra.INSTANCE.fireworksDelayMS.get() - 50L) < System.currentTimeMillis();
             boolean delayingRemovalPacketScheduleLaunchAhead = (onFireworkDelay && onEndFireworkDelay)
                     || (currentDelayingArmorGlide && acceptFireworkRemovalDuringDelay);
             if (!isCurrentWaitingFireworkLaunch()) {
@@ -2057,7 +1927,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
 
     public void launchFirework(float pitch, float yaw) {
         if (checkFireworkUseCondition(true)) {
-            timerVanilla.fire();
+            FireworkExtra.INSTANCE.timerVanilla.fire();
             Tasks.scheduleDelayedPre(
                     () -> {
                         if (checkNull()) return;
@@ -2279,14 +2149,14 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         if (PacketManager.isAsyncOrNotTransactionS2CPacket(eventRemoval.context.packetType())) {
             return;
         }
-        boolean notWork = checkNull() || !fireworksLagDelay.get() || !mc.player.isFallFlying();
+        boolean notWork = checkNull() || !FireworkExtra.INSTANCE.fireworksLagDelay.get() || !mc.player.isFallFlying();
 
         if (currentDelayingLock != null) {
             eventRemoval.cancel();
             if (notWork
                     || PacketManager.isDisconnectOrRespawn(eventRemoval.context.packetType())
                     || eventRemoval.context.packetType() == GamePacketTypes.CLIENTBOUND_PLAYER_POSITION
-                    || eventRemoval.context.timestampMS() > lastStartDelayOrReleaseMs + fireworksDelayMS.get()) {
+                    || eventRemoval.context.timestampMS() > lastStartDelayOrReleaseMs + FireworkExtra.INSTANCE.fireworksDelayMS.get()) {
                 currentDelayingLock = null;
                 PacketManager.scheduleImmediateFlush();
             }
@@ -2297,7 +2167,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         }
 
         // restart a lock
-        if (eventRemoval.context.timestampMS() > lastStartDelayOrReleaseMs + fireworksDelayMS.get() + 50
+        if (eventRemoval.context.timestampMS() > lastStartDelayOrReleaseMs + FireworkExtra.INSTANCE.fireworksDelayMS.get() + 50
                 && eventRemoval.context instanceof PacketStorageRecvImpl impl
                 && recordedWorldFireworkRockets.stream()
                                 .filter(EntityUtils::isEntityValid)
@@ -2529,6 +2399,10 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         }
 
         NoFall noFallModule = MovTasks.getNoFall();
+        // the firework landing trick (lift 0.01 instead of landing while a rocket is alive) belongs to the firework
+        // box;
+        // without it the landing takes the plain no-fall path below
+        boolean fireworkNoFall = FireworkExtra.INSTANCE.fireworkBoxEnabled.get() && anyAliveRocket();
         // handle nofall
         noFall:
         if (player.isFallFlying()
@@ -2544,7 +2418,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
                 boolean shouldHandle = player.onGround() && !movementManagerEvent.context.playerStatus.onGround;
                 if (shouldHandle) {
                     // use direct judgement, do not use rocketBuffer
-                    if (anyAliveRocket()) {
+                    if (fireworkNoFall) {
                         mc.player.setPos(mc.player
                                 .position()
                                 .with(Direction.Axis.Y, movementManagerEvent.context.playerStatus.pos.y + 0.01));
@@ -2561,7 +2435,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
                 }
             }
         }
-        if (anyAliveRocket() && (nextTickIsOnGroundTick != 0 || nextTickIsOnGroundWaitResyncTick)) {
+        if (fireworkNoFall && (nextTickIsOnGroundTick != 0 || nextTickIsOnGroundWaitResyncTick)) {
             nextTickIsOnGroundTick = 0;
             nextTickIsOnGroundWaitResyncTick = false;
             mc.player.setPos(mc.player
@@ -2660,7 +2534,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         overrideElytraMotion = motion;
     }
 
-    private boolean hasFireworkMotionOverride() {
+    public boolean hasFireworkMotionOverride() {
         return overrideElytraMotion != null;
     }
 
@@ -2683,13 +2557,13 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         return null;
     }
 
-    public Vec3 applyAxisLimit(@Nullable Al al, Vec3 currentMotion, float pitch, float yaw, boolean applyGravity) {
+    public Vec3 applyAxisLimit(Al al, Vec3 currentMotion, float pitch, float yaw, boolean applyGravity) {
         return ElytraOptimizeUtils.applyAxisLimit(al, currentMotion, pitch, yaw, applyGravity);
     }
 
     public void pushAxisLimitRequest(
             me.matl114.hacks.utils.move.Rotation requestedRotation,
-            @Nullable Al algorithm,
+            Al algorithm,
             @Nullable Vec3 motion,
             boolean applyGravity,
             int priority) {
@@ -2700,7 +2574,20 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         pushAxisLimitTask(algorithm, motion, applyGravity);
     }
 
-    public void pushAxisLimitTask(@Nullable Al algorithm, @Nullable Vec3 motion, boolean applyGravity) {
+    /**
+     * The 0.01 pitch offset an axis limit task gives at {@code tick} when the rotation would repeat the last sent one,
+     * so every tick sends a new look: away from the +-90 bound, else alternating by tick parity.
+     */
+    public static float jitterPitch(float pitch, int tick) {
+        if (pitch > 89.9) {
+            return pitch - 0.01F;
+        } else if (pitch < -89.9) {
+            return pitch + 0.01F;
+        }
+        return pitch + (tick % 2 == 0 ? 0.01F : -0.01F);
+    }
+
+    public void pushAxisLimitTask(Al algorithm, @Nullable Vec3 motion, boolean applyGravity) {
         RotationManager.INSTANCE.push(RotationManager.ofDirection(me.matl114.hacks.utils.move.Rotation.EMPTY)
                 .priority(Integer.MAX_VALUE)
                 .preTick((rotation, player, matchRaycast) -> {
@@ -2708,13 +2595,7 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
                             && motion.length() > 1E-4
                             && player.getXRot() == PlayerStateManager.INSTANCE.lastPitch
                             && player.getYRot() == PlayerStateManager.INSTANCE.lastYaw) {
-                        if (player.getXRot() > 89.9) {
-                            player.setXRot(player.getXRot() - 0.01F);
-                        } else if (player.getXRot() < -89.9) {
-                            player.setXRot(player.getXRot() + 0.01F);
-                        } else {
-                            player.setXRot(player.getXRot() + (Tasks.getTick() % 2 == 0 ? 0.01F : -0.01F));
-                        }
+                        player.setXRot(jitterPitch(player.getXRot(), Tasks.getTick()));
                     }
                     if (motion != null) {
                         player.setDeltaMovement(
@@ -2730,33 +2611,6 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
         @Override
         public String getConfigEnumType() {
             return "motionmode";
-        }
-    }
-
-    public static class FireworkTimer {
-        int lastTimeFire = 0;
-        DoubleRef fireTicks;
-        boolean lastTimeWasAuto = false;
-
-        public FireworkTimer(DoubleRef fireTicks) {
-            this.fireTicks = fireTicks;
-        }
-
-        public boolean canFire() {
-            // do not fire too close,
-            return Tasks.getTick() > lastTimeFire;
-        }
-
-        public boolean tryFire(int level) {
-            if (lastTimeFire + (fireTicks.get() * level) < Tasks.getTick()) {
-                return true;
-            } else {
-                return false;
-            }
-        }
-
-        public void fire() {
-            lastTimeFire = Tasks.getTick();
         }
     }
 
@@ -2801,13 +2655,17 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
     }
 
     public static enum Al implements ConfigEnum {
+        /** Leave the boost to the fireworks and RotationManager: no velocity change, no override. */
+        VANILLA,
+        MOTION,
         V1,
         V2,
         V3,
         V3_PULLUP_ONLY,
         V4,
         V5,
-        V5_PULLUP_ONLY;
+        V5_PULLUP_ONLY,
+        NEW_GRIM_V1;
 
         @Override
         public String getConfigEnumType() {
@@ -2816,6 +2674,14 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
 
         public boolean isPullupOnly() {
             return this == V3_PULLUP_ONLY || this == V5_PULLUP_ONLY;
+        }
+
+        /**
+         * Whether calculateBestPullupSpeed / calculateBestDownForwardSpeed can optimise the rotation for this
+         * algorithm; false means keep the requested rotation.
+         */
+        public boolean hasBestPullupAngle() {
+            return this != VANILLA && this != MOTION && this != NEW_GRIM_V1;
         }
     }
 }

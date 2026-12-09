@@ -226,10 +226,9 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
         }
 
         BaritoneHooks baritone = BaritoneHooks.getInstance();
-        boolean baritonePathing = baritone.isBaritonePathing()
-                || baritone.isBaritoneGoalPathingActive()
-                || baritone.isBaritoneElytraProcessing();
+        boolean baritonePathing = baritone.isBaritoneGoalPathingActive() || baritone.isBaritoneElytraProcessing();
         if (baritonePathing) {
+            climbingStep = false;
             workThisTick = false;
         }
 
@@ -282,7 +281,7 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
             if (climbingStep && mc.player.getY() > route.origin().y) {
                 climbingStep = false;
             }
-            boolean forwardBlocked = enable.get() && mc.player.onGround() && hasForwardObstacle();
+            boolean forwardBlocked = !baritonePathing && enable.get() && mc.player.onGround() && hasForwardObstacle();
             boolean blockedStep = false;
             if (!climbingStep && forwardBlocked && currentLandingBlock != null) {
                 int currentPlaneY = currentLandingBlock.getY() + 1;

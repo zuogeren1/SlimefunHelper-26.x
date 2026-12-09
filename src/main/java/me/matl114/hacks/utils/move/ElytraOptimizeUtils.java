@@ -4,6 +4,7 @@ import java.util.function.Function;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.modules.move.ElytraExtra;
+import me.matl114.hacks.modules.move.FireworkExtra;
 import me.matl114.hacks.modules.move.LegacySnapRotManager;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.utils.EntityUtils;
@@ -11,12 +12,12 @@ import me.matl114.hacks.utils.config.OptionalPrimitive;
 import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.utils.MathUtils;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.ApiStatus;
-import org.jetbrains.annotations.Nullable;
 
 @ApiStatus.Experimental
 public class ElytraOptimizeUtils {
@@ -41,6 +42,7 @@ public class ElytraOptimizeUtils {
     private static final double V5_EPSILON = 1E-9D;
     private static final double V3_GREEDY_REQUEST_SPEED = 1.7D;
     private static final float[] V3_GREEDY_YAWS = {45.0F, 135.0F, 225.0F, 315.0F};
+    private static final int NEW_GRIM_MAX_FIREWORK_CANDIDATES = 16;
 
     public static ElytraExtra.Al getPullupOnlyAl(ElytraExtra.Al al) {
         return switch (al) {
@@ -51,9 +53,12 @@ public class ElytraOptimizeUtils {
     }
 
     public static Vec2 calculateBestPullupSpeed(float pitch, float yaw, ElytraExtra.Al al) {
-        if (al == null) return new Vec2(pitch, yaw);
+        if (!al.hasBestPullupAngle()) return new Vec2(pitch, yaw);
         Vec3 vec3d = EntityUtils.pitchYawToRotation(pitch, yaw);
         switch (al) {
+            case VANILLA, MOTION, NEW_GRIM_V1 -> {
+                return new Vec2(pitch, yaw);
+            }
             case V3 -> {
                 return calculateBestV3ClimbingSpeed(pitch, yaw);
             }
@@ -155,7 +160,7 @@ public class ElytraOptimizeUtils {
                         PlayerStateManager.INSTANCE.lastPitch, PlayerStateManager.INSTANCE.lastYaw)
                 .normalize();
         float previousYaw = EntityUtils.rotationToPitchYaw(previousLook).y;
-        double autoRescaleAmount = ElytraExtra.INSTANCE.autoRescaleAmount.get();
+        double autoRescaleAmount = FireworkExtra.INSTANCE.getAutoRescaleAmount();
         double bestScore = Double.NEGATIVE_INFINITY;
         float bestYaw = previousYaw;
         float bestPitch = 45;
@@ -228,7 +233,7 @@ public class ElytraOptimizeUtils {
             return calculateBestV3ClimbingSpeed(pitch, yaw);
         }
         double requestSpeed = 1.7D;
-        double autoRescaleAmount = ElytraExtra.INSTANCE.autoRescaleAmount.get();
+        double autoRescaleAmount = FireworkExtra.INSTANCE.getAutoRescaleAmount();
         Vec3 lastVelocity = PlayerStateManager.INSTANCE.lastKnownClientVelocity;
         float previousYaw = yaw;
         double anchorYaw = lastVelocity.horizontalDistance() > V5_EPSILON
@@ -311,7 +316,7 @@ public class ElytraOptimizeUtils {
         double eMaxY = Math.max(0.0D, maxY - lastVelocity.y);
         double eMinZ = Math.min(0.0D, minZ - lastVelocity.z);
         double eMaxZ = Math.max(0.0D, maxZ - lastVelocity.z);
-        double thresholdLeft = ElytraExtra.INSTANCE.autoRescaleThreshold.get();
+        double thresholdLeft = FireworkExtra.INSTANCE.getAutoRescaleThreshold();
 
         return new V5Bounds(
                 simulated.x + eMinX + thresholdLeft,
@@ -359,6 +364,7 @@ public class ElytraOptimizeUtils {
 
     public static Vec2 calculateBestDownForwardSpeed(
             float pitch, float yaw, ElytraExtra.Al al, boolean natural, boolean downward) {
+        if (!al.hasBestPullupAngle()) return new Vec2(pitch, yaw);
         if (al.isIn(ElytraExtra.Al.V3, ElytraExtra.Al.V3_PULLUP_ONLY)) {
             return downwardLimitor(pitch, yaw, 30.5F, natural, downward);
         }
@@ -390,32 +396,129 @@ public class ElytraOptimizeUtils {
     }
 
     public static Vec3 applyAxisLimit(
-            @Nullable ElytraExtra.Al al, Vec3 currentMotion, float pitch, float yaw, boolean applyGravity) {
+            ElytraExtra.Al al, Vec3 currentMotion, float pitch, float yaw, boolean applyGravity) {
         return applyAxisLimit(al, currentMotion, pitch, yaw, true, applyGravity);
     }
 
     private static Vec3 applyAxisLimit(
-            @Nullable ElytraExtra.Al al,
-            Vec3 currentMotion,
+            ElytraExtra.Al al, Vec3 currentMotion, float pitch, float yaw, boolean apply, boolean applyGravity) {
+        clearApplyOverrides(apply);
+        double autoRescaleAmount = FireworkExtra.INSTANCE.getAutoRescaleAmount();
+        Vec3 result =
+                switch (al) {
+                        // VANILLA never changes the velocity: hand back the player's own
+                    case VANILLA -> mc.player.getDeltaMovement();
+                    case MOTION -> applyAxisLimitWithoutAlgorithm(currentMotion, pitch, yaw, apply, applyGravity);
+                    case V1 -> applyAxisLimit1(currentMotion, pitch, yaw, apply);
+                    case V2 -> applyAxisLimit2(currentMotion, pitch, yaw, apply);
+                    case V3 -> applyAxisLimit3_0(currentMotion, pitch, yaw, autoRescaleAmount, apply);
+                    case V3_PULLUP_ONLY -> applyAxisLimit3_1(currentMotion, pitch, yaw, autoRescaleAmount, apply);
+                    case V4 -> applyAxisLimit4(currentMotion, pitch, yaw, autoRescaleAmount, apply);
+                    case V5, V5_PULLUP_ONLY -> applyAxisLimit5_0(currentMotion, pitch, yaw, autoRescaleAmount, apply);
+                    case NEW_GRIM_V1 -> applyAxisLimitNewGrim(currentMotion, pitch, yaw, apply, applyGravity);
+                };
+        return result;
+    }
+
+    private static Vec3 boostNewGrimFirework(Vec3 velocity, Vec3 look, int times) {
+        for (int i = 0; i < times; i++) {
+            velocity = newGrimFireworkBoost(velocity, look);
+        }
+        return velocity;
+    }
+
+    /** Vanilla elytra firework boost, identical to Grim CompensatedFireworks.boost. */
+    public static Vec3 newGrimFireworkBoost(Vec3 velocity, Vec3 look) {
+        return velocity.add(look.scale(0.1D).add(look.scale(1.5D).subtract(velocity).scale(0.5D)));
+    }
+
+    /**
+     * Level-flight pitch for a firework-driven glide. From {@code velocity}, this tick glides along look(pitch, yaw) and
+     * then takes {@code fireworkCount} firework boosts along the same look; the next tick glides again along the same
+     * look with the {@link ElytraExtra#jitterPitch 0.01 pitch offset} of {@code nextTick}. The solved pitch leaves that
+     * next glide with no vertical velocity. Only the pitch is solved, the yaw is kept. The look drives every step, so
+     * the pitch is bisected (to 0.01 degree) on the whole chain. Returns {@code fallback} when no pitch in [-90, 90]
+     * gets there.
+     */
+    public static float calculateNoGravityFireworkPitch(
+            LocalPlayer player,
+            Vec3 velocity,
+            float fallback,
+            float yaw,
+            int fireworkCount,
+            boolean applyGravity,
+            int nextTick) {
+        if (fireworkCount <= 0) return fallback;
+        // looking up gives the most lift, looking down the least
+        float up = -90.0F;
+        float down = 90.0F;
+        if (verticalVelocityAfterNextGlide(player, velocity, up, yaw, fireworkCount, applyGravity, nextTick) < 0.0D
+                || verticalVelocityAfterNextGlide(player, velocity, down, yaw, fireworkCount, applyGravity, nextTick)
+                        > 0.0D) {
+            return fallback;
+        }
+        // 0.01 degree precision
+        while (down - up > 0.01F) {
+            float mid = (up + down) * 0.5F;
+            if (verticalVelocityAfterNextGlide(player, velocity, mid, yaw, fireworkCount, applyGravity, nextTick)
+                    > 0.0D) {
+                up = mid;
+            } else {
+                down = mid;
+            }
+        }
+        return (up + down) * 0.5F;
+    }
+
+    /**
+     * velocity -> glide -> firework boosts along look(pitch, yaw), then the next tick's glide along the same look with
+     * the next tick's 0.01 pitch offset; the vertical velocity that next glide leaves.
+     */
+    private static double verticalVelocityAfterNextGlide(
+            LocalPlayer player,
+            Vec3 velocity,
             float pitch,
             float yaw,
-            boolean apply,
-            boolean applyGravity) {
-        clearApplyOverrides(apply);
-        Vec3 result;
-        if (al == null) {
-            result = applyAxisLimitWithoutAlgorithm(currentMotion, pitch, yaw, apply, applyGravity);
-        } else {
-            double autoRescaleAmount = ElytraExtra.INSTANCE.autoRescaleAmount.get();
-            result = switch (al) {
-                case V1 -> applyAxisLimit1(currentMotion, pitch, yaw, apply);
-                case V2 -> applyAxisLimit2(currentMotion, pitch, yaw, apply);
-                case V3 -> applyAxisLimit3_0(currentMotion, pitch, yaw, autoRescaleAmount, apply);
-                case V3_PULLUP_ONLY -> applyAxisLimit3_1(currentMotion, pitch, yaw, autoRescaleAmount, apply);
-                case V4 -> applyAxisLimit4(currentMotion, pitch, yaw, autoRescaleAmount, apply);
-                case V5, V5_PULLUP_ONLY -> applyAxisLimit5_0(currentMotion, pitch, yaw, autoRescaleAmount, apply);
-            };
+            int fireworkCount,
+            boolean applyGravity,
+            int nextTick) {
+        Vec3 look = EntityUtils.pitchYawToRotation(pitch, yaw);
+        Vec3 glided = EntityUtils.calculateGlidingVelocity(player, velocity, look, applyGravity);
+        Vec3 boosted = boostNewGrimFirework(glided, look, fireworkCount);
+        Vec3 nextLook = EntityUtils.pitchYawToRotation(ElytraExtra.jitterPitch(pitch, nextTick), yaw);
+        return EntityUtils.calculateGlidingVelocity(player, boosted, nextLook, applyGravity).y;
+    }
+
+    /**
+     * The start velocity Grim builds for the next tick after a tick movement packet (CompensatedFireworks
+     * onPredictionComplete): that tick's client velocity boosted once per attached firework along that packet's look.
+     * Computed once per tick movement packet by {@link PlayerStateManager}, never again before the next one.
+     */
+    public static Vec3 newGrimStartVelocity(Vec3 clientVelocity, float pitch, float yaw, int fireworkCount) {
+        int times = Math.clamp(fireworkCount, 0, NEW_GRIM_MAX_FIREWORK_CANDIDATES);
+        return boostNewGrimFirework(clientVelocity, EntityUtils.pitchYawToRotation(pitch, yaw), times);
+    }
+
+    /**
+     * New Grim firework rule: the server accepts one of a discrete set of start velocities, never a range. The start
+     * velocity is the one {@link PlayerStateManager} stored at the last tick movement packet
+     * ({@link #newGrimStartVelocity}); a rotation or freeze in between does not change it. Grim boosts in liquids too,
+     * so the boost is always applied. Its real movement is the glide with this tick's already-applied rotation, or the
+     * fluid travel when the player is in water or lava. That movement is what moves the player, through
+     * {@link #setOverridingFireworkVelocity}; the return value is formal.
+     */
+    private static Vec3 applyAxisLimitNewGrim(
+            Vec3 currentMotion, float pitch, float yaw, boolean apply, boolean applyGravity) {
+        if (currentMotion.lengthSqr() < 1E-6) {
+            return applyAxisLimitWithoutAlgorithm(currentMotion, pitch, yaw, apply, applyGravity);
         }
+        PlayerStateManager state = PlayerStateManager.INSTANCE;
+        Vec3 boosted = state.newGrimStartVelocity;
+        Vec3 result = state.lastInWater || state.lastInLava
+                ? EntityUtils.simulateTravelInFluidVelocity(boosted, state.lastInWater, state.lastInLava, true)
+                : EntityUtils.calculateGlidingVelocity(
+                        mc.player, boosted, EntityUtils.pitchYawToRotation(pitch, yaw), applyGravity);
+        if (apply) setOverridingFireworkVelocity(result);
         return result;
     }
 
@@ -444,7 +547,7 @@ public class ElytraOptimizeUtils {
                         true)
                 : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, currentRotation, true);
 
-        ElytraExtra extra = ElytraExtra.INSTANCE;
+        FireworkExtra extra = FireworkExtra.INSTANCE;
         Vec3 previousRotation = EntityUtils.pitchYawToRotation(
                 PlayerStateManager.INSTANCE.lastPitch, PlayerStateManager.INSTANCE.lastYaw);
         Vec3 currentLook = currentRotation.normalize();
@@ -472,7 +575,7 @@ public class ElytraOptimizeUtils {
         double maxDeltaY = Math.max(0, maxY - lastTickVelocity.y);
         double minDeltaZ = Math.min(0, minZ - lastTickVelocity.z);
         double maxDeltaZ = Math.max(0, maxZ - lastTickVelocity.z);
-        double thresholdLeft = extra.autoRescaleThreshold.get();
+        double thresholdLeft = extra.getAutoRescaleThreshold();
         double uMinX = simulatedMotion.x + minDeltaX + thresholdLeft;
         double uMaxX = simulatedMotion.x + maxDeltaX - thresholdLeft;
         double uMinY = simulatedMotion.y + minDeltaY + thresholdLeft;
@@ -513,7 +616,8 @@ public class ElytraOptimizeUtils {
     }
 
     private static Vec3 applySpeedLimit(Vec3 vec3d) {
-        ElytraExtra extra = ElytraExtra.INSTANCE;
+        FireworkExtra extra = FireworkExtra.INSTANCE;
+        if (!extra.hasFireworkSpeedLimit(vec3d.y > 0)) return vec3d;
         OptionalPrimitive<Double> speedLimit =
                 vec3d.y > 0 ? extra.fireworkSpeedLimitUp.get() : extra.fireworkSpeedLimitDown.get();
         if (speedLimit.isPresent() && vec3d.length() > speedLimit.getValue()) {
@@ -532,7 +636,7 @@ public class ElytraOptimizeUtils {
     }
 
     private static Vec3 applyAxisLimit1(Vec3 currentMotion, float pitch, float yaw, boolean realApply) {
-        ElytraExtra extra = ElytraExtra.INSTANCE;
+        FireworkExtra extra = FireworkExtra.INSTANCE;
         if (currentMotion.lengthSqr() < 1E-6) {
             return applyAxisLimitWithoutAlgorithm(currentMotion, pitch, yaw, realApply, false);
         }
@@ -556,7 +660,7 @@ public class ElytraOptimizeUtils {
         double maxY = Math.max(antiTickSkipping, currentLook.y());
         double maxZ = Math.max(antiTickSkipping, currentLook.z());
 
-        double threshold = Math.min(extra.autoRescaleAmount.get(), currentMotion.length());
+        double threshold = Math.min(extra.getAutoRescaleAmount(), currentMotion.length());
         minX = Math.max(-threshold, minX * threshold);
         maxX = Math.min(threshold, maxX * threshold);
         minY = Math.max(-threshold, minY * threshold);
@@ -571,7 +675,7 @@ public class ElytraOptimizeUtils {
         double eMaxY = Math.max(0, maxY - v1.y);
         double eMinZ = Math.min(0, minZ - v1.z);
         double eMaxZ = Math.max(0, maxZ - v1.z);
-        double thresholdLeft = extra.autoRescaleThreshold.get();
+        double thresholdLeft = extra.getAutoRescaleThreshold();
         double uMinX = v3.x + eMinX + thresholdLeft;
         double uMaxX = v3.x + eMaxX - thresholdLeft;
         double uMinY = v3.y + eMinY + thresholdLeft;
@@ -604,7 +708,7 @@ public class ElytraOptimizeUtils {
     }
 
     private static Vec3 applyAxisLimit2(Vec3 currentMotion, float pitch, float yaw, boolean apply) {
-        ElytraExtra extra = ElytraExtra.INSTANCE;
+        FireworkExtra extra = FireworkExtra.INSTANCE;
         if (currentMotion.lengthSqr() < 1E-6) {
             return applyAxisLimitWithoutAlgorithm(currentMotion, pitch, yaw, apply, false);
         }
@@ -637,7 +741,7 @@ public class ElytraOptimizeUtils {
         double maxZ = Math.max(antiTickSkipping, currentLook.z());
         maxZ += Math.max(antiTickSkipping, lastLook.z());
 
-        double threshold = Math.min(extra.autoRescaleAmount.get(), currentMotion.length());
+        double threshold = Math.min(extra.getAutoRescaleAmount(), currentMotion.length());
         minX = Math.max(-threshold, minX * threshold);
         maxX = Math.min(threshold, maxX * threshold);
         minY = Math.max(-threshold, minY * threshold);
@@ -652,7 +756,7 @@ public class ElytraOptimizeUtils {
         double eMaxY = Math.max(0, maxY - v1.y);
         double eMinZ = Math.min(0, minZ - v1.z);
         double eMaxZ = Math.max(0, maxZ - v1.z);
-        double thresholdLeft = extra.autoRescaleThreshold.get();
+        double thresholdLeft = extra.getAutoRescaleThreshold();
         double uMinX = v3.x + eMinX + thresholdLeft;
         double uMaxX = v3.x + eMaxX - thresholdLeft;
         double uMinY = v3.y + eMinY + thresholdLeft;
@@ -734,7 +838,7 @@ public class ElytraOptimizeUtils {
         double eMinZ = Math.min(0, minZ - v1.z);
         double eMaxZ = Math.max(0, maxZ - v1.z);
         double zeroPointThreeTest = 0.0;
-        double thresoldLeft = ElytraExtra.INSTANCE.autoRescaleThreshold.get();
+        double thresoldLeft = FireworkExtra.INSTANCE.getAutoRescaleThreshold();
         double uMinX = v3.x + eMinX - zeroPointThreeTest + thresoldLeft;
         double uMaxX = v3.x + eMaxX + zeroPointThreeTest - thresoldLeft;
         double uMinY = v3.y + eMinY + thresoldLeft;
@@ -1059,7 +1163,7 @@ public class ElytraOptimizeUtils {
         double eMinZ = Math.min(0, minZ - v1.z);
         double eMaxZ = Math.max(0, maxZ - v1.z);
         double zeroPointThreeTest = 0.0;
-        double thresoldLeft = ElytraExtra.INSTANCE.autoRescaleThreshold.get();
+        double thresoldLeft = FireworkExtra.INSTANCE.getAutoRescaleThreshold();
         double uMinX = v3.x + eMinX - zeroPointThreeTest + thresoldLeft;
         double uMaxX = v3.x + eMaxX + zeroPointThreeTest - thresoldLeft;
         double uMinY = v3.y + eMinY + thresoldLeft;

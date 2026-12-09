@@ -1743,6 +1743,9 @@ public class MovTasks {
     private static ElytraExtra elytraExtra;
 
     @Getter
+    private static FireworkExtra fireworkExtra;
+
+    @Getter
     private static ElytraFlight elytraFlight;
 
     //    @Getter
@@ -1794,6 +1797,7 @@ public class MovTasks {
         moveTimer = new MoveTimer().register(m);
         stepHeight = new StepHeight().register(m);
         elytraExtra = new ElytraExtra().register(m);
+        fireworkExtra = new FireworkExtra().register(m);
         elytraFlight = new ElytraFlight().register(m);
         elytraGrimAccelerate = new ElytraGrimAccelerate().register(m);
         elytraJump = new ElytraJump().register(m);
