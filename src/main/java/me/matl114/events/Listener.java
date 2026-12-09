@@ -365,6 +365,10 @@ public class Listener {
     private static final EventChannel<AbstractContainerScreen<?>> postOpenHandledScreen = new EventChannel<>();
 
     @Getter
+    @Broadcast
+    private static final EventChannel<SlotUpdate> slotUpdatePoint = new EventChannel<>();
+
+    @Getter
     @Broadcast //  note: this is called when a screen open for the first time, or change its size. most screen clear
     // their children after change, but not all of them
     private static final EventChannelDispatcher<Screen> postInitializeScreen = new EventChannelDispatcher<>(

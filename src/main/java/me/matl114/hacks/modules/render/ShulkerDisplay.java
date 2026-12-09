@@ -24,11 +24,14 @@ import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
 import me.matl114.hacks.utils.ClientUtils;
 import me.matl114.utils.ColorUtils;
+import me.matl114.utils.ScreenUtils;
+import me.matl114.utils.collections.Point;
 import me.matl114.utils.inventory.ItemStackSample;
 import me.matl114.versioned.api.VDrawContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.inventory.Slot;
@@ -71,6 +74,9 @@ public class ShulkerDisplay extends BaseModule {
     public final FlagRef filterEmpty =
             builder(root.add("filter-empty"), Boolean.class).defaultValue(false).build();
 
+    public final FlagRef hideTooltips =
+            flagBuilder(root.add("hide-tooltips-when-show")).build();
+
     public final NBTRef<WidgetPos> renderPos = builder(root.add("render-pos"), WidgetPos.class)
             .defaultValue(new WidgetPos(0, 0.0D, 0.0D, 0, 0))
             .build();
@@ -91,6 +97,23 @@ public class ShulkerDisplay extends BaseModule {
         super.registerAll();
         registerListener(Listener.getPostTick(), this::prepareCompressedContents);
         registerListener(RenderListener.getRenderScreen().getChannel(AbstractContainerScreen.class), this::onRenderScreen);
+        registerListener(RenderListener.getTooltipShow(), this::onTooltipsShow);
+    }
+
+    private void onTooltipsShow(Event<List<Component>> eventContext) {
+        if (checkNull()) return;
+        if (!enable.get() || !hideTooltips.get()) return;
+        if (!(ClientUtils.getScreen() instanceof AbstractContainerScreen<?> handled)) return;
+        HandledScreenAccess screenAccess = HandledScreenAccess.of(handled);
+        Point mouseCoord = ScreenUtils.getMouseCoord(mc);
+        Slot hovered = screenAccess.reallyGetSlotAt(mouseCoord.x, mouseCoord.y);
+        if (hovered == null || !isShulker(hovered.getItem())) {
+            return;
+        }
+        if (!ItemStack.isSameItemSameComponents(hovered.getItem(), eventContext.getArgs(0))) {
+            return;
+        }
+        eventContext.cancel();
     }
 
     private void prepareCompressedContents() {

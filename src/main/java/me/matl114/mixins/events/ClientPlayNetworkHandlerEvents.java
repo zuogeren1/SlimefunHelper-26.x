@@ -19,6 +19,7 @@ import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.ChatRecv;
 import me.matl114.events.impl.PosUpdate;
+import me.matl114.events.impl.SlotUpdate;
 import me.matl114.events.impl.Teleportation;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -59,6 +60,38 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Environment(EnvType.CLIENT)
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPlayNetworkHandlerEvents {
+    @Inject(
+            method = "handleContainerSetSlot",
+            at =
+                    @At(
+                            value = "FIELD",
+                            target = "Lnet/minecraft/client/Minecraft;player:Lnet/minecraft/client/player/LocalPlayer;"))
+    private void onScreenHandlerSlotUpdateEvent(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
+        Listener.getSlotUpdatePoint().broadcast(new SlotUpdate.Single(packet));
+    }
+
+    @Inject(
+            method = "handleContainerContent",
+            at =
+                    @At(
+                            value = "FIELD",
+                            target = "Lnet/minecraft/client/Minecraft;player:Lnet/minecraft/client/player/LocalPlayer;"))
+    private void onInventorySlotUpdateEvent(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
+        Listener.getSlotUpdatePoint().broadcast(new SlotUpdate.FullSync(packet));
+    }
+
+    @Inject(
+            method = "handleSetCursorItem",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/inventory/AbstractContainerMenu;setCarried(Lnet/minecraft/world/item/ItemStack;)V"))
+    private void onCursorSlotUpdateEvent(ClientboundSetCursorItemPacket packet, CallbackInfo ci) {
+        Listener.getSlotUpdatePoint()
+                .broadcast(new SlotUpdate.Cursor(
+                        packet, Minecraft.getInstance().player.containerMenu.containerId));
+    }
     @Inject(method = "handleOpenScreen", at = @At("RETURN"))
     private void onPostInventoryOpen(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
         if (ClientUtils.getScreen() instanceof AbstractContainerScreen<?> screen) {

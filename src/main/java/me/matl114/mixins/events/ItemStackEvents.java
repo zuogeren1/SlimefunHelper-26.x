@@ -35,8 +35,12 @@ public abstract class ItemStackEvents {
             rebuild = true;
         }
         Event<List<Component>> event =
-                new Event<>(tooltip, false, false, (ItemStack) (Object) this, type.isAdvanced(), type.isCreative());
+                new Event<>(tooltip, true, false, (ItemStack) (Object) this, type.isAdvanced(), type.isCreative());
         RenderListener.getTooltipShow().handleValue(event);
+        if (event.isCancelled()) {
+            cir.setReturnValue(List.of());
+            return;
+        }
         if (rebuild && !Objects.equals(cir.getReturnValue(), tooltip)) {
             cir.setReturnValue(tooltip);
         }
