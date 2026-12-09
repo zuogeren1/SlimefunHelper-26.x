@@ -45,6 +45,9 @@ public abstract class ShulkerRoundTask extends TaskList {
     private int progressBefore;
     private OptionalInt cachedTempSlot = OptionalInt.empty();
 
+    @Nullable
+    private ReplenishManager manager;
+
     /** Nothing left to do. */
     protected abstract boolean satisfied();
 
@@ -58,6 +61,14 @@ public abstract class ShulkerRoundTask extends TaskList {
     /** A value that changes whenever a round moved something. */
     protected abstract int progress();
 
+    /**
+     * Backpack slots a transfer keeps empty: one for every block this run placed that is still standing (the open
+     * box, a placed ender chest), since each is mined and picked up later; at least one.
+     */
+    protected int reservedSlots() {
+        return Math.max(1, manager == null ? 1 : manager.countPlacedBlocks());
+    }
+
     /** Queues clicks taking loose items straight from the opened ender chest (before taking a box). */
     protected void takeLooseFromEnder(AbstractContainerMenu ender, InventoryOperationTask op) {}
 
@@ -68,6 +79,7 @@ public abstract class ShulkerRoundTask extends TaskList {
 
     @Override
     public boolean onTick(ReplenishManager manager) {
+        this.manager = manager;
         switch (step) {
             case PLAN -> {
                 if (satisfied()) {
@@ -82,7 +94,7 @@ public abstract class ShulkerRoundTask extends TaskList {
                     return true;
                 }
                 boxesBefore = backpackShulkers();
-                OpenScreenTask open = OpenScreenTask.placeOrOpen(ReplenishManager::enderChestManager);
+                OpenScreenTask open = ReplenishManager.openEnderChest();
                 enderChestOpenTask = open;
                 setTasks(
                         open,

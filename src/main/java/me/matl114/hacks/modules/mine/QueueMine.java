@@ -85,6 +85,11 @@ public class QueueMine extends BaseModule {
 
     public final Queue<BlockPos> breakRequest = new ArrayDeque<>();
 
+    /** Returns true when no block is queued in {@link #breakRequest}. */
+    public boolean isEmpty() {
+        return breakRequest.isEmpty();
+    }
+
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPostHandleInputEvents(), this::onPostInputEvent);

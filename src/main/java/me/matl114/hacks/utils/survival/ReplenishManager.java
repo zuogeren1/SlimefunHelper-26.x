@@ -20,6 +20,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import me.matl114.hacks.InvTasks;
+import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.inv.AutoOpenScreen;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.interact.ContainerPlaceManager;
@@ -29,7 +30,7 @@ import me.matl114.hacks.utils.move.PathingSchedular;
 import me.matl114.hacks.utils.move.goal.IPathGoal;
 import me.matl114.hacks.utils.survival.replenish.FindItemTask;
 import me.matl114.hacks.utils.survival.replenish.InventoryOperationTask;
-import me.matl114.hacks.utils.survival.replenish.MineBlockTask;
+import me.matl114.hacks.utils.survival.replenish.MineEnderBlockTask;
 import me.matl114.hacks.utils.survival.replenish.OpenScreenTask;
 import me.matl114.hacks.utils.survival.replenish.ReplenishTask;
 import me.matl114.hacks.utils.survival.replenish.StoreItemInEnderChestTask;
@@ -81,11 +82,13 @@ public class ReplenishManager {
 
     public static final int INVENTORY_SIZE = 36;
     public static final int SHULKER_SIZE = 27;
-    static final double REACH = 4.5D;
     static final double BOX_PICKUP_RADIUS = 6.0D;
     static final double FINAL_PICKUP_RADIUS = 6.0D;
     // the adjustment box must cover every drop the tasks look for
     static final double DROP_ADJUST_RANGE = 12.0D;
+    // stop 1-2 blocks from an approached target
+    static final double APPROACH_DISTANCE = 1.5D;
+    public static final int ENDER_CHEST_OPEN_ATTEMPTS = 5;
 
     private List<Task> taskSequence;
     private final Deque<Task> taskQueue = new ArrayDeque<>();
@@ -104,6 +107,11 @@ public class ReplenishManager {
     private ResourceKey<Level> startWorld;
     private IPathGoal goal;
     private Vec3 adjustGoal;
+
+    @Nullable
+    private BlockPos approachTarget;
+
+    private boolean approachTouched;
     private CompletableFuture<Void> future;
     /** Baritone's blocksToDisallowBreaking before this run added the storage blocks; null while not protecting. */
     @Nullable
@@ -172,6 +180,8 @@ public class ReplenishManager {
         taskQueue.clear();
         goal = null;
         adjustGoal = null;
+        approachTarget = null;
+        approachTouched = false;
         future = new CompletableFuture<>();
         startPos = mc.player == null ? null : mc.player.blockPosition().immutable();
         lastProgressPos = startPos;
@@ -192,17 +202,20 @@ public class ReplenishManager {
         lastProgressPos = mc.player.blockPosition().immutable();
         goal = null;
         adjustGoal = null;
+        approachTouched = false;
         if (currentTask == null) {
             currentTask = taskQueue.pollFirst();
         }
         if (currentTask != null) {
             if (currentTask.onTick(this)) {
+                stopApproach();
                 currentTask = null;
             }
         } else if (clearAllPlacedBlock()) {
             finish(null);
             return;
         }
+        if (!approachTouched) approachTarget = null;
         tickMovement();
     }
 
@@ -274,6 +287,8 @@ public class ReplenishManager {
         finished = true;
         goal = null;
         adjustGoal = null;
+        approachTarget = null;
+        approachTouched = false;
         pathingSchedular.disable();
         restoreStorageBlocks();
         closeScreen();
@@ -294,7 +309,8 @@ public class ReplenishManager {
     /**
      * The walking goals use Baritone with breaking allowed, which could dig through the ender chest, crafting table or
      * shulker boxes this run placed (an ender chest mined without Silk Touch is lost). While a run is active these
-     * block types are added to Baritone's blocksToDisallowBreaking; the run itself mines them with QueueMine.
+     * block types are added to Baritone's blocksToDisallowBreaking; the run itself mines them with
+     * MineBlockTask/MineExtra (ender chests with MineEnderBlockTask preferring Silk Touch).
      */
     private void protectStorageBlocks() {
         // BaritoneHooks exposes Block-list settings as EntrySet<Block>
@@ -364,6 +380,15 @@ public class ReplenishManager {
         return recorded == null ? !state.isAir() && state.getFluidState().isEmpty() : state.is(recorded);
     }
 
+    /** Blocks this run placed that are still standing; each comes back as an item when it is mined. */
+    public int countPlacedBlocks() {
+        int count = 0;
+        for (BlockPos pos : placedBlocks.keySet()) {
+            if (isPlaced(pos)) count++;
+        }
+        return count;
+    }
+
     public void markFailed() {
         failed = true;
     }
@@ -411,8 +436,8 @@ public class ReplenishManager {
     }
 
     /**
-     * Block by block, nearest first: one {@link MineBlockTask} with pickItem mines each recorded block that is still
-     * placed and picks up its drop while mining the next. True when done.
+     * Block by block, nearest first: one {@link MineEnderBlockTask} with pickItem mines each recorded block that is
+     * still placed and picks up its drop while mining the next. True when done.
      */
     private boolean clearAllPlacedBlock() {
         if (cleanupTask == null) {
@@ -422,7 +447,7 @@ public class ReplenishManager {
             }
             remaining.sort(
                     Comparator.comparingDouble(pos -> mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos))));
-            cleanupTask = new MineBlockTask(() -> remaining, true);
+            cleanupTask = new MineEnderBlockTask(() -> remaining, true);
         }
         return cleanupTask.onTick(this);
     }
@@ -432,6 +457,19 @@ public class ReplenishManager {
     /** Replenishes the backpack to the total counts of {@code stacks} (merged by {@link ReplenishTemplate}). */
     public static Task replenishItem(List<ItemStack> stacks) {
         return new ReplenishTask(stacks);
+    }
+
+    /**
+     * Replenishes the backpack to the given count per {@link ReplenishTemplate}; components outside the template
+     * (e.g. custom_data added by a protocol translator) do not matter.
+     */
+    public static Task replenishItem(Map<ReplenishTemplate, Integer> counts) {
+        return new ReplenishTask(counts);
+    }
+
+    /** Replenishes the backpack to {@code count} items matching {@code template}. */
+    public static Task replenishItem(ReplenishTemplate template, int count) {
+        return new ReplenishTask(Map.of(template, count));
     }
 
     /** Gets at least one item matching {@code predicate} into the backpack. */
@@ -451,9 +489,13 @@ public class ReplenishManager {
                 () -> findBackpackSlot(stack -> isShulkerBox(stack) && predicate.test(stack)));
     }
 
-    /** Opens a nearby ender chest or places one; a placed one is mined at the end. */
+    /**
+     * Opens a nearby ender chest or places one; a placed one is mined at the end. Tries up to
+     * {@value #ENDER_CHEST_OPEN_ATTEMPTS} opens; after that the handler is null (treated as an exhausted ender chest).
+     */
     public static OpenScreenTask openEnderChest() {
-        return OpenScreenTask.placeOrOpen(ReplenishManager::enderChestManager);
+        return OpenScreenTask.placeOrOpen(ReplenishManager::enderChestManager)
+                .withMaxAttempts(ENDER_CHEST_OPEN_ATTEMPTS);
     }
 
     /** Stores backpack items matching {@code predicate} into shulker boxes as far as they fit. */
@@ -591,16 +633,48 @@ public class ReplenishManager {
         return manager != null && (manager.searchBlocks().findAny().isPresent() || manager.hasPlaceItem(null));
     }
 
-    public static boolean withinReach(@Nullable BlockPos pos) {
+    /**
+     * Whether {@code pos} is within InteractExtra's interaction range (the same check ContainerPlaceManager uses), not
+     * the raw block reach attribute.
+     */
+    public static boolean withinRange(@Nullable BlockPos pos) {
         return pos != null
                 && mc.player != null
-                && mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= REACH * REACH;
+                && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), pos);
     }
 
-    /** Goal near {@code pos} while it is out of reach; null when within reach or unknown. */
+    /** Goal near {@code pos}, or null when the target is unknown. */
     @Nullable
     public static IPathGoal goalNear(@Nullable BlockPos pos) {
-        return pos == null || withinReach(pos) ? null : PathingSchedular.pathToOrNearStopGoal(pos, 1.5D);
+        return pos == null ? null : PathingSchedular.pathToOrNearStopGoal(pos, APPROACH_DISTANCE);
+    }
+
+    /**
+     * Range check plus walking for one target, call every tick the target is needed. Returns whether the target is
+     * within range now. A target out of range starts a walk (goalNear) that keeps going while the same target is passed
+     * every tick, also after it came into range, so the caller acts as soon as it is in range without waiting for the
+     * walk to end. The walk stops in the tick the target is no longer passed (target done) or another target is passed.
+     */
+    public boolean approach(@Nullable BlockPos pos) {
+        if (pos == null) return false;
+        approachTouched = true;
+        boolean inRange = withinRange(pos);
+        if (!pos.equals(approachTarget)) {
+            if (inRange) {
+                approachTarget = null;
+                return true;
+            }
+            approachTarget = pos.immutable();
+        }
+        submitGoal(goalNear(pos));
+        return inRange;
+    }
+
+    /** Ends the walk of approach() at once (e.g. the approached block was mined). */
+    public void stopApproach() {
+        approachTarget = null;
+        goal = null;
+        pathingSchedular.disable();
     }
 
     public static int findBackpackSlot(Predicate<ItemStack> predicate) {
@@ -608,6 +682,15 @@ public class ReplenishManager {
             if (predicate.test(mc.player.getInventory().getItem(i))) return i;
         }
         return -1;
+    }
+
+    /** Empty backpack slots (main inventory and hotbar). */
+    public static int countEmptySlots() {
+        int count = 0;
+        for (int i = 0; i < INVENTORY_SIZE; i++) {
+            if (mc.player.getInventory().getItem(i).isEmpty()) count++;
+        }
+        return count;
     }
 
     public static int indexOfStack(ItemStack stack) {

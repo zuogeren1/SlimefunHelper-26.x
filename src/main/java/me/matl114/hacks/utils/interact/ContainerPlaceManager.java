@@ -8,6 +8,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import lombok.val;
@@ -19,6 +20,7 @@ import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.move.PlayerInputManager;
 import me.matl114.hacks.utils.InteractUtils;
 import me.matl114.hacks.utils.player.InteractResult;
+import me.matl114.hacks.utils.tasks.CounterExecutor;
 import me.matl114.managers.Tasks;
 import me.matl114.utils.Debug;
 import me.matl114.utils.ScreenUtils;
@@ -29,6 +31,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -53,6 +56,13 @@ import net.minecraft.world.phys.Vec3;
  * {@code Tasks.scheduleDelayed(..., 0)}.
  */
 public abstract class ContainerPlaceManager {
+    /**
+     * Ticks a sent interaction may wait for its ack before an off-hand item use is sent. The server acks that use's
+     * newer sequence, and an ack covers every lower sequence, so an interaction the server dropped without an ack
+     * (e.g. out of range) still ends.
+     */
+    private static final int ACK_NUDGE_TICKS = 30;
+
     protected final Minecraft mc = Minecraft.getInstance();
     private final Deque<Request> queue = new ArrayDeque<>();
     private Request active;
@@ -68,6 +78,8 @@ public abstract class ContainerPlaceManager {
         private BlockHitResult placeHit;
         private final Slot itemSlot;
         private final boolean openSameTick;
+        // positions this target may place at or open an existing container at; checked again before each packet
+        private final Predicate<BlockPos> posFilter;
         private final Consumer<BlockPos> postPlace;
         private final Consumer<BlockPos> postInteract;
         private final Consumer<AbstractContainerMenu> postOpen;
@@ -83,12 +95,14 @@ public abstract class ContainerPlaceManager {
                 @Nullable BlockPos pos,
                 @Nullable Slot itemSlot,
                 boolean openSameTick,
+                @Nullable Predicate<BlockPos> posFilter,
                 @Nullable Consumer<BlockPos> postPlace,
                 @Nullable Consumer<BlockPos> postInteract,
                 @Nullable Consumer<AbstractContainerMenu> postOpen) {
             this.pos = pos;
             this.itemSlot = itemSlot;
             this.openSameTick = openSameTick;
+            this.posFilter = posFilter == null ? p -> true : posFilter;
             this.postPlace = postPlace;
             this.postInteract = postInteract;
             this.postOpen = postOpen;
@@ -106,6 +120,8 @@ public abstract class ContainerPlaceManager {
         private boolean sending;
         private int lowSeq = -1;
         private int highSeq = -1;
+        // ticks waited for the ack since the interaction was sent or since the last off-hand use
+        private final CounterExecutor ackWait = new CounterExecutor();
         // open request: token of its sent interaction, shared with ContainerPlaceManager.waitingOpenToken
         private Object openToken;
 
@@ -132,7 +148,8 @@ public abstract class ContainerPlaceManager {
             @Nullable BlockPos pos,
             @Nullable Consumer<BlockPos> postInteract,
             @Nullable Consumer<AbstractContainerMenu> postOpen) {
-        Target target = new Target(pos == null ? null : pos.immutable(), null, false, null, postInteract, postOpen);
+        Target target =
+                new Target(pos == null ? null : pos.immutable(), null, false, null, null, postInteract, postOpen);
         target.existing = true;
         if (pos == null) {
             failTarget(target);
@@ -147,7 +164,21 @@ public abstract class ContainerPlaceManager {
             @Nullable Consumer<BlockPos> postPlace,
             @Nullable Consumer<BlockPos> postInteract,
             @Nullable Consumer<AbstractContainerMenu> postOpen) {
-        Target target = new Target(null, itemSlot, openSameTick, postPlace, postInteract, postOpen);
+        requestPlace(itemSlot, openSameTick, null, postPlace, postInteract, postOpen);
+    }
+
+    /**
+     * Like {@link #requestPlace(Slot, boolean, Consumer, Consumer, Consumer)}, placing only at a position accepted
+     * by {@code posFilter} (in addition to the interaction range); the target fails when none is.
+     */
+    public void requestPlace(
+            @Nullable Slot itemSlot,
+            boolean openSameTick,
+            @Nullable Predicate<BlockPos> posFilter,
+            @Nullable Consumer<BlockPos> postPlace,
+            @Nullable Consumer<BlockPos> postInteract,
+            @Nullable Consumer<AbstractContainerMenu> postOpen) {
+        Target target = new Target(null, itemSlot, openSameTick, posFilter, postPlace, postInteract, postOpen);
         queue.addLast(new Request(target, true, false));
         queue.addLast(new Request(target, false, false));
     }
@@ -157,7 +188,20 @@ public abstract class ContainerPlaceManager {
             @Nullable Consumer<BlockPos> postPlace,
             @Nullable Consumer<BlockPos> postInteract,
             @Nullable Consumer<AbstractContainerMenu> postOpen) {
-        Target target = new Target(null, null, openSameTick, postPlace, postInteract, postOpen);
+        placeOrOpen(openSameTick, null, postPlace, postInteract, postOpen);
+    }
+
+    /**
+     * Like {@link #placeOrOpen(boolean, Consumer, Consumer, Consumer)}, opening an existing container or placing
+     * only at a position accepted by {@code posFilter} (in addition to the interaction range).
+     */
+    public void placeOrOpen(
+            boolean openSameTick,
+            @Nullable Predicate<BlockPos> posFilter,
+            @Nullable Consumer<BlockPos> postPlace,
+            @Nullable Consumer<BlockPos> postInteract,
+            @Nullable Consumer<AbstractContainerMenu> postOpen) {
+        Target target = new Target(null, null, openSameTick, posFilter, postPlace, postInteract, postOpen);
         queue.addLast(new Request(target, true, true));
         queue.addLast(new Request(target, false, false));
     }
@@ -195,7 +239,13 @@ public abstract class ContainerPlaceManager {
                             && val <= request.highSeq
                             && Objects.equals(useItem.hitResult().getBlockPos(), request.finalHitResult.getBlockPos())
                             && Objects.equals(useItem.hitResult().getDirection(), request.finalHitResult.getDirection());
-                })) return;
+                })) {
+                    // no ack for too long: an off-hand item use gets a newer sequence acked, which also acks this
+                    // one (the awaited range stays as it is)
+                    request.ackWait.countdown(
+                            ACK_NUDGE_TICKS, () -> InteractionTasks.interactItem(InteractionHand.OFF_HAND, true, false));
+                    return;
+                }
                 onAck(request);
             } else if (request.place) {
                 if ((!someBusy || !request.target.openSameTick)
@@ -231,7 +281,8 @@ public abstract class ContainerPlaceManager {
         Target target = request.target;
         if (target.pos == null) {
             if (request.openExisting) {
-                BlockPos existing = searchBlocks().findFirst().orElse(null);
+                BlockPos existing =
+                        searchBlocks().filter(target.posFilter).findFirst().orElse(null);
                 if (existing != null) {
                     target.pos = existing.immutable();
                     target.existing = true;
@@ -239,8 +290,12 @@ public abstract class ContainerPlaceManager {
                     return;
                 }
             }
-            Pair<BlockPos, BlockHitResult> placement =
-                    hasPlaceItem(target.itemSlot) ? searchPlaces().findFirst().orElse(null) : null;
+            Pair<BlockPos, BlockHitResult> placement = hasPlaceItem(target.itemSlot)
+                    ? searchPlaces()
+                            .filter(pair -> target.posFilter.test(pair.getFirst()))
+                            .findFirst()
+                            .orElse(null)
+                    : null;
             if (placement == null) {
                 fail(request);
                 return;
@@ -252,6 +307,7 @@ public abstract class ContainerPlaceManager {
         BlockState targetState = getBlockPlacement(hit);
         if (!InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), target.pos)
                 || !InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), hit.getBlockPos())
+                || !target.posFilter.test(target.pos)
                 || targetState == null) {
             fail(request);
             return;
@@ -287,6 +343,7 @@ public abstract class ContainerPlaceManager {
     private void tryOpen(Request request) {
         Target target = request.target;
         if (!InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), target.pos)
+                || !target.posFilter.test(target.pos)
                 || !isContainerBlock(target.pos)
                 || !canOpen(target.pos, mc.level.getBlockState(target.pos))) {
             fail(request);

@@ -119,7 +119,7 @@ public class InfMiner extends BaseModule {
 
     private TimerExecutor lastInvOperationWhileMining = new TimerExecutor();
     private List<Block> activeTargets = List.of();
-    private MiningTargets miningTargets = new MiningTargets(Set.of(), Set.of());
+    private MiningTargets miningTargets = new MiningTargets(Set.of());
     private Integer previousMinY;
     private MinerSupply supplyTask;
     private boolean supplyNeedsRestore;
@@ -148,6 +148,9 @@ public class InfMiner extends BaseModule {
             .build();
     public final NBTRef<EntrySet<Item>> whiteListedBlock = builder(
                     mining.add("white-listed-block"), EntrySet.<Item>parameter())
+            .defaultValue(new EntrySet<>(BuiltInRegistries.ITEM, List.of()))
+            .build();
+    public final NBTRef<EntrySet<Item>> specialDrops = builder(mining.add("special-drops"), EntrySet.<Item>parameter())
             .defaultValue(new EntrySet<>(BuiltInRegistries.ITEM, List.of()))
             .build();
     public final FlagRef silkTouch =
@@ -646,7 +649,7 @@ public class InfMiner extends BaseModule {
     }
 
     private void updateMiningTargets(List<Block> targets) {
-        miningTargets = MiningTargets.from(targets, extraMineTarge.get().list());
+        miningTargets = MiningTargets.from(targets);
         if (!activeTargets.equals(targets)) {
             BaritoneHooks.getInstance().stopMine();
             activeTargets = targets;
@@ -678,18 +681,17 @@ public class InfMiner extends BaseModule {
         }
     }
 
-    private record MiningTargets(Set<OreType> oreTypes, Set<Block> extraBlocks) {
-        private static MiningTargets from(List<Block> targets, List<Block> configuredExtraBlocks) {
+    private record MiningTargets(Set<OreType> oreTypes) {
+        private static MiningTargets from(List<Block> targets) {
             Set<OreType> types = new java.util.HashSet<>();
             for (Block block : targets) {
                 OreType.forBlock(block).ifPresent(types::add);
             }
-            return new MiningTargets(Set.copyOf(types), Set.copyOf(configuredExtraBlocks));
+            return new MiningTargets(Set.copyOf(types));
         }
 
         public boolean isWhiteListed(Item item) {
-            return oreTypes.stream().anyMatch(type -> type.relative(item))
-                    || extraBlocks.stream().anyMatch(block -> block.asItem() == item);
+            return oreTypes.stream().anyMatch(type -> type.relative(item));
         }
     }
 
@@ -1443,7 +1445,8 @@ public class InfMiner extends BaseModule {
                 return false;
             }
             return isAlwaysStorableResource(miner, stack)
-                    || (!isPickaxe(stack)
+                    || (!miner.whiteListedBlock.get().test(stack.getItem())
+                            && !isPickaxe(stack)
                             && stack.get(DataComponents.FOOD) == null
                             && !isUtilityBlock(stack)
                             && !stack.is(Items.EXPERIENCE_BOTTLE)
@@ -1467,8 +1470,7 @@ public class InfMiner extends BaseModule {
         private static boolean isAlwaysStorableResource(InfMiner miner, ItemStack stack) {
             return !stack.isEmpty()
                     && (OreType.forItem(stack.getItem()).isPresent()
-                            || miner.extraMineTarge.get().list().stream()
-                                    .anyMatch(block -> block.asItem() == stack.getItem()));
+                            || miner.specialDrops.get().test(stack.getItem()));
         }
 
         /** A damaged Mending pickaxe: the tools XP bottles repair. */
@@ -1479,7 +1481,8 @@ public class InfMiner extends BaseModule {
         private static boolean isDiscardableJunk(
                 InfMiner miner, ItemStack stack, List<Block> base, List<Block> active) {
             if (stack.isEmpty()) return false;
-            if (miner.whiteListedBlock.get().test(stack.getItem())) return false;
+            if (miner.whiteListedBlock.get().test(stack.getItem())
+                    || miner.specialDrops.get().test(stack.getItem())) return false;
             if (OreType.DIAMOND.relative(stack.getItem()) || OreType.NETHERITE.relative(stack.getItem())) return false;
             if (isDropOf(stack, base)) return false;
             if (miner.miningTargets.isWhiteListed(stack.getItem())) return false;
@@ -1738,11 +1741,12 @@ public class InfMiner extends BaseModule {
             }
             Item item = stack.getItem();
             for (Block block : blocks) {
+                // Only ore blocks have expected drops; extra mine targets' item forms are not kept implicitly.
                 if (block != null
-                        && (block.asItem() == item
-                                || OreType.forBlock(block)
-                                        .map(type -> type.potentialDrops().contains(item))
-                                        .orElse(false))) {
+                        && OreType.forBlock(block)
+                                .map(type -> block.asItem() == item
+                                        || type.potentialDrops().contains(item))
+                                .orElse(false)) {
                     return true;
                 }
             }

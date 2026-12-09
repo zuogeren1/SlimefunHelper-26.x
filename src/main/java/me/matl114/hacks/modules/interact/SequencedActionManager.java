@@ -295,6 +295,14 @@ public class SequencedActionManager extends BaseModule {
         return blockBreakSequences.stream().anyMatch(s -> bp.test(s.index(), s.val()));
     }
 
+    /** Whether a START_DESTROY_BLOCK or STOP_DESTROY_BLOCK packet of {@code pos} still waits for its ack. */
+    public boolean isWaitingBlockAction(BlockPos pos) {
+        return blockBreakSequences.stream()
+                .anyMatch(
+                        s -> (s.val().stage() == BlockBreak.Stage.PRE || s.val().stage() == BlockBreak.Stage.POST)
+                                && Objects.equals(pos, s.val().blockPos()));
+    }
+
     public boolean isWaitingBlockBreakResponse(BlockPos pos) {
         return blockBreakSequences.stream()
                 .anyMatch(s -> Objects.equals(pos, s.val().blockPos()));

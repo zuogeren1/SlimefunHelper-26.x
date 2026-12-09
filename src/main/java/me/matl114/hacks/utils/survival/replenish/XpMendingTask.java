@@ -1,8 +1,10 @@
 package me.matl114.hacks.utils.survival.replenish;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
+import me.matl114.hacks.utils.inventory.ReplenishTemplate;
 import me.matl114.hacks.utils.survival.MendingManager;
 import me.matl114.hacks.utils.survival.ReplenishManager;
 import me.matl114.utils.InventoryUtils;
@@ -10,10 +12,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * Repeatedly finds XP bottles and mends the matching tools while the estimated XP need decreases, then stores the
- * leftover bottles back into boxes. Skipped when nothing needs mending.
+ * Repeatedly replenishes XP bottles and mends the matching tools while the estimated XP need decreases, then stores
+ * the leftover bottles back into boxes. Skipped when nothing needs mending. Bottles are matched by
+ * {@link ReplenishTemplate}, so extra components such as custom_data do not matter.
  */
 public class XpMendingTask extends TaskList {
+    public static final ReplenishTemplate EXPERIENCE_BOTTLE = ReplenishTemplate.of(Items.EXPERIENCE_BOTTLE);
     private final Predicate<ItemStack> tools;
     private final MendingManager mendingManager = new MendingManager();
     private boolean planned;
@@ -44,7 +48,7 @@ public class XpMendingTask extends TaskList {
         int currentXp = MendingManager.calculateXPCount(tools);
         if (currentXp == 0 || currentXp >= previousXp) {
             storing = true;
-            setTasks(new StoreItemTask(stack -> stack.is(Items.EXPERIENCE_BOTTLE)));
+            setTasks(new StoreItemTask(EXPERIENCE_BOTTLE::match));
         } else {
             previousXp = currentXp;
             planMendingRound();
@@ -54,9 +58,7 @@ public class XpMendingTask extends TaskList {
 
     private void planMendingRound() {
         setTasks(
-                new FindItemTask(
-                        stack -> stack.is(Items.EXPERIENCE_BOTTLE),
-                        () -> MendingManager.requiredBottlesForSupply(tools)),
+                new ReplenishTask(Map.of(EXPERIENCE_BOTTLE, MendingManager.requiredBottlesForSupply(tools))),
                 new MendTask());
     }
 

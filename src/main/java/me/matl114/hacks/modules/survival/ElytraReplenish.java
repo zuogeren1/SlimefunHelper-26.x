@@ -11,6 +11,7 @@ import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.move.ElytraExtra;
+import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.survival.ElytraReplenishManager;
 import me.matl114.hooks.BaritoneHooks;
 import me.matl114.hooks.impl.baritone.BaritoneFuture;
@@ -18,6 +19,8 @@ import me.matl114.hooks.impl.baritone.BaritoneLanding;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.IntRef;
+import me.matl114.managers.config.KeyBindRef;
+import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.InventoryUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -57,6 +60,33 @@ public class ElytraReplenish extends BaseModule {
     public void onDisableModule() {
         super.onDisableModule();
         manager.cancel(new CancellationException("Elytra replenish disabled"));
+    }
+
+    /** Starts a replenish run at once (no Baritone landing needed); the module must be enabled to tick it. */
+    public final KeyBindRef manualReplenish = hotkey(root.add("manual-replenish-hotkey"), new MultiKeyBind())
+            .registerHotkey(HotKeyUtils.wrapAsHandler(this::onManualReplenish))
+            .build();
+
+    private boolean onManualReplenish() {
+        if (checkNull() || !enable.get() || manager.isReplenishing()) {
+            return false;
+        }
+        manager.start(() -> true, totemThreshold.get()).whenComplete((v, error) -> onManualReplenishDone(error));
+        logI18N("message.module.elytra-replenish.manual-start");
+        return true;
+    }
+
+    private void onManualReplenishDone(@Nullable Throwable error) {
+        if (error instanceof CompletionException completionException) {
+            error = completionException.getCause();
+        }
+        if (error instanceof CancellationException) {
+            return;
+        }
+        logI18N(
+                error == null
+                        ? "message.module.elytra-replenish.manual-complete"
+                        : "message.module.elytra-replenish.failed");
     }
 
     public void onPreTick(Event<Void> event) {

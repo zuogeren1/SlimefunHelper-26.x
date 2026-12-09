@@ -79,6 +79,8 @@ public class MendingManager {
     private int orbCountStableTicks;
     private int topUpRounds;
     private ItemStack mainHandTarget;
+    // swaps the damaged non-target Mending item parked out of the off hand back; null when nothing is parked
+    private Runnable offHandRestore;
 
     public State getState() {
         return state;
@@ -107,6 +109,7 @@ public class MendingManager {
         orbCountStableTicks = 0;
         topUpRounds = 0;
         mainHandTarget = null;
+        offHandRestore = null;
         skipped.clear();
         originalSelectedSlot = InventoryUtils.getSelectedSlot();
         future = new CompletableFuture<>();
@@ -121,6 +124,7 @@ public class MendingManager {
 
         if (mc.player != null) {
             InventoryUtils.setSelectedSlot(originalSelectedSlot);
+            restoreOffHand();
         }
         state = State.IDLE;
         future.completeExceptionally(new CancellationException("Mending repair cancelled."));
@@ -143,24 +147,26 @@ public class MendingManager {
     }
 
     private void prepare() {
+        if (!clearOffHand()) {
+            return;
+        }
         Inventory inventory = mc.player.getInventory();
+        // main-hand candidates: targets outside the equipment slots (the off hand and armor are repaired in place)
         List<Target> targets = new ArrayList<>();
         for (int index = 0; index < Inventory.INVENTORY_SIZE; index++) {
             addTarget(targets, index, inventory.getItem(index));
         }
-        addTarget(targets, Inventory.SLOT_OFFHAND, inventory.getItem(Inventory.SLOT_OFFHAND));
         targets.sort(Comparator.comparingInt(target -> remainingDurability(target.stack())));
 
-        boolean armorNeedsRepair = false;
+        boolean equippedNeedsRepair = isActiveTarget(inventory.getItem(Inventory.SLOT_OFFHAND));
         for (EquipmentSlot slot :
                 List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) {
-            ItemStack stack = mc.player.getItemBySlot(slot);
-            if (isTarget(stack) && !skipped.contains(stack)) {
-                armorNeedsRepair = true;
+            if (isActiveTarget(mc.player.getItemBySlot(slot))) {
+                equippedNeedsRepair = true;
                 break;
             }
         }
-        if (targets.isEmpty() && !armorNeedsRepair) {
+        if (targets.isEmpty() && !equippedNeedsRepair) {
             state = State.RESTORE;
             return;
         }
@@ -179,6 +185,8 @@ public class MendingManager {
                 return;
             }
             mainHandTarget = target.stack();
+        } else if (!holdUnrepairable()) {
+            return;
         }
 
         topUpRounds = 0;
@@ -187,8 +195,91 @@ public class MendingManager {
     }
 
     private void addTarget(List<Target> targets, int index, ItemStack stack) {
-        if (isTarget(stack) && !skipped.contains(stack)) {
+        if (isActiveTarget(stack)) {
             targets.add(new Target(index, stack));
+        }
+    }
+
+    /** A target not given up on yet. */
+    private boolean isActiveTarget(ItemStack stack) {
+        return isTarget(stack) && !skipped.contains(stack);
+    }
+
+    /** Mending cannot put XP into it: not a Mending item, or not damaged (empty included). */
+    private static boolean isUnrepairable(ItemStack stack) {
+        return !isMendingItem(stack) || !stack.isDamaged();
+    }
+
+    /**
+     * No target is left for the main hand: holds a slot Mending cannot repair, so the XP does not go into another
+     * item. Prefers the selected slot, then an empty hotbar slot, then another hotbar slot, otherwise swaps such a
+     * stack in from the main inventory. Returns false when a swap could not be sent (retried next tick).
+     */
+    private boolean holdUnrepairable() {
+        Inventory inventory = mc.player.getInventory();
+        int selected = InventoryUtils.getSelectedSlot();
+        if (isUnrepairable(inventory.getItem(selected))) {
+            return true;
+        }
+        int hotbar = findUnrepairable(0, Inventory.getSelectionSize());
+        if (hotbar >= 0) {
+            InventoryUtils.setSelectedSlot(hotbar);
+            return true;
+        }
+        int main = findUnrepairable(Inventory.getSelectionSize(), Inventory.INVENTORY_SIZE);
+        // every slot holds a damaged Mending item: nothing to switch to
+        return main < 0 || InvExtra.INSTANCE.swapInventoryIndexes(main, selected) != null;
+    }
+
+    /** An empty slot in [from, to), otherwise one Mending cannot repair that holds no XP bottles; -1 when none. */
+    private static int findUnrepairable(int from, int to) {
+        Inventory inventory = mc.player.getInventory();
+        int other = -1;
+        for (int index = from; index < to; index++) {
+            ItemStack stack = inventory.getItem(index);
+            if (stack.isEmpty()) {
+                return index;
+            }
+            if (other < 0 && isUnrepairable(stack) && !stack.is(Items.EXPERIENCE_BOTTLE)) {
+                other = index;
+            }
+        }
+        return other;
+    }
+
+    /**
+     * Keeps the off hand from taking XP: a damaged Mending item there that is not an active target is parked in the
+     * main inventory (an empty slot first) and put back by {@link #restoreOffHand()}. A target stays and is repaired
+     * in place. Returns false when the swap could not be sent (retried next tick).
+     */
+    private boolean clearOffHand() {
+        ItemStack offHand = mc.player.getInventory().getItem(Inventory.SLOT_OFFHAND);
+        if (offHandRestore != null || isUnrepairable(offHand) || isActiveTarget(offHand)) {
+            return true;
+        }
+        int slot = findUnrepairable(Inventory.getSelectionSize(), Inventory.INVENTORY_SIZE);
+        if (slot < 0) {
+            int hotbar = findUnrepairable(0, Inventory.getSelectionSize());
+            slot = hotbar == InventoryUtils.getSelectedSlot() ? -1 : hotbar;
+        }
+        if (slot < 0) {
+            // no slot to park it in
+            return true;
+        }
+        Runnable restore = InvExtra.INSTANCE.swapInventoryIndexes(Inventory.SLOT_OFFHAND, slot);
+        if (restore == null) {
+            return false;
+        }
+        offHandRestore = restore;
+        return true;
+    }
+
+    /** Puts the parked off-hand item back; idempotent. */
+    private void restoreOffHand() {
+        if (offHandRestore != null) {
+            Runnable restore = offHandRestore;
+            offHandRestore = null;
+            restore.run();
         }
     }
 
@@ -266,6 +357,9 @@ public class MendingManager {
             return;
         }
         if (topUpRounds < MAX_TOP_UP_ROUNDS) {
+            if (!clearOffHand()) {
+                return;
+            }
             topUpRounds++;
             bottlesToThrow = Math.min(countExperienceBottles(), Math.max(1, estimateEquippedBottles()));
             state = State.THROW;
@@ -283,6 +377,7 @@ public class MendingManager {
 
     private void restore() {
         InventoryUtils.setSelectedSlot(originalSelectedSlot);
+        restoreOffHand();
         stillDamaged = countDamagedMendingItems(filter);
         state = State.DONE;
         future.complete(new Result(repaired, stillDamaged, bottlesThrown));
@@ -404,6 +499,10 @@ public class MendingManager {
         return (xp + XP_PER_BOTTLE_EXPECTED - 1) / XP_PER_BOTTLE_EXPECTED;
     }
 
+    /**
+     * XP needed for the targets anywhere in the inventory plus every damaged Mending armor piece (worn armor takes XP
+     * and is not moved). Non-target items in either hand are not counted: the manager moves them out of the hands.
+     */
     public static int calculateXPCount(Predicate<ItemStack> filter) {
         Objects.requireNonNull(filter, "filter");
         if (mc.player == null || countDamagedMendingItems(filter) == 0) {

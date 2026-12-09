@@ -1,5 +1,12 @@
 package me.matl114.hacks.utils.survival.replenish;
 
+import static me.matl114.hacks.utils.survival.ReplenishManager.INVENTORY_SIZE;
+import static me.matl114.hacks.utils.survival.ReplenishManager.boxContents;
+import static me.matl114.hacks.utils.survival.ReplenishManager.countEmptySlots;
+import static me.matl114.hacks.utils.survival.ReplenishManager.hasRoomFor;
+import static me.matl114.hacks.utils.survival.ReplenishManager.isShulkerBox;
+import static me.matl114.hacks.utils.survival.ReplenishManager.mc;
+import static me.matl114.hacks.utils.survival.ReplenishManager.quickMove;
 import java.util.Objects;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
@@ -9,12 +16,6 @@ import me.matl114.utils.InventoryUtils;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
-import static me.matl114.hacks.utils.survival.ReplenishManager.INVENTORY_SIZE;
-import static me.matl114.hacks.utils.survival.ReplenishManager.boxContents;
-import static me.matl114.hacks.utils.survival.ReplenishManager.hasRoomFor;
-import static me.matl114.hacks.utils.survival.ReplenishManager.isShulkerBox;
-import static me.matl114.hacks.utils.survival.ReplenishManager.mc;
-import static me.matl114.hacks.utils.survival.ReplenishManager.quickMove;
 
 /**
  * Gets {@code count} items matching the predicate into the backpack: loose items from the ender chest first, then
@@ -25,7 +26,6 @@ public class FindItemTask extends ShulkerRoundTask {
     private final IntSupplier countSupplier;
     private int required = -1;
     private boolean stopAfterRound;
-    private boolean rollbackFailed;
 
     public FindItemTask(Predicate<ItemStack> predicate, IntSupplier count) {
         this.predicate = Objects.requireNonNull(predicate, "predicate");
@@ -41,12 +41,7 @@ public class FindItemTask extends ShulkerRoundTask {
         if (required < 0) {
             required = Math.max(0, countSupplier.getAsInt());
         }
-        boolean done = super.onTick(manager);
-        if (rollbackFailed) {
-            manager.markFailed();
-            rollbackFailed = false;
-        }
-        return done;
+        return super.onTick(manager);
     }
 
     @Override
@@ -80,46 +75,18 @@ public class FindItemTask extends ShulkerRoundTask {
         Container top = InventoryUtils.getTopInventory(box);
         for (int i = 0; i < top.getContainerSize(); i++) {
             int index = i;
-            int[] lastEmptySlot = {-1};
             op.submit(() -> {
                 ItemStack stack = top.getItem(index);
                 if (!matches(stack) || satisfied()) {
                     return false;
                 }
-                for (int slot = INVENTORY_SIZE - 1; slot >= 0; slot--) {
-                    if (mc.player.getInventory().getItem(slot).isEmpty()) {
-                        lastEmptySlot[0] = slot;
-                        break;
-                    }
-                }
-                if (lastEmptySlot[0] < 0) {
+                // one QUICK_MOVE fills at most one empty slot; keep the slots the placed blocks come back into
+                if (countEmptySlots() <= reservedSlots()) {
                     stopAfterRound = true;
                     return false;
                 }
                 int screenSlot = ReplenishManager.topScreenSlot(box, index);
-                boolean clicked = screenSlot >= 0 && hasRoomFor(stack) && quickMove(box, screenSlot);
-                if (!clicked) lastEmptySlot[0] = -1;
-                return clicked;
-            });
-            op.submit(() -> {
-                if (lastEmptySlot[0] < 0) return false;
-                ItemStack moved = mc.player.getInventory().getItem(lastEmptySlot[0]);
-                if (moved.isEmpty()) return false;
-                stopAfterRound = true;
-                var screenSlot = box.findSlot(mc.player.getInventory(), lastEmptySlot[0]);
-                if (screenSlot.isEmpty() || !quickMove(box, screenSlot.getAsInt())) {
-                    rollbackFailed = true;
-                    return false;
-                }
-                return true;
-            });
-            op.submit(() -> {
-                if (stopAfterRound
-                        && lastEmptySlot[0] >= 0
-                        && !mc.player.getInventory().getItem(lastEmptySlot[0]).isEmpty()) {
-                    rollbackFailed = true;
-                }
-                return false;
+                return screenSlot >= 0 && hasRoomFor(stack) && quickMove(box, screenSlot);
             });
         }
     }

@@ -5,6 +5,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import me.matl114.hacks.utils.inventory.ReplenishTemplate;
 import me.matl114.hacks.utils.survival.replenish.TaskList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
@@ -142,27 +143,37 @@ public class ElytraReplenishManager extends ReplenishManager {
         return count;
     }
 
-    private static int countFireworks(int duration) {
+    /**
+     * Plain firework rocket (no explosions) with the given flight duration; matching ignores components outside
+     * {@link ReplenishTemplate} such as custom_data.
+     */
+    public static ReplenishTemplate fireworkTemplate(int duration) {
+        ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
+        stack.set(DataComponents.FIREWORKS, new Fireworks(duration, List.of()));
+        return ReplenishTemplate.of(stack);
+    }
+
+    private static int countFireworks(ReplenishTemplate template) {
         if (mc.player == null) {
             return 0;
         }
         int count = 0;
         for (int i = 0; i < 36; i++) {
             ItemStack stack = mc.player.getInventory().getItem(i);
-            if (isFireworkDuration(stack, duration)) {
+            if (template.match(stack)) {
                 count += stack.getCount();
             }
         }
         return count;
     }
 
-    private static int countFireworkCapacity(int duration) {
+    private static int countFireworkCapacity(ReplenishTemplate template) {
         if (mc.player == null) {
             return 0;
         }
         int stacks = 0;
         for (int i = 0; i < 36; i++) {
-            if (isFireworkDuration(mc.player.getInventory().getItem(i), duration)) {
+            if (template.match(mc.player.getInventory().getItem(i))) {
                 stacks++;
             }
         }
@@ -183,14 +194,6 @@ public class ElytraReplenishManager extends ReplenishManager {
         return count;
     }
 
-    private static boolean isFireworkDuration(ItemStack stack, int duration) {
-        if (!stack.is(Items.FIREWORK_ROCKET)) {
-            return false;
-        }
-        Fireworks component = stack.get(DataComponents.FIREWORKS);
-        return component != null && component.flightDuration() == duration;
-    }
-
     private static final class FireworkSupplyTask extends TaskList {
         private int duration = 3;
         private int beforeCount;
@@ -198,23 +201,21 @@ public class ElytraReplenishManager extends ReplenishManager {
 
         @Override
         public boolean onTick(ReplenishManager manager) {
+            ReplenishTemplate template = fireworkTemplate(duration);
             if (!stepStarted) {
-                int currentCount = countFireworks(duration);
-                int requestedCount = countFireworkCapacity(duration);
+                int currentCount = countFireworks(template);
+                int requestedCount = countFireworkCapacity(template);
                 if (requestedCount <= currentCount) {
                     return true;
                 }
                 beforeCount = currentCount;
                 stepStarted = true;
-                int requested = requestedCount;
-                int currentDuration = duration;
-                setTasks(ReplenishManager.findItem(
-                        stack -> isFireworkDuration(stack, currentDuration), () -> requested));
+                setTasks(ReplenishManager.replenishItem(template, requestedCount));
             }
             if (!super.onTick(manager)) {
                 return false;
             }
-            if (countFireworks(duration) > beforeCount || duration == 1) {
+            if (countFireworks(template) > beforeCount || duration == 1) {
                 if (countFireworks() == 0) {
                     manager.markFailed();
                 }
