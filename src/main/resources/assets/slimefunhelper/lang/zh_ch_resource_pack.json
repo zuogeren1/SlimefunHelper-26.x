@@ -376,5 +376,13 @@
 	"widget.click-gui.module-name.Survival.FeatureLabel": "地物标点",
 	"module-toggle.survival-interact-utils.pearl-bot.enable": "珍珠机器人",
 	"configenum.xray-fluid-opacity.none": "无",
-	"module-toggle.xray.enable": "透视"
+	"module-toggle.xray.enable": "透视",
+	"text-fonts.font-style": "字体样式",
+	"text-fonts.font-type": "资源包字体",
+	"widget.click-gui.module-name.Move.FireworkExtra": "烟花扩展",
+	"widget.click-gui.module-name.Move.FireworkExtra.tooltips": "配置烟花相关参数",
+	"widget.click-gui.module-name.Resource.ModelExtra": "模型扩展",
+	"widget.click-gui.module-name.Resource.CustomTextures": "自定义材质加载",
+	"widget.click-gui.module-name.Resource.NewStyleModel": "新风格物品模型",
+	"widget.click-gui.module-name.Resource.SlimefunModels": "粘液模型替换"
 }
