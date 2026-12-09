@@ -60,15 +60,23 @@ public class RemoteCommand extends BaseModule {
     private static final StringFormat DEFAULT_SEND_FORMAT =
             new StringFormat(List.of("target", "command"), "/minecraft:msg {target} {command}");
 
-    private static final Data DEFAULT_DATA = new Data(true, false, true, List.of(), List.of());
+    private static final Data DEFAULT_DATA = new Data(true, false, true, List.of(), List.of(), List.of());
 
-    private static final List<String> CONFIG_KEYS =
-            List.of("allow-control", "auto-control", "whitelist-enabled", "allowed-controller-ids", "controlled-ids");
+    private static final List<String> CONFIG_KEYS = List.of(
+            "allow-control",
+            "auto-control",
+            "whitelist-enabled",
+            "allowed-controller-ids",
+            "controlled-ids",
+            "cooperator");
 
     private static final Codec<Data> CONFIG_CODEC = RecordCodecBuilder.create(instance -> instance.group(
-                    Codec.STRING.optionalFieldOf("role").forGetter(data -> Optional.<String>empty()),
-                    Codec.BOOL.optionalFieldOf("allow-control").forGetter(data -> Optional.of(data.allowControl())),
-                    Codec.BOOL.optionalFieldOf("auto-control").forGetter(data -> Optional.of(data.autoControl())),
+                    Codec.BOOL
+                            .optionalFieldOf("allow-control", DEFAULT_DATA.allowControl())
+                            .forGetter(Data::allowControl),
+                    Codec.BOOL
+                            .optionalFieldOf("auto-control", DEFAULT_DATA.autoControl())
+                            .forGetter(Data::autoControl),
                     Codec.BOOL
                             .optionalFieldOf("whitelist-enabled", DEFAULT_DATA.whitelistEnabled())
                             .forGetter(Data::whitelistEnabled),
@@ -79,54 +87,24 @@ public class RemoteCommand extends BaseModule {
                     Codec.STRING
                             .listOf()
                             .optionalFieldOf("controlled-ids", DEFAULT_DATA.controlledIds())
-                            .forGetter(Data::controlledIds))
-            .apply(
-                    instance,
-                    (legacyRole, allowControl, autoControl, whitelistEnabled, allowedControllerIds, controlledIds) ->
-                            new Data(
-                                    allowControl.orElseGet(() ->
-                                            legacyRole.map("CONTROLLED"::equals).orElse(true)),
-                                    autoControl.orElseGet(() ->
-                                            legacyRole.map("CONTROLLER"::equals).orElse(false)),
-                                    whitelistEnabled,
-                                    allowedControllerIds,
-                                    controlledIds)));
-
-    private static final Codec<LegacySettings> LEGACY_SETTINGS_CODEC =
-            RecordCodecBuilder.create(instance -> instance.group(
-                            StringFormat.TYPE
-                                    .typeCodec()
-                                    .optionalFieldOf("send-format", DEFAULT_SEND_FORMAT)
-                                    .forGetter(LegacySettings::sendFormat),
-                            Codec.STRING
-                                    .optionalFieldOf("command-prefix", "/!!")
-                                    .forGetter(LegacySettings::commandPrefix),
-                            Codec.INT
-                                    .optionalFieldOf("send-interval-ticks", 20)
-                                    .forGetter(LegacySettings::sendIntervalTicks),
-                            Codec.STRING
-                                    .listOf()
-                                    .optionalFieldOf("temporary-friends", List.of())
-                                    .forGetter(LegacySettings::temporaryFriends))
-                    .apply(instance, LegacySettings::new));
+                            .forGetter(Data::controlledIds),
+                    Codec.STRING
+                            .listOf()
+                            .optionalFieldOf("cooperator", DEFAULT_DATA.cooperator())
+                            .forGetter(Data::cooperator))
+            .apply(instance, Data::new));
 
     private final FileStorage fileStorage = FileManager.getInstance().getInternalStorage("remote-command.nbt");
-    private final LegacySettings legacySettings = fileStorage.read(
-            LEGACY_SETTINGS_CODEC, () -> new LegacySettings(DEFAULT_SEND_FORMAT, "/!!", 20, List.of()));
-
     public final ModulePath root = makePath(Configs.CHAT_CONFIG, "remote-command");
     public final NBTRef<StringFormat> sendFormat = builder(root.add("send-format"), StringFormat.class)
-            .defaultValue(legacySettings.sendFormat())
+            .defaultValue(DEFAULT_SEND_FORMAT)
             .build();
     public final StringRef commandPrefix = builder(root.add("command-prefix"), StringRef.TYPE)
-            .defaultValue(legacySettings.commandPrefix())
+            .defaultValue("/!!")
             .build();
     public final IntRef sendIntervalTicks = builder(root.add("send-interval-ticks"), IntRef.TYPE)
-            .defaultValue(Math.max(1, legacySettings.sendIntervalTicks()))
+            .defaultValue(20)
             .validator(ticks -> ticks > 0)
-            .build();
-    public final ListRef cooperator = builder(root.add("cooperator"), ListRef.TYPE)
-            .defaultValue(legacySettings.temporaryFriends())
             .build();
 
     private Data data = fileStorage.read(CONFIG_CODEC, () -> DEFAULT_DATA);
@@ -239,7 +217,7 @@ public class RemoteCommand extends BaseModule {
         if (playerName == null || playerName.isBlank()) {
             return false;
         }
-        return containsPlayerName(cooperator.get(), playerName)
+        return containsPlayerName(data.cooperator(), playerName)
                 || (targetSelector != null && targetSelector.isFriend(playerName));
     }
 
@@ -348,20 +326,20 @@ public class RemoteCommand extends BaseModule {
     }
 
     private boolean addCooperator(String playerName) {
-        if (containsPlayerName(cooperator.get(), playerName)) {
+        if (containsPlayerName(data.cooperator(), playerName)) {
             return false;
         }
-        List<String> cooperators = new ArrayList<>(cooperator.get());
+        List<String> cooperators = new ArrayList<>(data.cooperator());
         cooperators.add(playerName);
-        cooperator.set(List.copyOf(cooperators));
+        updateConfig("cooperator", cooperators);
         return true;
     }
 
     private boolean removeCooperator(String playerName) {
-        List<String> cooperators = new ArrayList<>(cooperator.get());
+        List<String> cooperators = new ArrayList<>(data.cooperator());
         boolean removed = cooperators.removeIf(name -> name.equalsIgnoreCase(playerName));
         if (removed) {
-            cooperator.set(List.copyOf(cooperators));
+            updateConfig("cooperator", cooperators);
         }
         return removed;
     }
@@ -745,6 +723,10 @@ public class RemoteCommand extends BaseModule {
         return null;
     }
 
+    private synchronized void updateConfig(String fieldName, Object value) {
+        updateConfig(MutableRecord.of(CONFIG_KEYS, data), fieldName, value);
+    }
+
     private synchronized void updateConfig(MutableRecord mutable, String fieldName, Object value) {
         mutable.replaceMap(MutableRecord.of(CONFIG_KEYS, data));
         mutable.set(fieldName, value instanceof List<?> list ? List.copyOf(list) : value);
@@ -757,10 +739,8 @@ public class RemoteCommand extends BaseModule {
             boolean autoControl,
             boolean whitelistEnabled,
             List<String> allowedControllerIds,
-            List<String> controlledIds) {}
-
-    private record LegacySettings(
-            StringFormat sendFormat, String commandPrefix, int sendIntervalTicks, List<String> temporaryFriends) {}
+            List<String> controlledIds,
+            List<String> cooperator) {}
 
     private static final class RemoteSession {
         private final int expireTick;
