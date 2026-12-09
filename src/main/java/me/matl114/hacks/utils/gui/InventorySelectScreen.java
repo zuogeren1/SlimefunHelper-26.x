@@ -14,6 +14,7 @@ import me.matl114.gui.presets.grids.GridSelectSubScreen;
 import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.RenderTasks;
 import me.matl114.hacks.modules.inv.ChestHistory;
+import me.matl114.utils.ChatUtils;
 import me.matl114.utils.InventoryUtils;
 import me.matl114.utils.ScreenUtils;
 import me.matl114.utils.config.ValueAccessor;
@@ -144,7 +145,9 @@ public class InventorySelectScreen extends GenericBackGroundScreen {
                                 value)
                         || InventoryUtils.streamInventory(screen.getInventory())
                                 .filter(i -> !i.isEmpty())
-                                .map(i -> i.getHoverName().getString().replace("§.", ""))
+                                .map(i -> ChatUtils.getDisplayedItem(i)
+                                        .getString()
+                                        .replace("§.", ""))
                                 .anyMatch(i -> FilterService.nameMatch(i, value)));
     }
 

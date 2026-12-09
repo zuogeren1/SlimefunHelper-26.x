@@ -12,6 +12,10 @@ public abstract class KeyBindingMixin implements KeyBindAccess {
     @Shadow
     private InputConstants.Key key;
 
+    public InputConstants.Key getBoundKey() {
+        return key;
+    }
+
     public void resetKeyState() {
         int code = key.getValue();
         if (key.getType() == InputConstants.Type.MOUSE) setDown(KeyCode.isMouseButtonDown(code));

@@ -7,7 +7,9 @@ import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.Map;
 import javax.annotation.Nullable;
+import me.matl114.accessors.access.KeyBindAccess;
 import me.matl114.utils.Debug;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -202,6 +204,7 @@ public class KeyCode {
         //#endif
     }
 
+    // return GLFW Keys only
     @Nullable
     public static String getNameForKey(int keyCode) {
         return MAP_KEY_TO_NAME.get(keyCode);
@@ -250,6 +253,13 @@ public class KeyCode {
 
     public static int getKeyCodeFromMouseAction(int button) {
         return button - 100;
+    }
+
+    public static int getKeyCodeFromBinding(KeyMapping keyBind) {
+        InputConstants.Key key = KeyBindAccess.of(keyBind).getBoundKey();
+        return key.getType() == InputConstants.Type.MOUSE
+                ? getKeyCodeFromMouseAction(key.getValue())
+                : key.getValue();
     }
 
     public static void init() {}

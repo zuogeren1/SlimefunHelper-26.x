@@ -28,6 +28,8 @@ import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.FormattedCharSink;
 import net.minecraft.util.Unit;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.apache.commons.lang3.mutable.MutableFloat;
@@ -657,6 +659,14 @@ public class ChatUtils {
 
     public static ClickEvent getSuggestCommand(String name) {
         return new ClickEvent.SuggestCommand(name);
+    }
+
+    public static Component getDisplayedItem(Item item) {
+        return item.getName(new ItemStack(item));
+    }
+
+    public static Component getDisplayedItem(ItemStack stack) {
+        return stack.getHoverName();
     }
 
     public static MutableComponent concatLineText(List<Component> texts) {

@@ -37,20 +37,20 @@ public class TextFont extends BaseModule {
 
     public static TextFont INSTANCE;
     public final ModulePath root = makePath(Configs.MISC_CONFIG, "text-fonts");
-    public final EnumRef<TextStyle> textStyle = builder(root.add("style"), TextStyle.class)
-            .defaultValue(TextStyle.SYSTEM)
+    public final EnumRef<TextStyle> textStyle = builder(root.add("font-style"), TextStyle.class)
+            .defaultValue(TextStyle.VANILLA)
+            .updateListener(s -> updateTextFont())
+            .build();
+
+    public final StringRef resourceFontType = builder(root.add("font-type"), StringRef.TYPE)
+            .defaultValue("minecraft:default")
+            .show(() -> textStyle.get().isIn(TextStyle.FONT))
             .updateListener(s -> updateTextFont())
             .build();
 
     public final StringRef textFontType = builder(root.add("font-name"), StringRef.TYPE)
             .defaultValue("")
             .show(() -> textStyle.get().isIn(TextStyle.SYSTEM))
-            .updateListener(s -> updateTextFont())
-            .build();
-
-    public final StringRef resourceFontType = builder(root.add("resource-font"), StringRef.TYPE)
-            .defaultValue("minecraft:default")
-            .show(() -> textStyle.get().isIn(TextStyle.FONT))
             .updateListener(s -> updateTextFont())
             .build();
 

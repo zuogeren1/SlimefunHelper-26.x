@@ -31,6 +31,7 @@ import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.config.StringRef;
 import me.matl114.managers.file.FileStorage;
+import me.matl114.utils.ChatUtils;
 import me.matl114.utils.Debug;
 import me.matl114.utils.ItemStackUtils;
 import me.matl114.utils.collections.Point;
@@ -331,7 +332,7 @@ public class RecipeDatabase extends BaseModule {
                     ItemStack rtypeIcon = slots.get(10).getItem();
                     String recipeTypeName = rtypeIcon.isEmpty()
                             ? "NULL_RECIPE"
-                            : rtypeIcon.getHoverName().getString().replace("§.", "");
+                            : ChatUtils.getDisplayedItem(rtypeIcon).getString().replace("§.", "");
                     validateRecipeType(recipeTypeName, rtypeIcon);
 
                     List<ItemStackDataWithAmount> ingredients = new ArrayList<>();
