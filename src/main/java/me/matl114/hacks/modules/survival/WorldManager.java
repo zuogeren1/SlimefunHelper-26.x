@@ -338,15 +338,31 @@ public class WorldManager extends BaseModule {
 
     public void onThrownOwnerDataUpdate(Event<Entity> data) {
         if (data.context instanceof Projectile thrown) {
-            getStatus(thrown, true).setUpdateCallback((lv) -> {
-                if (lv instanceof Projectile thrown2
-                        && EntityAccess.of(thrown2).getLivingTicks() > 250
-                        && thrown2.getOwner() instanceof Player pl) {
-                    var bc = getStatus(lv, true);
-                    var sub = NBTUtils.ensurePath(bc.getDataContainer(), KEY_PEARL_INFO);
-                    sub.put(KEY_PEARL_NAME, StringTag.valueOf(pl.getScoreboardName()));
-                    NBTUtils.putValue(sub, KEY_PEARL_UUID, pl.getUUID(), UUIDUtil.CODEC);
-                    bc.markDirty();
+            EntityStatus status = getStatus(thrown, true);
+            status.pearlStorageReady = false;
+            status.bubbleColumnStartTick = -1;
+            status.setUpdateCallback((entity) -> {
+                if (entity instanceof Projectile pearl) {
+                    if (pearl.getOwner() instanceof Player player
+                            && NBTUtils.resolve(status.getDataContainer(), KEY_PEARL_INFO, KEY_PEARL_UUID) == null) {
+                        var sub = NBTUtils.ensurePath(status.getDataContainer(), KEY_PEARL_INFO);
+                        sub.put(KEY_PEARL_NAME, StringTag.valueOf(player.getScoreboardName()));
+                        NBTUtils.putValue(sub, KEY_PEARL_UUID, player.getUUID(), UUIDUtil.CODEC);
+                        status.markDirty();
+                    }
+                    BlockPos pos = pearl.blockPosition();
+                    boolean inBubbleColumn = mc.level.getBlockState(pos).is(Blocks.BUBBLE_COLUMN)
+                            || mc.level.getBlockState(pos.below()).is(Blocks.BUBBLE_COLUMN);
+                    if (inBubbleColumn) {
+                        long tick = EntityAccess.of(pearl).getLivingTicks();
+                        if (status.bubbleColumnStartTick < 0) {
+                            status.bubbleColumnStartTick = tick;
+                        } else if (tick - status.bubbleColumnStartTick >= 100) {
+                            status.pearlStorageReady = true;
+                        }
+                    } else {
+                        status.bubbleColumnStartTick = -1;
+                    }
                 }
             });
         }
@@ -510,7 +526,7 @@ public class WorldManager extends BaseModule {
         if (enableEntityPersistentStorage.getValue()) {
             for (var entry : currentEntities.entrySet()) {
                 EntityStatus status = entry.getValue();
-                if (status.isDirty()) {
+                if (status.isDirty() && (status.updateCallback == null || status.pearlStorageReady)) {
 
                     if (!status.isEmpty()) {
                         EntityStorage storage = meta.getEntityStorage(entry.getKey(), true);
@@ -553,6 +569,8 @@ public class WorldManager extends BaseModule {
         long lastUpdatedMs;
         CompoundTag dataContainer = new CompoundTag();
         boolean dirty = false;
+        long bubbleColumnStartTick = -1;
+        boolean pearlStorageReady = true;
         public static final Codec<EntityStatus> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                         UUIDUtil.CODEC.fieldOf("uuid").forGetter(EntityStatus::getSelf),
                         UUIDUtil.CODEC.optionalFieldOf("owner").forGetter(EntityStatus::getOwner),

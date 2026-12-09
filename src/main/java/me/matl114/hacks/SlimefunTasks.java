@@ -418,7 +418,7 @@ public class SlimefunTasks {
                     RecipeEntry entry = records.get(i);
                     Component name = null;
                     if (entry != null) {
-                        name = entry.output().getHoverName();
+                        name = ChatUtils.getDisplayedItem(entry.output());
                     }
                     if (name != null) {
                         Debug.chat(i, " (", name, ")");
