@@ -10,7 +10,6 @@ import me.matl114.managers.Configs;
 import me.matl114.managers.config.KeyBindRef;
 import me.matl114.managers.input.KeyCode;
 import me.matl114.managers.input.MultiKeyBind;
-import me.matl114.utils.ApiMethod;
 import me.matl114.utils.Debug;
 import me.matl114.utils.ScreenUtils;
 import net.minecraft.ChatFormatting;
@@ -48,7 +47,6 @@ public class ItemEditor extends BaseModule {
         }
     }
 
-    @ApiMethod
     public void openEditScreen(ItemStack item, Consumer<ItemStack> callback) {
         if (item.isEmpty()) {
             Debug.chat(Component.translatable("message.module.item-editor.cannot-edit-empty-item"));

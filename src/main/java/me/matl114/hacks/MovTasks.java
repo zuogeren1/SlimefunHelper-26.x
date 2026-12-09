@@ -83,17 +83,14 @@ public class MovTasks {
     // todo more optimize
 
     // teleport module
-    @ApiMethod(deprecate = true)
     public static void farawayMoveTo(Vec3 vec3d, boolean updatePlayer) {
         farawayMoveFromTo(mc.player.position(), vec3d, null, updatePlayer);
     }
 
-    @ApiMethod(deprecate = true)
     public static void farawayMove(Vec3 vec3d, boolean updatePlayer) {
         farawayMoveFromTo(mc.player.position(), mc.player.position().add(vec3d), null, updatePlayer);
     }
 
-    @ApiMethod(deprecate = true)
     public static void farawayMoveFromTo(Vec3 from, Vec3 to, Boolean onGroundOverride, boolean updatePlayer) {
         Vec3 vec3d = to.subtract(from);
         double len = vec3d.length();
@@ -206,42 +203,34 @@ public class MovTasks {
         }
     }
 
-    @ApiMethod
     public static MovingContext createMovContext(double a1, double b1, double c1) {
         return MovingContext.create(new Vec3(a1, b1, c1));
     }
 
-    @ApiMethod
     public static MovingContext createMovContext(Vec3 vec3d) {
         return MovingContext.create(vec3d);
     }
 
-    @ApiMethod
     public static MovingContext createPlayerMovContext() {
         return MovingContext.create(mc.player.position());
     }
 
-    @ApiMethod
     public static MovInfo createNotOnGround(Vec3 vec3) {
         return MovInfo.createNotOnGround(vec3);
     }
 
-    @ApiMethod
     public static MovInfo createMovInfo(Vec3 to) {
         return MovInfo.create(to);
     }
 
-    @ApiMethod
     public static MovInfo createMovInfo(Vec3 to, Boolean onGround, boolean updatePlayerPos, Vec2 rotationOverride) {
         return new MovInfo(to, onGround, updatePlayerPos, rotationOverride);
     }
 
-    @ApiMethod
     public static List<MovInfo> createMovInfoList(List<Vec3> vec3ds) {
         return vec3ds.stream().map(MovTasks::createMovInfo).collect(Collectors.toCollection(ArrayList::new));
     }
 
-    @ApiMethod
     public static List<MovInfo> createMovInfoList(
             List<Vec3> vec3ds, boolean onGround, boolean updateplayerpos, Vec2 rotation) {
         return vec3ds.stream()
@@ -249,7 +238,6 @@ public class MovTasks {
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    @ApiMethod
     public static List<MovInfo> createNotOnGroundList(List<Vec3> vec3ds) {
         return vec3ds.stream().map(MovTasks::createNotOnGround).collect(Collectors.toCollection(ArrayList::new));
     }
@@ -260,7 +248,6 @@ public class MovTasks {
         scheduleFarawayMoveInternal(deltaMovements, allowNextTick, MovingContext.create(from), considerNoFall);
     }
 
-    @ApiMethod
     public static void scheduleMoveSequence(
             MovingContext context, List<MovInfo> deltaMovements, boolean allowNextTick, boolean noFall) {
         scheduleFarawayMoveInternal(deltaMovements, allowNextTick, context, noFall);
@@ -334,7 +321,6 @@ public class MovTasks {
 
     // todo reconstruct the fucking project
     // return a N + 1 size of StepActionBundle
-    @ApiMethod
     public static List<StepActionBundle> createMovingPacketsForMovSequence(
             MovingContext context, List<MovInfo> deltaMovements, boolean allowFailure, boolean considerNoFall) {
         //        boolean shouldCheckSpeed = ! mc.player.isFallFlying() || (!
@@ -651,7 +637,6 @@ public class MovTasks {
         }
     }
 
-    @ApiMethod
     public static boolean isCollidingWithEnvironment(Entity entity) {
         final List<AABB> collisionsBB = new java.util.ArrayList<>();
         final List<VoxelShape> collisionsVoxel = new java.util.ArrayList<>();
@@ -668,7 +653,6 @@ public class MovTasks {
                 true);
     }
 
-    @ApiMethod
     public static boolean isCollidingWithEnvironment(Entity entity, AABB box) {
         final List<AABB> collisionsBB = new java.util.ArrayList<>();
         final List<VoxelShape> collisionsVoxel = new java.util.ArrayList<>();
@@ -685,7 +669,6 @@ public class MovTasks {
                 true);
     }
 
-    @ApiMethod
     private static boolean checkEnvironmentCollision(
             Entity entity, Vec3 pos, boolean checkLiquid, boolean ignoreChunkBorder) {
         // should also consider entity collision, shit shulker
@@ -747,7 +730,6 @@ public class MovTasks {
     public static Vec3 LAST_TP_REQUEST;
     public static Vec3 LAST_TP_FROM;
 
-    @ApiMethod
     public static void executeTp(Vec3 target, double farawayTp, boolean command, boolean considerNoFall) {
         if (mc.player == null) return;
         LAST_TP_FROM = mc.player.position();
@@ -757,12 +739,10 @@ public class MovTasks {
     }
     // TODO: add height limit: based on world height limit: some world do not want player to reach lower than height
     // limit-or higher than bedrock or sth
-    @ApiMethod
     public static List<Vec3> generateTpSequence(MovingContext context, Vec3 target, boolean considerEnvironment) {
         return generateTpSequence(context.from().getValue(), target, false, 200, considerEnvironment);
     }
 
-    @ApiMethod
     public static List<Vec3> generateTpSequence(
             Vec3 current, Vec3 target, boolean command, double farawayTp, boolean considerEnvironment) {
         return ENGIN.generateTpSequence(current, target, command, farawayTp, considerEnvironment);
@@ -932,7 +912,6 @@ public class MovTasks {
         return List.of(vec3d1, vec3d2, vec3d3, vec3d4);
     }
 
-    @ApiMethod
     public static void scheduleTpInternal(
             MovingContext context,
             Vec3 target,
@@ -1336,7 +1315,6 @@ public class MovTasks {
         return useStepheight;
     }
 
-    @ApiMethod
     public static Vec3 simulateMovement(Entity entity, Vec3 from, Vec3 vec3d, boolean serverMode) {
         // var simu = startSimulation();
         Entity rootEnity = entity.getRootVehicle();
@@ -1696,12 +1674,10 @@ public class MovTasks {
                 && noBlocksAround(mc.player);
     }
 
-    @ApiMethod
     public static void setupAutoResync(Vec3 pos) {
         getAutoResync().setAutoResyncSchedule(Optional.of(pos));
     }
 
-    @ApiMethod
     public static void setupAutoResync() {
         getAutoResync().setAutoResyncSchedule(Optional.empty());
     }

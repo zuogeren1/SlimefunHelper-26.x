@@ -7,7 +7,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
-@ApiMethod
 public class CollectionUtils {
     public static <T> List<T> newArrayList() {
         return new ArrayList<>();

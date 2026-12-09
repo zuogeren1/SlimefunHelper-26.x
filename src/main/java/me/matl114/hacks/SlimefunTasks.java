@@ -269,7 +269,6 @@ public class SlimefunTasks {
         return results;
     }
 
-    @ApiMethod
     public static InvTasks.SlotMatchingResult getItemStackMatchingSlot(
             AbstractContainerMenu screen, ItemStack stack, boolean weakMatch, int... slots) {
         if (stack.isEmpty()) {
@@ -305,7 +304,6 @@ public class SlimefunTasks {
         return result;
     }
 
-    @ApiMethod
     public static void moveSlimefunRecipePatternToContainer(
             RecipeEntry entry, AbstractContainerMenu screen, int amount, boolean removeOrigin, int... acceptSlots) {
         Preconditions.checkArgument(acceptSlots.length == 9);

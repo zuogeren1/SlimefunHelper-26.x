@@ -45,7 +45,6 @@ import net.minecraft.world.item.component.ItemContainerContents;
  * list, or a screen-handler slot index. Methods returning an {@link Container} document whether
  * they expose a backing inventory, a slot-backed segment, or a read-only view.
  */
-@ApiMethod
 public class InventoryUtils {
     /** Returns the inventory itself as an iterable over its stacks. */
     public static Iterable<ItemStack> iterable(Container inventory) {

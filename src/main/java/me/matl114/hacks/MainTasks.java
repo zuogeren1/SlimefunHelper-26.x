@@ -57,7 +57,6 @@ public class MainTasks {
                 "show_window");
     }
 
-    @ApiMethod
     public static void runSpecialTask(String taskId, String[] args) {
         try {
             switch (taskId) {
@@ -250,29 +249,24 @@ public class MainTasks {
 
     public static void fillFakeSubChunkWithStone() {}
 
-    @ApiMethod
     public static void openConfigScreen() {
         ClickGui.INSTANCE.openConfigScreen();
     }
 
-    @ApiMethod
     public static void openConfigScreen(Config config) {
         ClickGui.INSTANCE.openConfigScreen(config);
     }
 
-    @ApiMethod
     public static void openModuleScreen(BaseModule module) {
         clickGui.openConfigurateScreen(module);
     }
 
     public static final Component QUITTING_MULTIPLAYER_TEXT = Component.translatable("multiplayer.status.quitting");
 
-    @ApiMethod
     public static void scheduleDisconnect() {
         Tasks.scheduleDelayed(MainTasks::disconnectImmediately, 0);
     }
 
-    @ApiMethod
     public static void disconnectImmediately() {
         disconnect();
         if (Listener.getClientConnection() != null
@@ -281,7 +275,6 @@ public class MainTasks {
         }
     }
 
-    @ApiMethod
     public static void disconnect() {
         if (mc.level != null) {
             mc.level.disconnect(QUITTING_MULTIPLAYER_TEXT);

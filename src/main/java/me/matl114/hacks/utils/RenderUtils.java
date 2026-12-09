@@ -18,7 +18,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.*;
-import me.matl114.utils.ApiMethod;
 
 public class RenderUtils {
     private static final Minecraft mc = Minecraft.getInstance();
@@ -38,13 +37,11 @@ public class RenderUtils {
     // vertexBuffer可以缓存buffer的行为，可以在不同的变换矩阵下重复使用， 使用bind();draw(viewMatrix, projMatrix, shader);unbind();
     // projMatrix从RenderSystem.getProjectionMatrix();获取, shader从RenderSystem.getShader();获取,
     // viewMatrix是正常传参中的玩家位置matrixStack.position
-    @ApiMethod
     public static Vec3 getCameraPos() {
         var d = mc.gameRenderer.mainCamera();
         return d == null ? Vec3.ZERO : d.position();
     }
 
-    @ApiMethod
     public static Vec3 getCameraEntityPos() {
         var d = mc.gameRenderer.mainCamera();
         if (d == null) return Vec3.ZERO;
@@ -56,7 +53,6 @@ public class RenderUtils {
         }
     }
 
-    @ApiMethod
     public static BlockPos getCameraBlockPos() {
         Camera camera = mc.gameRenderer.mainCamera();
         if (camera == null) return BlockPos.ZERO;
@@ -64,25 +60,21 @@ public class RenderUtils {
         return camera.blockPosition();
     }
 
-    @ApiMethod
     public static Vec3 getCameraLookVec(float partialTicks) {
         Camera camera = mc.gameRenderer.mainCamera();
         Vector3fc vector3f = camera.forwardVector();
         return new Vec3(vector3f.x(), vector3f.y(), vector3f.z());
     }
 
-    @ApiMethod
     public static Vec3 getTracerOrigin(float partialTicks) {
         // if (mc.options.getPerspective() == Perspective.THIRD_PERSON_FRONT) start = start.negate();
         return getCameraLookVec(partialTicks).scale(10);
     }
 
-    @ApiMethod
     public static RegionPos getCameraRegion() {
         return RegionPos.of(getCameraBlockPos());
     }
 
-    @ApiMethod
     public static void applyRegionalRenderOffset(PoseStack matrixStack, RegionPos region) {
         Vec3 offset = region.toVec3d().subtract(getCameraPos());
         matrixStack.translate(offset.x, offset.y, offset.z);
@@ -183,7 +175,6 @@ public class RenderUtils {
     @Deprecated
     public static void resetCurrentShaderColor() {}
 
-    @ApiMethod
     public static AABB getLerpedBox(Entity e, float partialTicks) {
         // When an entity is removed, it stops moving and its lastRenderX/Y/Z
         // values are no longer updated.
@@ -193,7 +184,6 @@ public class RenderUtils {
         return e.getBoundingBox().move(offset);
     }
 
-    @ApiMethod
     public static Vec3 getLerpedPos(Entity e, float partialTicks) {
         // When an entity is removed, it stops moving and its lastRenderX/Y/Z
         // values are no longer updated.
@@ -205,12 +195,10 @@ public class RenderUtils {
         return new Vec3(x, y, z);
     }
 
-    @ApiMethod
     public static Vec3 getLerpedDelta(Entity e, float partialTicks) {
         return getLerpedPos(e, partialTicks).subtract(e.position());
     }
 
-    @ApiMethod
     public static Quaternionf getBillboardRotation(Display.BillboardConstraints renderState, float pitch, float yaw) {
         Quaternionf rotation = new Quaternionf();
         Camera camera = mc.gameRenderer.mainCamera();
@@ -234,12 +222,10 @@ public class RenderUtils {
         return var10000;
     }
 
-    @ApiMethod
     private static float getBackwardsYaw(float yaw) {
         return yaw - 180.0F;
     }
 
-    @ApiMethod
     private static float getNegatedPitch(float pitch) {
         return -pitch;
     }

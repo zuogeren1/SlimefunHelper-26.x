@@ -12,9 +12,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.dimension.LevelStem;
-import me.matl114.utils.ApiMethod;
 
-@ApiMethod
 public class CommonUtils {
     public static int parseIntOrDefault(String value, int defaultValue) {
         try {

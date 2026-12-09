@@ -13,12 +13,10 @@ import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-@ApiMethod
 public class MineTasks {
     public static void init() {}
 
     @Getter
-    @ApiMethod
     public static final ModuleGroup moduleGroup = new ModuleGroup("Mine");
 
     @Getter

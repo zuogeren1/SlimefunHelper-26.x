@@ -55,7 +55,6 @@ import net.minecraft.world.level.ItemLike;
 import org.jetbrains.annotations.Nullable;
 
 /** ItemStack component, registry, text, and custom-data helpers. */
-@ApiMethod
 public class ItemStackUtils {
     /** Creates a custom item stack builder. */
     public static CustomItemStackBuilder builder() {

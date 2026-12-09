@@ -655,12 +655,10 @@ public class Interact extends BaseModule {
         return vanillaSuccess;
     }
 
-    @ApiMethod
     public boolean placeBlock(BlockPos pos) {
         return placeBlock(pos, InteractionHand.MAIN_HAND);
     }
 
-    @ApiMethod
     public boolean placeBlock(BlockPos pos, InteractionHand hand) {
         FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
                 pos, blockAirPlace.get(), !blockMode.get().isLegal());
@@ -681,7 +679,6 @@ public class Interact extends BaseModule {
         } else return InteractResult.UNREACHABLE_STATE;
     }
 
-    @ApiMethod
     public FlagEntry<BlockHitResult> getPlaceSupportingResult(
             Vec3 playerPos, BlockPos blockPos, Direction preferredDirection) {
         return InteractionTasks.getPlaceSupportingResult(
@@ -692,7 +689,6 @@ public class Interact extends BaseModule {
                 !blockMode.get().isLegal());
     }
 
-    @ApiMethod
     public List<FlagEntry<BlockHitResult>> getAllPlaceSupportingResult(
             Vec3 playerPos, BlockPos blockPos, Direction preferredDirection) {
         return InteractionTasks.getAllPlaceSupportingResult(

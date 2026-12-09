@@ -28,10 +28,8 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import me.matl114.utils.ApiMethod;
 
 /** Client-side block, entity, and voxel traversal raycast helpers. */
-@ApiMethod
 public class RaycastUtils {
     private static final Minecraft mc = Minecraft.getInstance();
 

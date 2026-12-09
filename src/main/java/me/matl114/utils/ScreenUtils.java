@@ -42,7 +42,6 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import me.matl114.hacks.utils.ClientUtils;
 
-@ApiMethod
 public class ScreenUtils {
     public static Point getMouseCoord(Minecraft client) {
         return getMouseCoord(client, client.mouseHandler);

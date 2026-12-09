@@ -14,7 +14,6 @@ import me.matl114.events.impl.BlockUpdate;
 import me.matl114.hacks.modules.survival.SeedOre;
 import me.matl114.managers.FileManager;
 import me.matl114.managers.file.FileStorage;
-import me.matl114.utils.ApiMethod;
 import me.matl114.hacks.utils.CommonUtils;
 import me.matl114.utils.ChatUtils;
 import me.matl114.utils.Debug;
@@ -73,12 +72,10 @@ public class WorldTasks {
         }
     }
 
-    @ApiMethod
     public static long getSeed() {
         return seedMap.getLong(CommonUtils.getWorldName());
     }
 
-    @ApiMethod
     public static void setSeed(long seed) {
         putSeed(CommonUtils.getWorldName(), seed);
     }

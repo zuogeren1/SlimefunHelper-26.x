@@ -8,7 +8,6 @@ import me.matl114.events.Listener;
 import me.matl114.managers.task.RepeatTask;
 import me.matl114.managers.task.Task;
 import me.matl114.managers.task.TimedTask;
-import me.matl114.utils.ApiMethod;
 import me.matl114.utils.Debug;
 import net.minecraft.ReportedException;
 import net.minecraft.client.Minecraft;
@@ -23,7 +22,6 @@ public class Tasks {
 
     private static volatile int secondCounter;
 
-    @ApiMethod
     public static int getTick() {
         return tickCounter;
     }
@@ -32,7 +30,6 @@ public class Tasks {
         return tickCounter % period == 0;
     }
 
-    @ApiMethod
     public static int getSecond() {
         return secondCounter;
     }
@@ -110,17 +107,14 @@ public class Tasks {
 
     private static final Deque<Task> preTaskQueue = new ConcurrentLinkedDeque<>();
 
-    @ApiMethod
     public static void scheduleTask(Task task) {
         postTaskQueue.addLast(task);
     }
 
-    @ApiMethod
     public static void scheduleDelayed(Runnable task, int delay) {
         postTaskQueue.addLast(new TimedTask.Impl(task, delay));
     }
 
-    @ApiMethod
     public static void scheduleRepeated(BooleanSupplier task, int delay, int period) {
         postTaskQueue.addLast(new RepeatTask.Impl(task, delay, period));
     }
@@ -129,17 +123,14 @@ public class Tasks {
         postTaskQueue.addLast(new RepeatTask.CountDown(task, delay, period, time));
     }
 
-    @ApiMethod
     public static void scheduleTaskPre(Task task) {
         preTaskQueue.addLast(task);
     }
 
-    @ApiMethod
     public static void scheduleDelayedPre(Runnable task, int delay) {
         preTaskQueue.addLast(new TimedTask.Impl(task, delay));
     }
 
-    @ApiMethod
     public static void scheduleRepeatedPre(BooleanSupplier task, int delay, int period) {
         preTaskQueue.addLast(new RepeatTask.Impl(task, delay, period));
     }

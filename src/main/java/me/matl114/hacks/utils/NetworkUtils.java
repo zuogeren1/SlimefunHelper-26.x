@@ -5,9 +5,7 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.world.InteractionHand;
-import me.matl114.utils.ApiMethod;
 
-@ApiMethod
 public class NetworkUtils {
     private static final Minecraft mc = Minecraft.getInstance();
 

@@ -12,9 +12,7 @@ import net.minecraft.client.gui.screens.Screen;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
-import me.matl114.utils.ApiMethod;
 
-@ApiMethod
 public class ClientUtils {
     private static final Minecraft mc = Minecraft.getInstance();
 
