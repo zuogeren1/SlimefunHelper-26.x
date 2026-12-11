@@ -25,6 +25,7 @@ import me.matl114.hacks.modules.HackModules;
 import me.matl114.hacks.modules.move.*;
 import me.matl114.hacks.utils.entity.EntityMovementStatus;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
+import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.managers.Tasks;
 import me.matl114.utils.*;
 import me.matl114.utils.commands.CommandUtils;
@@ -45,6 +46,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
@@ -1020,9 +1022,44 @@ public class MovTasks {
     }
 
     //#if MC >= 260300
-    //$$ // 26.3 的服务端每 tick 只接受一个带位置移动包，第二个就按非法移动包断开；
-    //$$ // 出站这一层只放行每个 tick 的第一个，模块多发的伪造包不会和原版包叠在一起。
-    //$$ private static int lastPositionPacketTick = -1;
+    //$$ // 26.3 服务端在收到 ClientTickEnd 前只接受 1 个带位置移动包，第 2 个起按非法移动包断开；
+    //$$ // 不能丢弃后续位置包（否则重锤高度模拟/TP 攻击等双包序列会停在高空导致打空或被拉回），
+    //$$ // 必须在连接仍在线时按真实出站顺序在连续位置包之间补发 ClientTickEnd 重置服务端状态。
+    //$$ private static boolean sentPositionSinceTickEnd = false;
+    //$$ private static Connection trackedPositionConnection = null;
+    //$$
+    //$$ private static void onClientTickEndPacket(Event<ServerboundClientTickEndPacket> event) {
+    //$$     if (!event.isCancelled()) {
+    //$$         sentPositionSinceTickEnd = false;
+    //$$         if (event.getArgs(0) instanceof Connection con) {
+    //$$             trackedPositionConnection = con;
+    //$$         }
+    //$$     }
+    //$$ }
+    //$$
+    //$$ private static void resetPositionPacketTracking(Event<LocalPlayer> ignored) {
+    //$$     sentPositionSinceTickEnd = false;
+    //$$     trackedPositionConnection = null;
+    //$$ }
+    //$$
+    //$$ private static void ensureSinglePositionPerTickEnd(Event<ServerboundMovePlayerPacket> event) {
+    //$$     if (event.isCancelled() || !event.context.hasPosition()) {
+    //$$         return;
+    //$$     }
+    //$$     Connection connection = event.getArgs(0) instanceof Connection con ? con : null;
+    //$$     if (connection != trackedPositionConnection) {
+    //$$         trackedPositionConnection = connection;
+    //$$         sentPositionSinceTickEnd = false;
+    //$$     }
+    //$$     if (sentPositionSinceTickEnd) {
+    //$$         boolean shouldEmitTickEnd = !ViaFabricPlusHooks.getInstance().isViaEnabled()
+    //$$                 || ViaFabricPlusHooks.isSupportEndTick();
+    //$$         if (shouldEmitTickEnd && connection != null && connection.isConnected()) {
+    //$$             connection.send(ServerboundClientTickEndPacket.INSTANCE);
+    //$$         }
+    //$$     }
+    //$$     sentPositionSinceTickEnd = true;
+    //$$ }
     //#endif
 
     private static void doIntercepteMovingPacketsWhileTp(Event<ServerboundMovePlayerPacket> packet) {
@@ -1030,16 +1067,6 @@ public class MovTasks {
             // capture no-tp packets
             packet.cancel();
         }
-        //#if MC >= 260300
-        //$$ if (packet.context.hasPosition()) {
-        //$$     int tick = Tasks.getTick();
-        //$$     if (lastPositionPacketTick == tick) {
-        //$$         packet.cancel();
-        //$$         return;
-        //$$     }
-        //$$     lastPositionPacketTick = tick;
-        //$$ }
-        //#endif
     }
 
     private static boolean doIntercepteMoveVehiclePacketsWhileTp(ServerboundMoveVehiclePacket packet) {
@@ -1843,6 +1870,15 @@ public class MovTasks {
         Listener.getPacketPoint()
                 .getChannel(ServerboundMovePlayerPacket.class)
                 .registerHandler(MovTasks::doIntercepteMovingPacketsWhileTp);
+        //#if MC >= 260300
+        //$$ Listener.getPacketPoint()
+        //$$         .getChannel(ServerboundMovePlayerPacket.class)
+        //$$         .registerHandler(MovTasks::ensureSinglePositionPerTickEnd, Integer.MAX_VALUE);
+        //$$ Listener.getPacketPoint()
+        //$$         .getChannel(ServerboundClientTickEndPacket.class)
+        //$$         .registerHandler(MovTasks::onClientTickEndPacket, Integer.MAX_VALUE);
+        //$$ Listener.getPlayerRespawnPoint().registerHandler(MovTasks::resetPositionPacketTracking);
+        //#endif
         Listener.getClientPlayerSendMovementPoint().registerHandler(MovTasks::doStopPlayerSendMovementPackets);
 
         moduleManager.registerFactories(MovTasks::initModules);

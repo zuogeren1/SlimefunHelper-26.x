@@ -3,6 +3,7 @@ package me.matl114.hacks.modules.move;
 import java.util.EnumMap;
 import java.util.function.Predicate;
 import lombok.Setter;
+import me.matl114.accessors.access.PlayerMoveC2SPacketAccess;
 import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.events.Event;
@@ -146,6 +147,22 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
 
     public void onPlayerMovePacketSend(Event<ServerboundMovePlayerPacket> movePacket) {
         var packet = movePacket.context();
+        //#if MC >= 260300
+        //$$ if (selfPositionPackets.remove(packet)) {
+        //$$     if (packet.hasPosition()) {
+        //$$         lastServerY = packet.getY(0.0D);
+        //$$     }
+        //$$     return;
+        //$$ }
+        //$$ if (selfPositionPacketSent
+        //$$         && selfPositionPacketTick == Tasks.getTick()
+        //$$         && packet.hasPosition()
+        //$$         && PlayerMoveC2SPacketAccess.of(packet).getCause()
+        //$$                 == PlayerMoveC2SPacketAccess.Cause.PLAYER_MOVEMENT) {
+        //$$     movePacket.cancel();
+        //$$     return;
+        //$$ }
+        //#endif
         if (packet.hasPosition()) {
             lastServerY = packet.getY(0.0D);
         }
@@ -153,10 +170,8 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
 
     //#if MC >= 260300
     //$$ /**
-    //$$  * 发送 NoFall 的伪造位置包。出站拦截只放行每个 tick 的第一个位置包，
-    //$$  * 所以伪造包与真实包必须按 tick 交替：返回 true 表示这一 tick 已由伪造包顶替，
-    //$$  * 返回 false 表示这一 tick 让原版位置包通过；一直顶替会让服务端只看到原地悬停，
-    //$$  * 约 80 tick 后按“悬浮”断开。
+    //$$  * 发送 NoFall 的伪造位置包并标记同 tick 随后发出的原版移动包将被取消；
+    //$$  * 伪造包与真实包必须按 tick 交替，否则服务端只看到原地悬停，约 80 tick 后按“悬浮”断开。
     //$$  */
     //$$ public boolean sendLazyPositionPacket(double x, double y, double z, boolean onGround, boolean collision) {
     //$$     int tick = Tasks.getTick();
@@ -172,7 +187,9 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
     //$$     }
     //$$     selfPositionPacketTick = tick;
     //$$     selfPositionPacketSent = true;
-    //$$     mc.getConnection().send(VPacket.newPositionAndOnGround(x, y, z, onGround, collision));
+    //$$     ServerboundMovePlayerPacket packet = VPacket.newPositionAndOnGround(x, y, z, onGround, collision);
+    //$$     selfPositionPackets.add(packet);
+    //$$     mc.getConnection().send(packet);
     //$$     return true;
     //$$ }
     //#endif
@@ -195,6 +212,8 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
     double lastServerY = 0.0D;
 
     //#if MC >= 260300
+    //$$ private final java.util.Set<ServerboundMovePlayerPacket> selfPositionPackets =
+    //$$         java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     //$$ private int selfPositionPacketTick = -1;
     //$$ private boolean selfPositionPacketSent;
     //#endif
