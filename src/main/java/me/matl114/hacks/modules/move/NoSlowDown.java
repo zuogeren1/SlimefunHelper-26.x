@@ -26,6 +26,7 @@ import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.hacks.utils.PlayerInputUtils;
 import me.matl114.versioned.api.VDataFlag;
+import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -367,7 +368,10 @@ public class NoSlowDown extends BaseModule implements LegalMovementManager.Movem
     }
 
     public boolean shouldNoSlowSneak() {
-        return sneak.get() && (!fakeSneakBypass.get().hasAc());
+        // 仅在玩家使用原生键盘输入时生效，避免用物理 Shift 覆盖 Baritone 等自定义 ClientInput 的潜行状态
+        return sneak.get()
+                && (!fakeSneakBypass.get().hasAc())
+                && (mc.player == null || mc.player.input instanceof KeyboardInput);
     }
 
     public boolean shouldFakeSneakStatus() {
