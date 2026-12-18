@@ -359,6 +359,7 @@ public class InvExtra extends BaseModule {
         return switch (mode) {
             case INV_SWAP, INV_CLICK -> swapInventoryIndexToHand(hand);
             case HOT_BAR_ONLY -> swapInventoryHotBar(hand);
+            case MIXED -> hand >= 0 && hand < 9 ? swapInventoryHotBar(hand) : swapInventoryIndexToHand(hand);
             case HOT_BAR_CACHED -> swapItemToHotbarCache(hand);
         };
     }
@@ -538,7 +539,7 @@ public class InvExtra extends BaseModule {
         }
     }
 
-    private Runnable swapInventoryHotBar(int hand) {
+    public Runnable swapInventoryHotBar(int hand) {
         if (hand < 0 || hand >= 9) return null;
         int selected = InventoryUtils.getSelectedSlot();
         if (selected == hand) {
