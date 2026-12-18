@@ -5,7 +5,6 @@ import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.EventContainer;
-import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.api.ModulePreset;
@@ -81,10 +80,6 @@ public class Velocity extends BaseModule {
             .build();
     public final FlagRef notInWater = flagBuilder(antiKb.add("not-in-water"))
             .show(() -> mode.get().isNotIn(Mode.NONE))
-            .build();
-
-    public final FlagRef inFirework = builder(antiKb.add("execute-during-fireworks"), Boolean.class)
-            .defaultValue(true)
             .build();
 
     public final FlagRef inWall = builder(antiKb.add("execute-in-wall"), Boolean.class)
@@ -196,9 +191,9 @@ public class Velocity extends BaseModule {
 
     public void onPlayerVelocity(Event<Vec3> event) {
         if (enable.get() && mc.player != null) {
-            if (inFirework.get()
-                    && mc.player.isFallFlying()
-                    && MovTasks.getElytraExtra().canFireworkControlMotion()) {
+            if (mc.player.isFallFlying()
+                    && ElytraExtra.INSTANCE.canFireworkControlMotion()
+                    && FireworkExtra.INSTANCE.canFireworkCancelVelocity()) {
                 markForCancelVelocity();
                 event.cancel();
                 return;

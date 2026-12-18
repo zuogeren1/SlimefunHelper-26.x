@@ -1,9 +1,12 @@
 package me.matl114.mixins.hack;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import me.matl114.accessors.events.EntityAccess;
 import me.matl114.accessors.hacks.EntityInternalAccess;
 import me.matl114.hacks.MovTasks;
+import me.matl114.hacks.modules.move.BoatFly;
 import me.matl114.hacks.modules.render.NoRender;
 import me.matl114.hacks.utils.entity.Predictor;
 import me.matl114.hacks.utils.entity.SimpleEntityPredictor;
@@ -74,5 +77,16 @@ public abstract class EntityMixin<T extends Entity> implements EntityAccess<T>, 
         if (NoRender.INSTANCE.noInvisibility()) {
             cir.setReturnValue(false);
         }
+    }
+
+    @WrapOperation(
+            method = "isLocalInstanceAuthoritative",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isLocalClientAuthoritative()Z"))
+    private boolean onBoatFlyInvoke(Entity instance, Operation<Boolean> original) {
+        boolean val = original.call(instance);
+        if (BoatFly.INSTANCE.enable.get()) {
+            val = BoatFly.INSTANCE.shouldOverrideLogicalSide(instance, val);
+        }
+        return val;
     }
 }

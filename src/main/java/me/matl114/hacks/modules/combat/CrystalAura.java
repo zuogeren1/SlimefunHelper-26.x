@@ -1373,6 +1373,7 @@ public class CrystalAura extends BaseModule {
                     return interactionQueue.success();
                 }
                 BlockHitResult hitResult = getScaffoldPlaceResult(plan);
+                if (hitResult == null) return interactionQueue.success();
                 return InteractionTasks.canHandleInteract(placeMode, hitResult)
                         ? interactionQueue.success(hitResult)
                         : interactionQueue.abort();
@@ -1702,7 +1703,6 @@ public class CrystalAura extends BaseModule {
         if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
         if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
         if (!preset.isOptionPreset()) {
-            mode.set(LegalInteractMode.getFromPreset(preset));
             airplaceBase.set(!preset.hasAC());
         }
     }

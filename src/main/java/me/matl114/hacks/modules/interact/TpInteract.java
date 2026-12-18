@@ -55,9 +55,7 @@ public class TpInteract extends BaseModule {
     public final FlagRef useFallMine =
             flagBuilder(tpInteract.add("mine-interact-use-fail-mine")).build();
 
-    public final KeyBindRef tryTpSteal = hotkey(
-                    Configs.INTERACT_CONFIG,
-                    tpInteract.add("try-tp-steal-chest-key").toPath())
+    public final KeyBindRef tryTpSteal = hotkey(tpInteract.add("try-tp-steal-chest-key"))
             .defaultValue(new MultiKeyBind())
             .build();
 

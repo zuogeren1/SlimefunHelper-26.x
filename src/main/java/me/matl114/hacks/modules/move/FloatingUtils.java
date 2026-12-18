@@ -1,6 +1,7 @@
 package me.matl114.hacks.modules.move;
 
 import java.util.Optional;
+import javax.annotation.Nullable;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.api.BaseModule;
@@ -31,7 +32,6 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
 
     public FloatingUtils() {
         super("FloatingUtils");
-        MovementManager.registerMovementPipeline(this);
         INSTANCE = this;
     }
 
@@ -65,14 +65,20 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
             .build();
 
     boolean forceFloatingThisTick = false;
-    boolean forceOnGroundVia1205 = false;
+    Boolean onGroundOverride;
+    boolean forceSilentThisTick = false;
+    ServerboundMovePlayerPacket storedPacket;
 
     public void setGrimFloatingTick(boolean t) {
         forceFloatingThisTick = t;
     }
 
-    public void setForceOnGroundVia(boolean t) {
-        forceOnGroundVia1205 = t;
+    public void setForceOnGroundOverride(boolean t) {
+        if (t) {
+            onGroundOverride = t;
+        } else {
+            onGroundOverride = null;
+        }
     }
 
     public void setForceSilent(boolean t) {
@@ -80,12 +86,21 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
     }
 
     public void setSendPacketIgnoreRotation(boolean t) {
-        forceNotSilentThisTick = t;
+        if (t) {
+            sendType = Optional.of(getDefaultType());
+        } else {
+            sendType = Optional.empty();
+        }
+    }
+
+    public void setSendPacketType(@Nullable Class<? extends ServerboundMovePlayerPacket> clazz) {
+        sendType = Optional.ofNullable(clazz);
     }
 
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getPreGameTick(), this::onPreGameTick);
     }
 
@@ -94,10 +109,8 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
         return PRIORITY_MONITOR;
     }
 
-    ServerboundMovePlayerPacket storedPacket;
     // fix timer
-    boolean forceSilentThisTick = false;
-    boolean forceNotSilentThisTick = false;
+    Optional<Class<? extends ServerboundMovePlayerPacket>> sendType = Optional.empty();
 
     public boolean workGrimFloatingThisTick() {
         return (enableGrim.get() // && !mc.player.isOnGround()
@@ -124,6 +137,10 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
         if (workGrimFloatingThisTick()) {
             movementManagerEvent.cancel();
         }
+    }
+
+    private Class<? extends ServerboundMovePlayerPacket> getDefaultType() {
+        return useSnap.get() ? ServerboundMovePlayerPacket.PosRot.class : ServerboundMovePlayerPacket.Rot.class;
     }
 
     boolean lastUsingOnGroundDeceive;
@@ -153,27 +170,61 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
             movementManagerEvent.cancel();
             movementManagerEvent.context.resetPos();
             // also reset onground status to avoid false flag
-            boolean useOnGroundFloat = ((onGroundFloat.get()) || (forceOnGroundVia1205));
-            if (useOnGroundFloat) {
-                storedPacket =
-                        LegacySnapRotManager.INSTANCE.createSnapAt(mc.player.getXRot(), mc.player.getYRot(), true);
-                mc.player.setOnGround(true);
-                lastUsingOnGroundDeceive = true;
-            } else {
-                if (lastUsingOnGroundDeceive) {
-                    lastUsingOnGroundDeceive = false;
-                    storedPacket = LegacySnapRotManager.INSTANCE.createSnapAt(
-                            mc.player.getXRot(), mc.player.getYRot(), PlayerStateManager.INSTANCE.lastHasGroundSupport);
+            boolean useOnGroundFloat = ((onGroundFloat.get()) || (onGroundOverride != null));
+            if (!forceSilentThisTick) {
+                if (useOnGroundFloat) {
+                    storedPacket =
+                            LegacySnapRotManager.INSTANCE.createSnapAt(mc.player.getXRot(), mc.player.getYRot(), true);
+                    mc.player.setOnGround(true);
+                    lastUsingOnGroundDeceive = true;
                 } else {
-                    storedPacket = VPacket.newLookAndOnGround(
-                            mc.player.getYRot(),
-                            mc.player.getXRot(),
-                            mc.player.onGround(),
-                            mc.player.horizontalCollision);
-                    if (useSnap.get()) {
-                        storedPacket = LegacySnapRotManager.INSTANCE.createAsSnap(storedPacket);
+                    if (lastUsingOnGroundDeceive) {
+                        lastUsingOnGroundDeceive = false;
+                        storedPacket = LegacySnapRotManager.INSTANCE.createSnapAt(
+                                mc.player.getXRot(),
+                                mc.player.getYRot(),
+                                PlayerStateManager.INSTANCE.lastHasGroundSupport);
+                    } else {
+                        // optimize current, only if rotation different, or has No Position packet, send duplicate
+                        // packet
+                        Class<? extends ServerboundMovePlayerPacket> clazz = sendType.orElseGet(() -> {
+                            if (PlayerStateManager.INSTANCE.isRotationDifferent(
+                                    mc.player.getXRot(), mc.player.getYRot())) {
+                                return getDefaultType();
+                            } else {
+                                return null;
+                            }
+                        });
+                        if (clazz == ServerboundMovePlayerPacket.PosRot.class) {
+                            storedPacket = LegacySnapRotManager.INSTANCE.createAsSnap(VPacket.newLookAndOnGround(
+                                    mc.player.getYRot(),
+                                    mc.player.getXRot(),
+                                    mc.player.onGround(),
+                                    mc.player.horizontalCollision));
+                        } else if (clazz == ServerboundMovePlayerPacket.Rot.class) {
+
+                            storedPacket = VPacket.newLookAndOnGround(
+                                    mc.player.getYRot(),
+                                    mc.player.getXRot(),
+                                    mc.player.onGround(),
+                                    mc.player.horizontalCollision);
+                        } else if (clazz == ServerboundMovePlayerPacket.Pos.class) {
+                            storedPacket = VPacket.newPositionAndOnGround(
+                                    PlayerStateManager.INSTANCE.lastX,
+                                    PlayerStateManager.INSTANCE.lastY,
+                                    PlayerStateManager.INSTANCE.lastZ,
+                                    mc.player.onGround(),
+                                    mc.player.horizontalCollision);
+                        } else if (clazz == ServerboundMovePlayerPacket.StatusOnly.class) {
+                            storedPacket =
+                                    VPacket.newOnGroundOnly(mc.player.onGround(), mc.player.horizontalCollision);
+                        } else {
+                            storedPacket = null;
+                        }
                     }
                 }
+            } else {
+                storedPacket = null;
             }
         } else {
             lastUsingOnGroundDeceive = false;
@@ -183,20 +234,7 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
     @Override
     public void postModify(Event<LegalMovementManager> movementManagerEvent) {
         if (storedPacket != null) {
-            // optimize current, only if rotation different, or has No Position packet, send duplicate packet
-            if (!forceSilentThisTick) {
-                boolean shouldSend = false;
-                if (forceNotSilentThisTick) {
-                    shouldSend = true;
-                } else if (PlayerStateManager.INSTANCE.isRotationDifferent(
-                        storedPacket.getXRot(mc.player.getXRot()), storedPacket.getYRot(mc.player.getYRot()))) {
-                    shouldSend = true;
-                }
-                if (shouldSend) {
-                    mc.getConnection().send(storedPacket);
-                }
-            }
-            // Listener.sendPacketNoEvents(storedPacket);
+            mc.getConnection().send(storedPacket);
             storedPacket = null;
         }
     }
@@ -209,9 +247,9 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
             movementManagerEvent.context.playerStatus.restoreVelocity();
         }
         forceFloatingThisTick = false;
-        forceOnGroundVia1205 = false;
         forceSilentThisTick = false;
-        forceNotSilentThisTick = false;
+        sendType = Optional.empty();
+        onGroundOverride = null;
         return true;
     }
 }

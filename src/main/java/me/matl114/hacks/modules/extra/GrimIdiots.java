@@ -44,6 +44,7 @@ import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -112,14 +113,27 @@ public class GrimIdiots extends BaseModule {
 
     private Double scoreItem(ItemStack stack) {
         if (stack.getItem() instanceof BlockItem bi) {
+            // 1. 优先黑曜石
             if (bi == Items.OBSIDIAN) {
                 return 1E8;
             }
-            return bi.getBlock() instanceof BaseEntityBlock
-                    ? -333
-                    : (double) bi.getBlock().defaultDestroyTime();
+            if (bi.getBlock() instanceof BaseEntityBlock) {
+                return -333.0;
+            }
+            double hardness = bi.getBlock().defaultDestroyTime();
+            // 2. 其次优先 default state 为完整方块的方块，再按硬度排序
+            return isDefaultFullCube(bi) ? 1E4 + hardness : hardness;
         }
         return null;
+    }
+
+    private static boolean isDefaultFullCube(BlockItem bi) {
+        try {
+            return bi.getBlock().defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+        } catch (Throwable e) {
+            // 部分方块的形状计算依赖真实世界，空 BlockView 下可能抛异常，视为非完整方块
+            return false;
+        }
     }
 
     private void markDick() {

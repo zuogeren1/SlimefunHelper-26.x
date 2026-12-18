@@ -1,6 +1,8 @@
 package me.matl114.hacks.modules.move;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.function.Predicate;
 import lombok.Setter;
 import me.matl114.accessors.access.PlayerMoveC2SPacketAccess;
@@ -14,22 +16,27 @@ import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.api.ModulePreset;
+import me.matl114.hacks.modules.mine.FakeBlockManager;
 import me.matl114.hacks.modules.task.MovementManager;
 import me.matl114.hacks.utils.config.Regex;
+import me.matl114.hacks.utils.entity.EntityMovementStatus;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
 import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
+import me.matl114.utils.CollisionUtil;
 import me.matl114.utils.Debug;
 import me.matl114.utils.ItemStackUtils;
 import me.matl114.hacks.utils.PlayerInputUtils;
 import me.matl114.versioned.api.VPacket;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityTypes;
@@ -39,7 +46,10 @@ import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.ApiStatus;
 
 public class NoFall extends BaseModule implements LegalMovementManager.MovementModifier {
@@ -49,7 +59,6 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
 
     public NoFall() {
         super("NoFall");
-        MovementManager.registerMovementPipeline(this);
         bindFlag(noFall);
     }
 
@@ -98,6 +107,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         delegateMap.put(Mode.LAZY_GRIM_PLUS, new NoFallGrimLazyPlus(this));
         delegateMap.put(Mode.LAZY_GRIM_PLUS_2, new NoFallFuckGrimLazyPlusV2(this));
         delegateMap.put(Mode.DUP_FULL_FAKE_GROUND, new NoFallDupFullFakeGround(this));
+        delegateMap.put(Mode.GHOST_BLOCK_LAND, new NoFallFakeBlock(this));
         delegateMap.put(Mode.TEST, new NoFallFuckGrimTest(this));
         delegateMap.put(Mode.TEST2, new NoFallFuckGrimTest2(this));
     }
@@ -111,6 +121,12 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         getDelegate().onSetback(setBackEvent);
     }
 
+    protected void onSendTp(Event<ServerboundAcceptTeleportationPacket> event) {
+        if (getDelegate() instanceof NoFallFakeBlock fakeBlock) {
+            fakeBlock.onTeleport(event);
+        }
+    }
+
     protected void onVcUpdate(Event<Vec3> vc) {
         if (vc.getArgs(0) == mc.player) {
             if (getDelegate() instanceof NoFallLazyBypassGrim grimLazy) {
@@ -122,6 +138,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getTeleportationConfirm(), this::onSetback);
         registerListener(Listener.getEntityClientVelocityUpdate().getChannel(EntityTypes.PLAYER), this::onVcUpdate);
         registerListener(Listener.getPlayerInitConfiguration(), this::onPlayerInit);
@@ -132,6 +149,8 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
                 Listener.getPacketPoint().getChannel(ServerboundMovePlayerPacket.class), this::onPlayerMovePacketSend);
         registerListener(Listener.getPlayerNotFlyJumpPoint(), this::onPlayerJump);
         registerListener(Listener.getPlayerSlowedByBlockPoint(), this::onSlowDown);
+        registerListener(
+                Listener.getPacketPoint().getChannel(ServerboundAcceptTeleportationPacket.class), this::onSendTp);
     }
 
     public void onPlayerInit() {
@@ -1951,6 +1970,167 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         }
     }
 
+    public static class NoFallFakeBlock extends NoFallDelegate {
+
+        public NoFallFakeBlock(NoFall module) {
+            super(module);
+        }
+
+        public void onTeleport(Event<ServerboundAcceptTeleportationPacket> valEvent) {
+            //#if MC >= 260300
+            //$$ int teleportId = valEvent.context.id();
+            //#else
+            int teleportId = valEvent.context.getId();
+            //#endif
+            if (waitingTeleport && teleportId > 0) {
+                shouldMineBelow = null;
+                blockPoses = null;
+                waitingTeleport = false;
+                teleportNumber = teleportId;
+                valEvent.cancel();
+            }
+        }
+
+        Integer teleportNumber = null;
+        AABB shouldMineBelow = null;
+        List<AABB> blockPoses;
+        boolean waitingTeleport = false;
+
+        @Override
+        public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
+            LocalPlayer args = movementManagerEvent.context.playerStatus.entity;
+            boolean forceNoFall = PlayerNoFallStatusAccess.of(args).isForceNoFall();
+            if (forceNoFall) {
+                runningThisTick = true;
+                // LAZY MODE: only if we trigger not onground -> onground should we reset
+                counter = 0;
+                module.lastOnGroundHeight = module.lastServerY;
+
+                mc.getConnection()
+                        .send(VPacket.newPositionAndOnGround(
+                                args.getX(),
+                                module.lastServerY + DELTA_Y,
+                                args.getZ(),
+                                false,
+                                args.horizontalCollision));
+                noFallSetbackResponse = true;
+                PlayerNoFallStatusAccess.of(args).setForceNoFall(false);
+            } else if (module.isActive()
+                    && !waitingTeleport
+                    && teleportNumber == null
+                    && shouldMineBelow == null
+                    && args.getY() <= module.lastOnGroundHeight - module.safeDistance
+                    && !args.onGround()) {
+                EntityMovementStatus<LocalPlayer> movementSimulation =
+                        movementManagerEvent.context.playerStatus.clone();
+                movementSimulation.simulateTravel(PlayerInputUtils.of(mc.options));
+                if (movementSimulation.onGround) {
+                    shouldMineBelow = args.getDimensions(args.getPose()).makeBoundingBox(movementSimulation.pos);
+                }
+            }
+            if (teleportNumber != null || waitingTeleport) {
+                shouldMineBelow = null;
+            } else if (blockPoses == null) {
+                if (shouldMineBelow != null) {
+                    AABB checkBox = mc.player
+                            .getBoundingBox()
+                            .setMinY(shouldMineBelow.minY - 1E-6)
+                            .setMaxY(mc.player.getY());
+                    List<BlockPos> minePositions = CollisionUtil.getBoxCollision(mc.level, args, checkBox);
+                    List<AABB> posList = new ArrayList<>();
+                    for (var minePos : minePositions) {
+                        BlockState state = mc.level.getBlockState(minePos);
+                        VoxelShape shape = state.getCollisionShape(mc.level, minePos);
+                        if (!shape.isEmpty()) {
+                            for (var box : shape.toAabbs()) {
+                                posList.add(box.move(minePos));
+                            }
+                            FakeBlockManager.INSTANCE.addCompensateState(minePos, true);
+                        }
+                    }
+                    for (var i = 0; i < Math.abs(args.getDeltaMovement().y) + 1; ++i) {
+                        EntityMovementStatus<LocalPlayer> movementSimulation =
+                                movementManagerEvent.context.playerStatus.clone();
+                        movementSimulation.simulateTravel(PlayerInputUtils.of(mc.options));
+                        if (movementSimulation.onGround) {
+                            AABB checkBox2 = mc.player
+                                    .getBoundingBox()
+                                    .setMinY(movementSimulation.pos.y - 1E-6)
+                                    .setMaxY(mc.player.getY());
+                            List<BlockPos> minePositions2 = CollisionUtil.getBoxCollision(mc.level, args, checkBox2);
+                            for (var minePos : minePositions2) {
+                                BlockState state = mc.level.getBlockState(minePos);
+                                VoxelShape shape = state.getCollisionShape(mc.level, minePos);
+                                if (!shape.isEmpty()) {
+                                    for (var box : shape.toAabbs()) {
+                                        posList.add(box.move(minePos));
+                                    }
+                                    FakeBlockManager.INSTANCE.addCompensateState(minePos, true);
+                                }
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                    blockPoses = posList;
+                }
+            }
+        }
+
+        @Override
+        public void applyAfterInputTick(Event<LegalMovementManager> movementManagerEvent) {
+            if (module.isActive() && teleportNumber != null) {
+                var player = movementManagerEvent.context.playerStatus.entity;
+                PlayerInputUtils.of(player.input).jump(true).applyInput(player);
+            }
+        }
+
+        @Override
+        public void applyBeforeMovementPacketModify(Event<LegalMovementManager> movementManagerEvent) {
+            var player = movementManagerEvent.context.playerStatus.entity;
+            if (module.isActive()) {
+                if (waitingTeleport) {
+                    FloatingUtils.INSTANCE.setGrimFloatingTick(true);
+                    movementManagerEvent.cancel();
+                } else if (teleportNumber == null) {
+                    AABB box = player.getBoundingBox();
+                    if (blockPoses != null && blockPoses.stream().anyMatch(box::intersects) && !player.onGround()) {
+                        waitingTeleport = true;
+                        blockPoses = null;
+                    } else {
+                        blockPoses = null;
+                        if (player.onGround()
+                                && !movementManagerEvent.context.playerStatus.onGround
+                                && player.getY() <= module.lastOnGroundHeight - module.safeDistance) {
+                            waitingTeleport = false;
+                            shouldMineBelow = player.getBoundingBox();
+                            FloatingUtils.INSTANCE.setGrimFloatingTick(true);
+                            movementManagerEvent.cancel();
+                        }
+                    }
+                } else {
+                    blockPoses = null;
+                    if (player.getY() > movementManagerEvent.context.playerStatus.pos.y) {
+                        module.lastOnGroundHeight = movementManagerEvent.context.playerStatus.pos.y;
+                        //#if MC >= 260300
+                        //$$ mc.getConnection()
+                        //$$         .send(new ServerboundAcceptTeleportationPacket(
+                        //$$                 teleportNumber,
+                        //$$                 player.getX(),
+                        //$$                 player.getY(),
+                        //$$                 player.getZ(),
+                        //$$                 player.getYRot(),
+                        //$$                 player.getXRot()));
+                        //#else
+                        mc.getConnection().send(new ServerboundAcceptTeleportationPacket(teleportNumber));
+                        //#endif
+                        teleportNumber = null;
+                    }
+                }
+            }
+        }
+    }
+
     public static record HorizontalCollision(boolean forward, boolean backward, boolean left, boolean right) {
         boolean hasAnyCollision() {
             return forward || backward || left || right;
@@ -1983,6 +2163,7 @@ public class NoFall extends BaseModule implements LegalMovementManager.MovementM
         LAZY_GRIM_PLUS,
         LAZY_GRIM_PLUS_2,
         DUP_FULL_FAKE_GROUND,
+        GHOST_BLOCK_LAND,
         TEST,
         TEST2;
 

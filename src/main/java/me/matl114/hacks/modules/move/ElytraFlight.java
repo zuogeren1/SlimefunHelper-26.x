@@ -154,7 +154,6 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
 
     public ElytraFlight() {
         super("ElytraFlight");
-        MovementManager.registerMovementPipeline(this);
         bindFlag(enable);
         INSTANCE = this;
     }
@@ -167,6 +166,7 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onPresetLoad);
         registerListener(Listener.getPreGameTick(), this::onPreGameTick);
     }
@@ -217,8 +217,8 @@ public class ElytraFlight extends BaseModule implements LegalMovementManager.Mov
             if (!player.isFallFlying()
                     && takeOffOptimize.get().isPresent()
                     && holdJump.canRun(takeOffOptimize.get().getValue())) {
-                if (!mc.player.onGround() && mc.player.tryToStartFallFlying()) {
-                    ElytraExtra.INSTANCE.tryStartFallFlying();
+                if (!mc.player.onGround()) {
+                    ElytraExtra.INSTANCE.checkStartFallFlying();
                 }
             }
             if (player.isFallFlying()) {

@@ -20,7 +20,8 @@ public class PacketEventChannel extends EventChannelDispatcher<Packet<?>> {
     }
 
     @Override
-    protected List<List<EntryPoint.H<Event<Packet<?>>>>> getEffectiveChannels(Event<Packet<?>> express) {
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    protected List<EntryPoint<Event<Packet<?>>>> getEffectiveChannels(Event<Packet<?>> express) {
         var effective = super.getEffectiveChannels(express);
         if (express.context.type() == null) {
             return effective;
@@ -30,9 +31,9 @@ public class PacketEventChannel extends EventChannelDispatcher<Packet<?>> {
             return effective;
         }
         if (effective.size() == 1) {
-            return List.of((List) directionChannel.handlers, effective.get(0));
+            return List.of((EntryPoint) directionChannel, effective.get(0));
         }
-        return List.of((List) directionChannel.handlers, effective.get(0), effective.get(1));
+        return List.of((EntryPoint) directionChannel, effective.get(0), effective.get(1));
     }
 
     public <W extends Packet<?>> EventChannel<W> getChannel(Class<W> val) {

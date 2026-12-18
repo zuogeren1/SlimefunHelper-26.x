@@ -71,6 +71,11 @@ public class BoatFly extends BaseModule implements LegalMovementManager.Movement
         super("BoatFly");
         INSTANCE = this;
         bindFlag(enable);
+    }
+
+    @Override
+    public void registerAll() {
+        super.registerAll();
         MovementManager.registerMovementPipeline(this);
     }
 
@@ -88,6 +93,10 @@ public class BoatFly extends BaseModule implements LegalMovementManager.Movement
         }
 
         LocalPlayer player = movementManagerEvent.context().playerStatus.entity;
+        if (!player.isPassenger()) {
+            resetRidingDelay();
+            return;
+        }
         if (!isRideControlReady(player)) return;
 
         Entity vehicle = player.getRootVehicle();
@@ -182,7 +191,6 @@ public class BoatFly extends BaseModule implements LegalMovementManager.Movement
 
     private boolean isRideControlReady(LocalPlayer player) {
         if (!isClientControllableVehicle(player)) {
-            resetRidingDelay();
             return false;
         }
 
@@ -196,9 +204,17 @@ public class BoatFly extends BaseModule implements LegalMovementManager.Movement
         return Tasks.getTick() != ridingStartTick;
     }
 
-    private boolean isClientControllableVehicle(LocalPlayer player) {
-        return player.isPassenger()
-                && (controlAll.get() || player.getRootVehicle().isLocalInstanceAuthoritative());
+    public boolean shouldOverrideLogicalSide(Entity entity, boolean original) {
+        if (controlAll.get()) {
+            if (mc.player.isPassenger() && entity == mc.player.getRootVehicle()) {
+                return true;
+            }
+        }
+        return original;
+    }
+
+    public boolean isClientControllableVehicle(Entity player) {
+        return player.isPassenger() && player.isLocalInstanceAuthoritative();
     }
 
     private void resetRidingDelay() {

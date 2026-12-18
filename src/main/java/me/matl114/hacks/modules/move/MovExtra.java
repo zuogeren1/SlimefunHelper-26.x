@@ -115,15 +115,20 @@ public class MovExtra extends BaseModule {
     }
 
     private void sendNoMultiActionInputPacket(LocalPlayer player) {
-        if (PlayerStateManager.INSTANCE.lastInput.hasMovement() || PlayerStateManager.INSTANCE.lastInput.sprint()) {
-            PlayerInputUtils.Input input = PlayerInputUtils.of(player);
+        if (PlayerStateManager.INSTANCE.lastInput.hasMovement()
+                || PlayerStateManager.INSTANCE.lastInput.sprint()
+                || (ViaFabricPlusHooks.getInstance().getCurrentVersion().isHigherOrEqualTo(21, 9)
+                        && PlayerStateManager.INSTANCE.lastInput.sneak())) {
+            PlayerInputUtils.Input input = PlayerStateManager.INSTANCE.lastInput.clone();
             input.right(false)
                     .left(false)
                     .forward(false)
                     .backward(false)
                     .jump(false)
-                    .sprint(false)
-                    .sneak(false);
+                    .sprint(false);
+            if (ViaFabricPlusHooks.getInstance().getCurrentVersion().isHigherOrEqualTo(21, 9)) {
+                input.sneak(false);
+            }
             if (!Objects.equals(PlayerStateManager.INSTANCE.lastInput, input)) {
                 input.sendPlayerInputPacket();
                 ClientPlayerEntityAccess.of(player).resyncInput();

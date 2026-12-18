@@ -560,6 +560,7 @@ public class EntityUtils {
                 vec2f = vec2f.scale(f);
             }
             float f = vec2f.length();
+            if (f <= 0.0F) return vec2f;
             vec2f = vec2f.scale(1.0F / f);
             float g = getDirectionalMovementSpeedMultiplier(vec2f);
             float h = Math.min(f * g, 1.0F);
@@ -585,12 +586,26 @@ public class EntityUtils {
 
     public static Vec3 calculateGlidingVelocity(
             LocalPlayer player, Vec3 oldVelocity, Vec3 rotationVector, boolean hasGravity) {
-        Vec3 look = rotationVector;
         float pitch = rotationToPitch(rotationVector);
+        float yaw = rotationToYaw(rotationVector);
+        return calculateGlidingVelocity(player, oldVelocity, pitch, yaw, hasGravity);
+    }
+
+    public static Vec3 calculateGlidingVelocity(float lastPitch, float lastYaw) {
+        var player = mc.player;
+        return calculateGlidingVelocity(player, player.getDeltaMovement(), lastPitch, lastYaw, !player.isNoGravity());
+    }
+
+    public static Vec3 calculateGlidingVelocity(
+            LocalPlayer player, Vec3 oldVelocity, float pitch, float yaw, boolean hasGravity) {
+        return calculateGlidingVelocity(oldVelocity, pitch, yaw, hasGravity ? getEffectiveGravity(player) : 0.0);
+    }
+
+    public static Vec3 calculateGlidingVelocity(Vec3 oldVelocity, float pitch, float yaw, double gravity) {
+        Vec3 look = pitchYawToRotation(pitch, yaw);
         float pitchRad = pitch * 0.017453292F;
         double lookHorizLen = Math.sqrt(look.x * look.x + look.z * look.z);
         double initialHorizSpeed = oldVelocity.horizontalDistance();
-        double gravity = hasGravity ? getEffectiveGravity(player) : 0;
         double cosPitchSq = Mth.square(Math.cos(pitchRad));
 
         // 1. 重力影响
@@ -616,7 +631,7 @@ public class EntityUtils {
         }
 
         // 5. 空气阻力（水平0.99，垂直0.98）
-        return vel.multiply(0.99, 0.98, 0.99);
+        return vel.multiply(0.9900000095367432, 0.9800000190734863, 0.9900000095367432);
     }
 
     public static Vec3 simulateTravelInFluidVelocity(

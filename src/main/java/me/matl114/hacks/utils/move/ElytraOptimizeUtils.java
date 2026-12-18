@@ -1035,6 +1035,7 @@ public class ElytraOptimizeUtils {
             return simulateAxisLimitSpeed(al, currentMotion, pitch, yaw);
         } finally {
             playerState.lastKnownClientVelocity = savedVelocity;
+
             playerState.lastPitch = savedPitch;
             playerState.lastYaw = savedYaw;
         }

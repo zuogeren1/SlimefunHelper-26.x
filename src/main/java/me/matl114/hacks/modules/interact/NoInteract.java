@@ -241,7 +241,6 @@ public class NoInteract extends BaseModule {
         if (preset.isAirplacePreset()) correctAirPlace.set(preset.getAirplace(correctAirPlace.get()));
         if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
         if (!preset.isOptionPreset()) {
-            correctMode.set(LegalInteractMode.getFromPreset(preset));
             correctAirPlace.set(!preset.hasAC());
         }
     }

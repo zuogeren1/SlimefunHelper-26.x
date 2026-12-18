@@ -1,66 +1,61 @@
 package me.matl114.hacks.modules.render;
 
-import me.matl114.hacks.utils.ClientUtils;
-
-import net.minecraft.client.player.LocalPlayer;
 import static me.matl114.utils.ColorUtils.*;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.function.BiPredicate;
 import me.matl114.events.Event;
-import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
+import me.matl114.events.impl.BlockUpdate;
+import me.matl114.events.impl.Render3D;
 import me.matl114.hacks.WorldTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.utils.ClientUtils;
+import me.matl114.hacks.utils.RenderUtils;
 import me.matl114.hacks.utils.config.*;
 import me.matl114.hacks.utils.render.RenderCollectors;
+import me.matl114.hacks.utils.world.BlockScanner;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.IntRef;
 import me.matl114.managers.config.NBTRef;
 import me.matl114.utils.ColorUtils;
-import me.matl114.hacks.utils.RenderUtils;
 import me.matl114.utils.render.RenderCollector;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.core.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.util.*;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.phys.*;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public class WorldScanner extends BaseModule {
+public class BlockESP extends BaseModule {
     public final ModulePath detectBlock = makePath(Configs.RENDER_CONFIG, "detect-block");
     public final ModulePath worldScanner = detectBlock.add("search");
 
-    public WorldScanner() {
+    public BlockESP() {
         super("BlockESP");
         bindFlag(enable);
     }
 
     public Set<Block> currentSearchingSet = new HashSet<>();
     boolean pendingRefreshWhenInGame = true;
+    /** 约定：每个区块的条目只在该区块的扫描任务链上增删；主线程只读，另外只清理已卸载区块和整体重置。 */
     public Map<ChunkPos, Map<BlockPos, BlockState>> currentSearchingResult = new ConcurrentHashMap<>();
 
     public FlagRef enable = flagBuilder(worldScanner.add("enable")).build();
 
     public NBTRef<EntrySet<Block>> typeFilter = builder(worldScanner.add("search-type"), EntrySet.<Block>parameter())
-            .defaultValue(
-                    new EntrySet<>(new Regex("^(.*_portal|end_gateway|end_portal_frame)$"), BuiltInRegistries.BLOCK))
+            .defaultValue(new EntrySet<>(new Regex("^(.*_portal|end_gateway|end_portal_frame)$"), BuiltInRegistries.BLOCK))
             .updateListener(this::updateBlockTypeFilter)
             .build();
 
@@ -95,9 +90,8 @@ public class WorldScanner extends BaseModule {
         registerListener(RenderListener.getRender3DEvent(), this::onRender);
         registerListener(Listener.getPreWorldScannListener(), this::onRequestScann);
         registerListener(Listener.getResetWorldScannListener(), this::onResetWorldScanner);
-        registerListener(Listener.getWorldScannChunkBlockFilterList(), this::onChunkScannPredicate);
-        registerListener(Listener.getWorldScannChunkResult(), this::onChunkScannResult);
-        registerListener(Listener.getWorldScannBlockResult(), this::onBlockScannResult);
+        registerListener(Listener.getWorldAsyncScannChunk(), this::onAsyncScannChunk);
+        registerListener(Listener.getWorldAsyncScannBlock(), this::onAsyncScannBlock);
     }
 
     public void onRequestScann(Event<Boolean> event) {
@@ -122,41 +116,35 @@ public class WorldScanner extends BaseModule {
         currentSearchingResult.clear();
     }
 
-    public void onChunkScannPredicate(Event<List<BiPredicate<BlockPos, BlockState>>> event) {
+    /** 在区块扫描任务链上调用：登记本次扫描的扫描器；丢弃该区块的旧结果。 */
+    public void onAsyncScannChunk(Event<List<BlockScanner>> event) {
+        ChunkPos chunkPos = event.getArgs(0);
+        currentSearchingResult.remove(chunkPos);
         if (enable.get()) {
-            event.context.add((s, b) -> currentSearchingSet.contains(b.getBlock()));
+            Set<Block> searching = currentSearchingSet;
+            event.context.add(new BlockScanner(
+                    state -> searching.contains(state.getBlock()), (pos, state) -> currentSearchingResult
+                            .computeIfAbsent(chunkPos, k -> new ConcurrentHashMap<>())
+                            .put(pos, state)));
         }
     }
 
-    public void onChunkScannResult(Event<Map<BlockPos, BlockState>> chunkScannResultEvent) {
+    /** 在区块扫描任务链上调用。 */
+    public void onAsyncScannBlock(Event<BlockUpdate> event) {
         if (enable.get()) {
-            // accepted
-            ChunkPos chunkPos = chunkScannResultEvent.getArgs(0);
-            ConcurrentHashMap<BlockPos, BlockState> stateMap =
-                    new ConcurrentHashMap<>(chunkScannResultEvent.context.size());
-            for (var entry : chunkScannResultEvent.context.entrySet()) {
-                if (currentSearchingSet.contains(entry.getValue().getBlock())) {
-                    stateMap.put(entry.getKey(), entry.getValue());
-                }
-            }
-            currentSearchingResult.put(chunkPos, stateMap);
-        }
-    }
-
-    public void onBlockScannResult(Event<BlockState> stateUpdate) {
-        if (enable.get()) {
-            BlockState state = stateUpdate.context;
-            BlockPos pos = stateUpdate.getArgs(0);
-            ChunkPos chunkPos = stateUpdate.getArgs(1);
-            boolean accept = currentSearchingSet.contains(state.getBlock());
-            if (accept) {
-                Map<BlockPos, BlockState> stateMap =
-                        currentSearchingResult.computeIfAbsent(chunkPos, k -> new ConcurrentHashMap<>());
-                stateMap.put(pos, state);
+            BlockUpdate update = event.context;
+            BlockPos pos = update.pos();
+            ChunkPos chunkPos = ChunkPos.containing(pos);
+            if (currentSearchingSet.contains(update.newState().getBlock())) {
+                currentSearchingResult
+                        .computeIfAbsent(chunkPos, k -> new ConcurrentHashMap<>())
+                        .put(pos, update.newState());
             } else {
                 Map<BlockPos, BlockState> stateMap = currentSearchingResult.get(chunkPos);
                 if (stateMap != null) {
                     stateMap.remove(pos);
+                    // 空条目也在任务链上清理，主线程不删空条目，避免与这里的写入交错
+                    if (stateMap.isEmpty()) currentSearchingResult.remove(chunkPos);
                 }
             }
         }
@@ -176,26 +164,16 @@ public class WorldScanner extends BaseModule {
         if (checkNull()) return;
         var iter = currentSearchingResult.entrySet().iterator();
         while (iter.hasNext()) {
-            var entry = iter.next();
-            var key = entry.getKey();
-            ChunkAccess chunk = mc.level.getChunkSource().getChunkNow(key.x, key.z);
-            if (chunk == null) {
+            var key = iter.next().getKey();
+            // 只清理已卸载的区块（其任务链已被取消）；空条目由任务链自己清理
+            if (mc.level.getChunkSource().getChunkNow(key.x, key.z) == null) {
                 iter.remove();
-            } else {
-                Map<BlockPos, BlockState> stateMap = entry.getValue();
-                if (stateMap == null || stateMap.isEmpty()) {
-                    iter.remove();
-                } else {
-                    if (strict) {
-                        // should we add this?
-                    }
-                }
             }
         }
     }
 
     int resultUpdate = 0;
-    // List<IndexEntry<Box>> boxes = new ArrayList<>();
+    // List<IndexEntry<AABB>> boxes = new ArrayList<>();
     final RenderCollector<AABB> boxOutlineCollector = RenderCollectors.createOutlineCollector();
     final RenderCollector<AABB> boxSolidCollector = RenderCollectors.createFaceCollector();
     final RenderCollector<Vec3> traceLineCollector = RenderCollectors.createTracerCollector();
@@ -233,11 +211,13 @@ public class WorldScanner extends BaseModule {
                         if (Math.abs(chunkPos.x - chunkKey.x) <= radius
                                 && Math.abs(chunkPos.z - chunkKey.z) <= radius) {
                             Map<BlockPos, BlockState> stateMap = currentSearchingResult.get(chunkKey);
+                            // 扫描线程可能刚删掉这个条目
+                            if (stateMap == null) continue;
                             for (var entry : stateMap.entrySet()) {
                                 BlockState state = entry.getValue();
                                 TextColor color = this.color.get().getEntryValue(state.getBlock());
                                 if (color != null) {
-                                    VoxelShape shape = entry.getValue().getShape(mc.level, entry.getKey());
+                                    VoxelShape shape = state.getShape(mc.level, entry.getKey());
                                     if (!shape.isEmpty()) {
                                         AABB box = shape.bounds();
                                         if (cnt < MAX_RENDER_BLOCKS) {

@@ -827,9 +827,5 @@ public class Interact extends BaseModule {
         ModulePreset preset = event.context.getValue();
         if (preset.isAirplacePreset()) blockAirPlace.set(preset.getAirplace(blockAirPlace.get()));
         if (preset.isSwingPlacePreset()) swingHandBlock.set(preset.getSwingPlace(swingHandBlock.get()));
-        if (!preset.isOptionPreset()) {
-            entityMode.set(LegalTargetingMode.getFromPreset(preset));
-            blockMode.set(LegalInteractMode.getFromPreset(preset));
-        }
     }
 }

@@ -59,9 +59,7 @@ public class ChatTools extends BaseModule {
             .updateListener(this::refreshSpecialChars)
             .build();
 
-    public final FlagRef autoSend = flagBuilder(
-                    Configs.CHAT_CONFIG, chatTools.add("auto-chat").toPath())
-            .build();
+    public final FlagRef autoSend = flagBuilder(chatTools.add("auto-chat")).build();
 
     public final IntRef period = intBuilder(chatTools.add("auto-chat-period"))
             .defaultValue(21)
@@ -73,17 +71,13 @@ public class ChatTools extends BaseModule {
             .validator(Configs.INT_POSITIVE)
             .build();
 
-    public final FlagRef keepChatInv = flagBuilder(
-                    Configs.CHAT_CONFIG, chatTools.add("keep-chat-inv").toPath())
-            .build();
+    public final FlagRef keepChatInv =
+            flagBuilder(chatTools.add("keep-chat-inv")).build();
 
     public final FlagRef obfLogin =
             flagBuilder(chatTools.add("obf-login-message")).build();
 
-    public final KeyBindRef removeCmdKey = hotkey(
-                    Configs.CHAT_CONFIG,
-                    chatTools.add("remove-command-prefix-hotkey").toPath(),
-                    new MultiKeyBind())
+    public final KeyBindRef removeCmdKey = hotkey(chatTools.add("remove-command-prefix-hotkey"), new MultiKeyBind())
             .registerHotkey(HotKeyUtils.asHandler(this::onRemoveCommandPrefix))
             .build();
 

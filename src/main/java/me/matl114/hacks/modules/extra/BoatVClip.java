@@ -32,8 +32,13 @@ public class BoatVClip extends BaseModule implements LegalMovementManager.Moveme
 
     public BoatVClip() {
         super("BoatVClip");
-        MovementManager.registerMovementPipeline(this);
         bindFlag(enable);
+    }
+
+    @Override
+    public void registerAll() {
+        super.registerAll();
+        MovementManager.registerMovementPipeline(this);
     }
 
     public final ModulePath boatVClip = makePath(Configs.EXTRA_CONFIG, "other.boat-vclip");

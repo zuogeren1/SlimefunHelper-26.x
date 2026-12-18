@@ -1,7 +1,5 @@
 package me.matl114.hacks.api;
 
-import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
-import it.unimi.dsi.fastutil.objects.ReferenceSet;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -13,44 +11,50 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import lombok.Getter;
-import lombok.Setter;
-import lombok.experimental.Accessors;
-import me.matl114.events.Event;
-import me.matl114.managers.command.MainCommand;
 import me.matl114.events.channels.ListenerPoint;
 import me.matl114.gui.basic.*;
 import me.matl114.gui.complex.config.DefaultedKeyValueInputWidget;
 import me.matl114.gui.interfaces.CustomElementFactory;
 import me.matl114.gui.interfaces.ElementFactory;
-import me.matl114.hacks.modules.task.ClickGui;
 import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.config.StringFormat;
 import me.matl114.hacks.utils.widgets.CustomGuiConfig;
-import me.matl114.managers.*;
+import me.matl114.managers.Configs;
+import me.matl114.managers.command.MainCommand;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.IHotKey;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.managers.input.SimpleHotKey;
 import me.matl114.managers.input.SimpleInputManager;
-import me.matl114.utils.ChatUtils;
 import me.matl114.utils.Debug;
-import me.matl114.utils.commands.commandGroup.AbstractMainCommand;
-import me.matl114.utils.config.AttrKeyValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.MustBeInvokedByOverriders;
 import org.jetbrains.annotations.Nullable;
-import me.matl114.gui.elements.BoxElement;
-import me.matl114.gui.elements.ColorBoxElement;
 
-public abstract class BaseModule implements ModuleListProvider {
+public abstract class BaseModule
+        implements ModuleListProvider,
+                ConfigRefListProvider,
+                EventSubscriber,
+                CommandSubscriber,
+                HotkeySubscriber,
+                ConfigRefSubscriber {
     protected static final Minecraft mc = Minecraft.getInstance();
 
     @Getter
     protected String name;
 
+    protected final EventSubscriber eventSubscriber;
+    protected final CommandSubscriber commandSubscriber;
+    protected final HotkeySubscriber hotkeySubscriber;
+    protected final ConfigRefSubscriber configRefSubscriber;
+
     public BaseModule(String name) {
         this.name = name;
+        this.eventSubscriber = new EventSubscriberImpl();
+        this.commandSubscriber = new CommandSubscriberImpl();
+        this.hotkeySubscriber = new HotkeySubscriberImpl();
+        this.configRefSubscriber = new ConfigRefSubscriberImpl();
         ensureInstanceSet();
     }
 
@@ -89,13 +93,6 @@ public abstract class BaseModule implements ModuleListProvider {
 
     private FlagRef bindedFlag = null;
     private Consumer<Boolean> bindListener;
-    private final ReferenceSet<Object> registerReasons = new ReferenceOpenHashSet<>();
-    protected static final String REASON_BIND = "module binding";
-    protected static final String REASON_LISTENER = "event listener";
-    protected static final String REASON_VALIDATOR = "config validator";
-    protected static final String REASON_UPDATE_LISTENER = "config update listener";
-    protected static final String REASON_COMMAND = "command bootstrap";
-    protected static final String REASON_CUSTOM = "custom wrapper";
 
     public static ModulePath makePath(Config config, String c) {
         return new ModulePath(config, c.split("\\."));
@@ -105,10 +102,6 @@ public abstract class BaseModule implements ModuleListProvider {
         return c.split("\\.");
     }
 
-    protected <T> T registerReason(T value, String reason) {
-        registerReasons.add(value);
-        return value;
-    }
     // bind the Module's status to the Flag
     public final void bindFlag(FlagRef flagRef) {
         if (bindedFlag != null) {
@@ -116,7 +109,8 @@ public abstract class BaseModule implements ModuleListProvider {
         }
         bindedFlag = flagRef;
         if (flagRef != null) {
-            bindListener = registerReason(this::updateActiveStatus, REASON_BIND);
+            // removed by identity in removeBindFlag
+            bindListener = this::updateActiveStatus;
             flagRef.addUpdateListenerWithUpdate(bindListener);
         }
     }
@@ -239,106 +233,64 @@ public abstract class BaseModule implements ModuleListProvider {
         manager.unregisterModule(this);
     }
     // this is also for convenience
-    private final Set<ListenerPoint<?>> registeredPoints = new LinkedHashSet<>();
-    // todo; make this hand-register
     private final List<ModuleEntry> registeredModuleEntry = new ArrayList<>();
 
     public Stream<ModuleEntry> getModuleEntries() {
         return registeredModuleEntry.stream();
     }
 
-    public <W> void registerListener(ListenerPoint<W> listener, Consumer<W> handler) {
-        registerListener(listener, handler, 0);
+    public <W> void registerListener(ListenerPoint<W> listener, Consumer<W> handler, int p) {
+        eventSubscriber.registerListener(listener, handler, p);
     }
 
     public <W> void registerListener(ListenerPoint<W> listener, Predicate<W> handler) {
         registerListener(listener, handler, 0);
     }
 
-    public <W> void registerListener(ListenerPoint<W> listener, Consumer<W> handler, int p) {
-        listener.registerHandler(registerReason(handler, REASON_LISTENER), p);
-        registeredPoints.add(listener);
-    }
-
     public <W> void registerListener(ListenerPoint<W> listener, Predicate<W> handler, int p) {
-        listener.registerHandler(registerReason(handler, REASON_LISTENER), p);
-        registeredPoints.add(listener);
-    }
-
-    public <W extends Event<?>> void registerListener(ListenerPoint<W> listener, Runnable handler) {
-        registerListener(listener, handler, 0, false);
-    }
-
-    public <W extends Event<?>> void registerListener(ListenerPoint<W> listener, Runnable handler, int p) {
-        registerListener(listener, handler, p, false);
-    }
-
-    public <W extends Event<?>> void registerListener(
-            ListenerPoint<W> listener, Runnable handler, boolean ignoreCancelled) {
-        registerListener(listener, handler, 0, ignoreCancelled);
-    }
-
-    public <W extends Event<?>> void registerListener(
-            ListenerPoint<W> listener, Runnable handler, int p, boolean ignoreCancelled) {
-        registerListener(
-                listener,
-                (eve) -> {
-                    if (ignoreCancelled && eve.isCancelled()) {
-                        return;
-                    }
-                    handler.run();
-                },
-                p);
+        eventSubscriber.registerListener(listener, handler, p);
     }
 
     public void registerCommandBootstrap(Consumer<MainCommand> handler) {
-        MainCommand.Bootstrap bootstrap = registerReason(handler::accept, REASON_COMMAND);
-        MainCommand.registerCommandBootstrap(bootstrap);
+        commandSubscriber.registerCommandBootstrap(handler);
     }
 
-    public void registerCommand(Supplier<AbstractMainCommand> factory) {
-        registerCommandBootstrap(s -> s.registerAsCommand(factory.get()));
+    public void registerHotkey(SimpleHotKey register) {
+        hotkeySubscriber.registerHotkey(register);
     }
 
-    public void registerAsSubCommand(String name, Supplier<AbstractMainCommand> factory) {
-        registerCommandBootstrap(s -> s.registerAsSubCommand(name, factory.get()));
-    }
     // you should put listeners here
     @MustBeInvokedByOverriders
-    public void registerAll() {}
+    public void registerAll() {
+        eventSubscriber.registerAll();
+    }
 
     // listeners will be automatically unregistered in onRemove
-    public <W> void unregisterAll() {
-        registeredPoints.forEach(s -> s.unregisterHandler(this::isOwner));
-        registeredPoints.clear();
-        registeredConfigRefs.forEach(s -> s.ref.removeUpdateListener(this::isOwner));
-        registeredConfigRefs.forEach(s -> s.ref.removeValidator(this::isOwner));
-        registeredConfigRefs.forEach(s -> {
-            if (s.ref instanceof ListRef list) {
-                list.removeElementValidator(this::isOwner);
-            }
-        });
-        registeredConfigRefs.clear();
-        registeredConfigEditableRefs.clear();
-        registeredHotkeys.forEach(s -> s.setInputHandler(SimpleHotKey.InputHandler.EMPTY));
-        registeredHotkeys.clear();
-        MainCommand.unregisterCommandBootstrap(this::isOwner);
-        registerReasons.clear();
+    public void unregisterAll() {
+        eventSubscriber.unregisterAll();
+        commandSubscriber.unregisterAll();
+        hotkeySubscriber.unregisterAll();
+        configRefSubscriber.unregisterAll();
     }
 
-    private final List<WrapperConfigRef<?>> registeredConfigRefs = new ArrayList<>();
-    private final List<WrapperConfigRef<?>> registeredConfigEditableRefs = new ArrayList<>();
+    @Override
+    public List<WrapperConfigRef<?>> getRegisteredConfigRefs() {
+        return configRefSubscriber.getRegisteredConfigRefs();
+    }
 
+    @Override
     public final List<WrapperConfigRef<?>> getEditableConfig() {
-        return Collections.unmodifiableList(registeredConfigEditableRefs);
+        return configRefSubscriber.getRegisteredConfigRefs();
     }
 
+    @Override
     public boolean hasEditableConfig() {
-        return !registeredConfigEditableRefs.isEmpty();
+        return !configRefSubscriber.getRegisteredConfigRefs().isEmpty();
     }
 
     Boolean showInGui;
 
+    @Override
     public boolean shouldShowInGui() {
         if (showInGui == null) {
             if (hasEditableConfig()) {
@@ -360,54 +312,88 @@ public abstract class BaseModule implements ModuleListProvider {
         return showInGui;
     }
 
-    private final Set<SimpleHotKey> registeredHotkeys = new LinkedHashSet<>();
-
+    @Override
     public <T> WrapperSettingBuilder<T> builder(Config config, Class<T> type) {
-        return new WrapperSettingBuilder<>(config, type, this);
+        return new WrapperSettingBuilder<>(configRefSubscriber.builder(config, type), this);
     }
 
-    public <T> WrapperSettingBuilder<T> builder(Config config, String[] path, Class<T> type) {
-        return new WrapperSettingBuilder<>(config, type, this).path(path);
-    }
+    // builder shortcuts of a module: they take ModulePath and return the module's WrapperSettingBuilder
 
     public <T> WrapperSettingBuilder<T> builder(ModulePath path, Class<T> type) {
-        return builder(path.getConfig(), path.toPath(), type);
-    }
-
-    public WrapperSettingBuilder<Boolean> flagBuilder(Config config, String... path) {
-        return builder(config, Boolean.class).path(path).defaultValue(false);
+        return builder(path.getConfig(), type).path(path.toPath());
     }
 
     public WrapperSettingBuilder<Boolean> flagBuilder(ModulePath path) {
-        return flagBuilder(path.getConfig(), path.toPath());
+        return flagBuilder(path, false);
     }
 
     public WrapperSettingBuilder<Boolean> flagBuilder(ModulePath path, boolean defaultVal) {
-        return builder(path.getConfig(), Boolean.class).path(path.toPath()).defaultValue(defaultVal);
+        return builder(path, Boolean.class).defaultValue(defaultVal);
     }
 
     public WrapperSettingBuilder<Integer> intBuilder(ModulePath path) {
-        return builder(path.getConfig(), path.toPath(), IntRef.TYPE);
+        return builder(path, IntRef.TYPE);
     }
 
     public WrapperSettingBuilder<Double> doubleBuilder(ModulePath path) {
-        return builder(path.getConfig(), path.toPath(), DoubleRef.TYPE);
+        return builder(path, DoubleRef.TYPE);
+    }
+
+    public WrapperSettingBuilder<MultiKeyBind> hotkey(ModulePath path) {
+        return builder(path, MultiKeyBind.class);
+    }
+
+    public WrapperSettingBuilder<MultiKeyBind> hotkey(ModulePath path, MultiKeyBind defaultValue) {
+        return hotkey(path).defaultValue(defaultValue);
+    }
+
+    /** A hotkey that toggles the flag at {@code togglePath}. */
+    public WrapperSettingBuilder<MultiKeyBind> toggleHotkey(
+            ModulePath path, MultiKeyBind defaultValue, ModulePath togglePath) {
+        // the toggle path is resolved in the hotkey's config
+        return hotkey(path, defaultValue)
+                .registerHotkey(HotKeyUtils.getToggleHandler(path.getConfig(), togglePath.toPath()));
+    }
+
+    /** A hotkey that toggles the flag at {@code togglePath}, listed as a module entry. */
+    public WrapperSettingBuilder<MultiKeyBind> moduleEntry(
+            ModulePath hotkeyPath, MultiKeyBind defaultValue, ModulePath togglePath) {
+        return moduleEntry(
+                hotkeyPath,
+                defaultValue,
+                togglePath,
+                new ModuleEntry(hotkeyPath.getConfig(), togglePath.toPath(), hotkeyPath.toPath()));
+    }
+
+    public WrapperSettingBuilder<MultiKeyBind> moduleEntry(
+            ModulePath hotkeyPath, MultiKeyBind defaultValue, ModulePath togglePath, Supplier<Component> descriptor) {
+        return moduleEntry(
+                hotkeyPath,
+                defaultValue,
+                togglePath,
+                new MetaDataModuleEntry(hotkeyPath.getConfig(), togglePath.toPath(), hotkeyPath.toPath(), descriptor));
+    }
+
+    private WrapperSettingBuilder<MultiKeyBind> moduleEntry(
+            ModulePath hotkeyPath, MultiKeyBind defaultValue, ModulePath togglePath, ModuleEntry entry) {
+        return new WrapperModuleSettingBuilder(hotkeyPath.getConfig(), this, entry)
+                .defaultValue(defaultValue)
+                // the toggle path is resolved in the hotkey's config
+                .registerHotkey(HotKeyUtils.getToggleHandler(hotkeyPath.getConfig(), togglePath.toPath()))
+                .registerModuleEntry();
+    }
+
+    // 本地调用仍会传 Config / String[] 形式的热键设置，保留它们的快捷入口。
+    public WrapperSettingBuilder<Boolean> flagBuilder(Config config, String... path) {
+        return builder(config, Boolean.class).path(path).defaultValue(false);
     }
 
     public WrapperSettingBuilder<MultiKeyBind> hotkey(Config config, String... path) {
         return builder(config, MultiKeyBind.class).path(path);
     }
 
-    public WrapperSettingBuilder<MultiKeyBind> hotkey(ModulePath path) {
-        return hotkey(path.getConfig(), path.toPath());
-    }
-
     public WrapperSettingBuilder<MultiKeyBind> hotkey(Config config, String[] path, MultiKeyBind defaultValue) {
         return builder(config, MultiKeyBind.class).path(path).defaultValue(defaultValue);
-    }
-
-    public WrapperSettingBuilder<MultiKeyBind> hotkey(ModulePath path, MultiKeyBind defaultValue) {
-        return hotkey(path.getConfig(), path.toPath(), defaultValue);
     }
 
     public WrapperSettingBuilder<MultiKeyBind> toggleConfigHotkey(
@@ -418,20 +404,17 @@ public abstract class BaseModule implements ModuleListProvider {
                 .registerHotkey(HotKeyUtils.getToggleHandler(Configs.TOGGLE_CONFIG, path));
     }
 
-    public WrapperSettingBuilder<MultiKeyBind> moduleEntry(
-            ModulePath hotkeyPath, MultiKeyBind defaultValue, ModulePath togglePath) {
-        return moduleEntry(hotkeyPath.getConfig(), hotkeyPath.toPath(), defaultValue, togglePath.toPath());
-    }
-
-    public WrapperSettingBuilder<MultiKeyBind> moduleEntry(
-            ModulePath hotkeyPath, MultiKeyBind defaultValue, ModulePath togglePath, Supplier<Component> descriptor) {
-        return moduleEntry(hotkeyPath.getConfig(), hotkeyPath.toPath(), defaultValue, togglePath.toPath(), descriptor);
+    public WrapperSettingBuilder<MultiKeyBind> toggleHotkey(
+            Config config, String[] path, MultiKeyBind defaultValue, String[] togglePath) {
+        return new WrapperSettingBuilder<>(configRefSubscriber.builder(config, KeyBindRef.TYPE), this)
+                .path(path)
+                .defaultValue(defaultValue)
+                .registerHotkey(HotKeyUtils.getToggleHandler(config, togglePath));
     }
 
     public WrapperSettingBuilder<MultiKeyBind> moduleEntry(
             Config config, String[] hotkeyPath, MultiKeyBind defaultValue, String[] togglePath) {
-        return new WrapperModuleSettingBuilder(
-                        config, this, new ModuleEntry(config, togglePath, hotkeyPath))
+        return new WrapperModuleSettingBuilder(config, this, new ModuleEntry(config, togglePath, hotkeyPath))
                 .defaultValue(defaultValue)
                 .registerHotkey(HotKeyUtils.getToggleHandler(config, togglePath))
                 .registerModuleEntry();
@@ -450,19 +433,6 @@ public abstract class BaseModule implements ModuleListProvider {
                 .registerModuleEntry();
     }
 
-    public WrapperSettingBuilder<MultiKeyBind> toggleHotkey(
-            Config config, String[] path, MultiKeyBind defaultValue, String[] togglePath) {
-        return new WrapperSettingBuilder<>(config, KeyBindRef.TYPE, this)
-                .path(path)
-                .defaultValue(defaultValue)
-                .registerHotkey(HotKeyUtils.getToggleHandler(config, togglePath));
-    }
-
-    public WrapperSettingBuilder<MultiKeyBind> toggleHotkey(
-            ModulePath path, MultiKeyBind defaultValue, ModulePath togglePath) {
-        return toggleHotkey(path.getConfig(), path.toPath(), defaultValue, togglePath.toPath());
-    }
-
     public IHotKey getHotkey(String... path) {
         return SimpleInputManager.getInstance().getHotkey(String.join(".", path));
     }
@@ -471,32 +441,6 @@ public abstract class BaseModule implements ModuleListProvider {
     //        registerConfigWrapper(new WrapperConfigRef(ref, path));
     //        return ref;
     //    }
-
-    private <T> void registerConfigWrapper(WrapperConfigRef<T> ref) {
-        registeredConfigRefs.removeIf(ref::isSamePath);
-        registeredConfigRefs.add(ref);
-        if (ref.isEditable()) {
-            registeredConfigEditableRefs.removeIf(ref::isSamePath);
-            registeredConfigEditableRefs.add(ref);
-        }
-    }
-
-    public void registerHotkey(SimpleHotKey register) {
-        registeredHotkeys.add(register);
-    }
-
-    // for removal convenience
-    protected <W> boolean isOwner(Object c) {
-        return registerReasons.contains(c);
-    }
-
-    protected <W> Consumer<W> wrap(Consumer<W> consumer) {
-        return registerReason(consumer, REASON_CUSTOM);
-    }
-
-    protected <W> Predicate<W> wrap(Predicate<W> predicate) {
-        return registerReason(predicate, REASON_CUSTOM);
-    }
 
     // todo: remake config screen
 
@@ -552,9 +496,8 @@ public abstract class BaseModule implements ModuleListProvider {
 
     public static Component getModuleMeta(Enum<?> enumReff) {
         ConfigEnum configEnum = (ConfigEnum) enumReff;
-        return Component.translatable(
-                "module-meta." + configEnum.getConfigEnumType().replace("_", "-") + "."
-                        + enumReff.name().toLowerCase(Locale.ROOT));
+        return Component.translatable("module-meta." + configEnum.getConfigEnumType().replace("_", "-") + "."
+                + enumReff.name().toLowerCase(Locale.ROOT));
     }
 
     public static Supplier<Component> moduleMeta(Supplier<EnumRef<?>> enumReff) {
@@ -573,162 +516,105 @@ public abstract class BaseModule implements ModuleListProvider {
         };
     }
 
-    // named consumer to mark who's owner
-    @Getter
-    @Setter
-    @Accessors(fluent = true)
-    public static class WrapperConfigRef<T> {
-        Ref<T> ref;
-        static BooleanSupplier ALWAYS_TRUE = () -> true;
-        static BooleanSupplier ALWAYS_FALSE = () -> false;
-        BooleanSupplier showPredicate = ALWAYS_TRUE;
-        Config config;
-        String[] path;
-        String keyName;
+    /**
+     * The builder of a module: delegates to the {@link ConfigRefBuilder} of the module's {@link
+     * ConfigRefSubscriber}, which owns the validators, update listeners and the {@link WrapperConfigRef}, and
+     * registers the bound hotkey to the module's {@link HotkeySubscriber} when built.
+     */
+    public static class WrapperSettingBuilder<W> implements ConfigRefBuilder<W> {
+        protected final ConfigRefBuilder<W> delegate;
+        protected final BaseModule module;
+        private String[] path;
+        private boolean hotkeyBound = false;
 
-        @Getter
-        boolean experimental = false;
-
-        public WrapperConfigRef(Ref<T> ref, Config config, String[] path) {
-            this.ref = Objects.requireNonNull(ref);
-            this.path = path;
-            this.config = config;
-            this.keyName = String.join(".", path);
-        }
-
-        public boolean shouldShow() {
-            return showPredicate.getAsBoolean();
-        }
-
-        public void hideConfig() {
-            showPredicate = ALWAYS_FALSE;
-        }
-
-        public void showConfig() {
-            showPredicate = ALWAYS_TRUE;
-        }
-
-        public void addShowPredicate(BooleanSupplier supplier) {
-            if (showPredicate == ALWAYS_TRUE) {
-                showPredicate = supplier;
-            } else if (showPredicate == ALWAYS_FALSE) {
-                return;
-            } else {
-                showPredicate = () -> showPredicate.getAsBoolean() && supplier.getAsBoolean();
-            }
-        }
-
-        public boolean isEditable() {
-            return this.config.getRegistryKey() != null;
-        }
-
-        public boolean isSamePath(WrapperConfigRef<?> ref) {
-            return config == ref.config && Arrays.equals(path, ref.path);
-        }
-
-        public AttrKeyValue<T> createKeyValue() {
-            return this.ref.createKeyValue(this.keyName);
-        }
-    }
-
-    public static class WrapperSettingBuilder<W> extends ConfigSettingBuilder<W> {
-        BaseModule module;
-        WrapperConfigRef<W> wrapperConfig;
-        SimpleHotKey hotkey;
-
-        private WrapperConfigRef<W> getWrapper() {
-            if (wrapperConfig == null) {
-                wrapperConfig = new WrapperConfigRef<>(getRef(), this.rootConfig, this.path);
-            }
-            return wrapperConfig;
-        }
-
-        public WrapperSettingBuilder(Config rootConfig, Class<W> clazz, BaseModule module) {
-            super(rootConfig, clazz);
+        public WrapperSettingBuilder(ConfigRefBuilder<W> delegate, BaseModule module) {
+            this.delegate = delegate;
             this.module = module;
         }
 
+        @Override
         public WrapperSettingBuilder<W> listValidator(Predicate<String> va) {
-            if (getRef() instanceof ListRef lsR) {
-                lsR.addElementValidator(this.module.registerReason(va, REASON_VALIDATOR));
-            } else {
-                throw new UnsupportedOperationException("Not a list");
-            }
+            delegate.listValidator(va);
             return this;
         }
 
+        @Override
         public WrapperSettingBuilder<W> validator(Predicate<W> va) {
-            super.validator(this.module.registerReason(va, REASON_VALIDATOR));
+            delegate.validator(va);
             return this;
         }
 
+        @Override
         public WrapperSettingBuilder<W> updateListener(Consumer<W> va) {
-            super.updateListener(this.module.registerReason(va, REASON_UPDATE_LISTENER));
+            delegate.updateListener(va);
             return this;
         }
 
         @Override
         public WrapperSettingBuilder<W> path(String... path) {
-            return (WrapperSettingBuilder<W>) super.path(path);
+            this.path = path;
+            delegate.path(path);
+            return this;
         }
 
         @Override
         public WrapperSettingBuilder<W> defaultValue(W val) {
-            return (WrapperSettingBuilder<W>) super.defaultValue(val);
+            delegate.defaultValue(val);
+            return this;
         }
 
-        public WrapperSettingBuilder<W> registerHotkey(SimpleHotKey.InputHandler path) {
-            var re = (WrapperSettingBuilder<W>) super.registerHotkey(path);
-            this.hotkey = (SimpleHotKey) SimpleInputManager.getInstance().getHotkey(String.join(".", this.path));
-            return re;
+        @Override
+        public WrapperSettingBuilder<W> registerHotkey(SimpleHotKey.InputHandler handler) {
+            delegate.registerHotkey(handler);
+            hotkeyBound = true;
+            return this;
         }
 
         @Override
         public <W1 extends Ref<W>> WrapperSettingBuilder<W> apply(Consumer<W1> va) {
-            return (WrapperSettingBuilder<W>) super.apply(va);
+            delegate.apply(va);
+            return this;
         }
 
         // for gui building
-        // todo: create it later
+        @Override
         public WrapperSettingBuilder<W> hideConfig() {
-            addPost(() -> {
-                getWrapper().hideConfig();
-            });
+            delegate.hideConfig();
             return this;
         }
 
+        @Override
         public WrapperSettingBuilder<W> showConfig() {
-            addPost(() -> {
-                getWrapper().showConfig();
-            });
+            delegate.showConfig();
             return this;
         }
 
+        @Override
         public WrapperSettingBuilder<W> show(BooleanSupplier supplier) {
-            addPost(() -> {
-                getWrapper().addShowPredicate(supplier);
-            });
+            delegate.show(supplier);
             return this;
         }
 
+        @Override
         public WrapperSettingBuilder<W> experimental() {
-            addPost(() -> {
-                getWrapper().experimental(true);
-            });
+            delegate.experimental();
             return this;
         }
 
         public WrapperSettingBuilder<W> registerModuleEntry() {
             throw new UnsupportedOperationException();
         }
-        //
 
         @Override
         public <W1 extends Ref<W>> W1 build() {
-            W1 re = super.build();
-            this.module.registerConfigWrapper(this.getWrapper());
-            if (this.hotkey != null) {
-                this.module.registerHotkey(this.hotkey);
+            W1 re = delegate.build();
+            if (hotkeyBound) {
+                // the delegate has created or found the hotkey while building
+                SimpleHotKey hotkey =
+                        (SimpleHotKey) SimpleInputManager.getInstance().getHotkey(String.join(".", this.path));
+                if (hotkey != null) {
+                    this.module.registerHotkey(hotkey);
+                }
             }
             return re;
         }
@@ -738,18 +624,20 @@ public abstract class BaseModule implements ModuleListProvider {
         ModuleEntry moduleEntry;
 
         public WrapperModuleSettingBuilder(Config rootConfig, BaseModule module, ModuleEntry moduleEntry) {
-            super(rootConfig, KeyBindRef.TYPE, module);
+            super(module.configRefSubscriber.builder(rootConfig, KeyBindRef.TYPE), module);
             this.moduleEntry = moduleEntry;
             this.path(moduleEntry.hotkeyPath);
         }
 
         boolean registered = false;
 
+        @Override
         public WrapperSettingBuilder<MultiKeyBind> registerModuleEntry() {
             registered = true;
             return this;
         }
 
+        @Override
         public <W2 extends Ref<MultiKeyBind>> W2 build() {
             W2 val = super.build();
             if (registered) {

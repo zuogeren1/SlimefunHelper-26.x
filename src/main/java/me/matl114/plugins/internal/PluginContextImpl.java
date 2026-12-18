@@ -10,7 +10,8 @@ import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModuleGroup;
 import me.matl114.hacks.api.ViewModuleGroup;
 import me.matl114.hacks.modules.HackModules;
-import me.matl114.hacks.modules.move.TravellingControl;
+import me.matl114.hacks.modules.move.TravelManager;
+import me.matl114.hacks.utils.move.travel.TravelInfo;
 import me.matl114.managers.config.Config;
 import me.matl114.managers.config.ConfigLoader;
 import me.matl114.plugins.api.PluginContext;
@@ -28,7 +29,7 @@ final class PluginContextImpl implements PluginContext {
     private final Chat chat = (text, addToHistory) -> ChatTasks.sayMessage(text, addToHistory);
 
     private final Travel travel = () -> {
-        TravellingControl.TravelInfo task = TravellingControl.travelTask;
+        TravelInfo task = TravelManager.INSTANCE == null ? null : TravelManager.INSTANCE.getCurrentInfo();
         return task == null ? null : task.getCurrentFlyingTarget();
     };
 

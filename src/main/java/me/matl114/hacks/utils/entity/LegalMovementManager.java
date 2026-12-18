@@ -388,12 +388,29 @@ public class LegalMovementManager {
         }
         // NOTE: we should assume that pipeline modifiers do not conflict with each other
         // NOTE: the pipeline's checkConflict will NOT be INVOKED
-        // NOTE: the modifers in pipeline will not be removed
+        // NOTE: modifiers are removed only through removeMovementModifierFactory
         // NOTE: the pipeline will not be removed
         public void addMovementModifierFactory(Supplier<MovementModifier> movementModifier) {
             factories.add(movementModifier);
             // be safe to add, because it will be
             addPipelineInternal(movementModifier.get());
+        }
+
+        /**
+         * Removes a factory added by {@link #addMovementModifierFactory} and the modifier it put into the current
+         * pipeline. Do not call it from inside a movement stage: the stages iterate the pipeline.
+         *
+         * @return whether the factory was registered
+         */
+        public boolean removeMovementModifierFactory(Supplier<MovementModifier> movementModifier) {
+            if (!factories.remove(movementModifier)) {
+                return false;
+            }
+            MovementModifier modifier = movementModifier.get();
+            if (modifier != null) {
+                pipeline.remove(modifier);
+            }
+            return true;
         }
 
         @Override

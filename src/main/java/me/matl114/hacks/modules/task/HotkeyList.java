@@ -12,6 +12,7 @@ import me.matl114.gui.basic.SubScreenWidget;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.api.WrapperConfigRef;
 import me.matl114.hacks.modules.HackModules;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.KeyBindRef;

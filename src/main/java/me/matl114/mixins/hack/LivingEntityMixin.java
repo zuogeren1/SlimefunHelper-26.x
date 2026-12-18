@@ -33,8 +33,6 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -45,20 +43,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LivingEntityMixin extends Entity implements LivingEntityAccess {
 
     @Shadow
-    protected int fallFlyTicks;
-
-    @Accessor("noJumpDelay")
-    public abstract void setJumpingCooldown(int cooldown);
-
-    @Shadow
     public abstract float getViewYRot(float tickDelta);
 
     public LivingEntityMixin(EntityType<?> type, Level world) {
         super(type, world);
     }
-
-    @Shadow
-    protected abstract float getJumpPower(float st);
 
     @Shadow
     public abstract boolean isFallFlying();
@@ -84,12 +73,6 @@ public abstract class LivingEntityMixin extends Entity implements LivingEntityAc
     @Shadow
     @Final
     public static EntityDataAccessor<Byte> DATA_LIVING_ENTITY_FLAGS;
-
-    @Unique
-    @Override
-    public float getJumpUpwardSpeed(float strength) {
-        return getJumpPower(1.0f);
-    }
 
     //    @Inject(method = "tick", at = @At(value = "INVOKE", target =
     // "Lnet/minecraft/entity/LivingEntity;isFallFlying()Z", shift = At.Shift.BEFORE))

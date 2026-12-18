@@ -56,8 +56,7 @@ public class SleepMode extends BaseModule {
         INSTANCE = this;
     }
 
-    public final KeyBindRef keyBindRef = hotkey(
-                    Configs.RENDER_CONFIG, render.add("wake-up-screen").toPath())
+    public final KeyBindRef keyBindRef = hotkey(render.add("wake-up-screen"))
             .defaultValue(new MultiKeyBind(KeyCode.KEY_F11))
             .build();
 

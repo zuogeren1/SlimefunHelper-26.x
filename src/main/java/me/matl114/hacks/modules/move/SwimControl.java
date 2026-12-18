@@ -22,7 +22,6 @@ public class SwimControl extends BaseModule implements LegalMovementManager.Move
     public SwimControl() {
         super("SwimControl");
         INSTANCE = this;
-        MovementManager.registerMovementPipeline(this);
         bindFlag(enable);
     }
 
@@ -39,6 +38,7 @@ public class SwimControl extends BaseModule implements LegalMovementManager.Move
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
     }
 
     @Override

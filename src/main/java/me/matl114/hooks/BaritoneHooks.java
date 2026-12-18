@@ -36,6 +36,7 @@ import me.matl114.hooks.impl.baritone.*;
 import me.matl114.managers.Tasks;
 import me.matl114.utils.config.ValueAccessor;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -545,7 +546,11 @@ public abstract class BaritoneHooks implements IHooks {
 
         @Override
         public boolean isBaritoneControllingMovement() {
-            return mc.player != null && mc.player.input instanceof baritone.utils.PlayerMovementInput;
+            // PlayerMovementInput.class not exposed to api
+            return mc.player != null
+                    && mc.player.input != null
+                    && mc.player.input.getClass() != KeyboardInput.class
+                    && mc.player.input.getClass().getName().startsWith("baritone");
         }
 
         @Override

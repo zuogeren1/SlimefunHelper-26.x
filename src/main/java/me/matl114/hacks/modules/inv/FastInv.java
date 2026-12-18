@@ -44,16 +44,12 @@ public class FastInv extends BaseModule {
             flagBuilder(fastInv.add("empty-click")).build();
 
     public final KeyBindRef shiftAction = hotkey(
-                    Configs.INV_CONFIG,
-                    fastInv.add("fast-mov").toPath(),
-                    new MultiKeyBind(KeyCode.KEY_LEFT_SHIFT, KeyCode.MOUSE_BUTTON_1))
+                    fastInv.add("fast-mov"), new MultiKeyBind(KeyCode.KEY_LEFT_SHIFT, KeyCode.MOUSE_BUTTON_1))
             .registerHotkey(HotKeyUtils.asNonInputHandler(this::onShiftAction))
             .build();
 
     public final KeyBindRef dropAction = hotkey(
-                    Configs.INV_CONFIG,
-                    fastInv.add("fast-drop").toPath(),
-                    new MultiKeyBind(KeyCode.KEY_LEFT_SHIFT, KeyCode.KEY_Q))
+                    fastInv.add("fast-drop"), new MultiKeyBind(KeyCode.KEY_LEFT_SHIFT, KeyCode.KEY_Q))
             .registerHotkey(HotKeyUtils.asNonInputHandler(this::onDropAction))
             .build();
 

@@ -1,7 +1,5 @@
 package me.matl114.hacks.api;
 
-import me.matl114.hacks.utils.enums.GhostHandMode;
-
 public enum ModulePreset {
     HACKING,
     VANILLA,
@@ -16,23 +14,9 @@ public enum ModulePreset {
     DISABLE_NOSWINGPLACE,
     ENABLE_MULTITASK,
     DISABLE_MULTITASK,
-    HOTBAR_GHOSTHAND,
-    INV_GHOSTHAND,
     ENABLE_NOSWINGMINE,
     DISABLE_NOSWINGMINE,
     ;
-
-    public GhostHandMode getGhostHandMode(GhostHandMode defaultValue) {
-        return switch (this) {
-            case HOTBAR_GHOSTHAND -> GhostHandMode.HOT_BAR_ONLY;
-            case INV_GHOSTHAND -> GhostHandMode.INV_SWAP;
-            default -> defaultValue;
-        };
-    }
-
-    public boolean isGhostHandPreset() {
-        return this == HOTBAR_GHOSTHAND || this == INV_GHOSTHAND;
-    }
 
     public boolean hasAC() {
         return !(this == VANILLA || this == AC_VULCAN);
@@ -87,6 +71,11 @@ public enum ModulePreset {
     }
 
     public boolean isOptionPreset() {
-        return isAirplacePreset() || isSwingPlacePreset() || isMultitaskPreset() || isGhostHandPreset();
+        return isAirplacePreset() || isSwingPlacePreset() || isMultitaskPreset() || isSwingMinePreset();
+    }
+
+    /** 整体反作弊预设（非单项开关预设），由 preset ac 子指令使用。 */
+    public boolean isACPreset() {
+        return !isOptionPreset();
     }
 }

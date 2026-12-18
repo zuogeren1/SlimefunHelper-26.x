@@ -143,10 +143,6 @@ public class AutoThrow extends BaseModule {
 
     public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
         ModulePreset preset = event.context.getValue();
-        if (preset.isGhostHandPreset()) {
-            xpGhostHand.set(preset.getGhostHandMode(xpGhostHand.get()));
-            poGhostHand.set(preset.getGhostHandMode(poGhostHand.get()));
-        }
         if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
     }
 

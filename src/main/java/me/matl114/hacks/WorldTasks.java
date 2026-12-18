@@ -5,13 +5,14 @@ import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.channels.ListenerPoint;
 import me.matl114.events.impl.BlockUpdate;
 import me.matl114.hacks.modules.survival.SeedOre;
+import me.matl114.hacks.utils.world.BlockPredicate;
+import me.matl114.hacks.utils.world.BlockScanner;
 import me.matl114.managers.FileManager;
 import me.matl114.managers.file.FileStorage;
 import me.matl114.hacks.utils.CommonUtils;
@@ -26,6 +27,7 @@ import me.matl114.utils.commands.params.ArgumentInputStream;
 import me.matl114.utils.commands.params.SimpleCommandArgs;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.LongTag;
@@ -33,7 +35,6 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
@@ -84,7 +85,8 @@ public class WorldTasks {
         return seedMap.containsKey(CommonUtils.getWorldName());
     }
 
-    public static Map<ChunkPos, CompletableFuture<Void>> pendingUpdateTasks = new ConcurrentHashMap<>();
+    /** 每个区块任务链的尾部。只在主线程上读写，调度/取消都经 mc.execute 在主线程上执行。 */
+    private static final Map<ChunkPos, CompletableFuture<Void>> pendingUpdateTasks = new HashMap<>();
     private static final Minecraft mc = Minecraft.getInstance();
     // optimize, do not block main thread
     private static final ExecutorService scanExecutor = new ThreadPoolExecutor(
@@ -95,8 +97,6 @@ public class WorldTasks {
             new LinkedBlockingQueue<>(2500),
             ThreadUtils.daemonThreadFactory("sfh-chunk-scan"),
             new ThreadPoolExecutor.CallerRunsPolicy());
-    private static final Executor processExecutor =
-            Executors.newSingleThreadExecutor(ThreadUtils.daemonThreadFactory("sfh-world-task"));
     static int tickCounter = 0;
 
     public static void onTick(Event<Void> eventUpdate) {
@@ -118,12 +118,13 @@ public class WorldTasks {
         }
     }
 
+    /** 丢弃该区块的任务链：之后的任务开新链，已提交的任务仍会执行完。 */
     public static void cancelPendingChunkTask(ChunkPos chunkPos) {
         mc.execute(() -> pendingUpdateTasks.remove(chunkPos));
     }
 
     public static void cancelAllPendingChunkTasks() {
-        mc.execute(() -> pendingUpdateTasks.clear());
+        mc.execute(pendingUpdateTasks::clear);
     }
 
     public static void onWorldChange(Event<Level> event) {
@@ -134,24 +135,22 @@ public class WorldTasks {
         cancelAllPendingChunkTasks();
     }
 
+    /** 提交到世界扫描线程池；不保证与区块任务链的先后顺序，需要按区块有序时用 {@link #scheduleChunkTask}。 */
+    public static void executeWorldScannTask(Runnable task) {
+        scanExecutor.execute(task);
+    }
+
+    /**
+     * 把任务接到该区块任务链的末尾，同一区块的任务按调度顺序依次执行。
+     * 任务链只在主线程上修改（经 mc.execute），按在主线程上执行的顺序入链。
+     */
     public static void scheduleChunkTask(ChunkPos pos, Runnable runnable, boolean async) {
-        if (async) {
-            pendingUpdateTasks.compute(pos, (v, t) -> {
-                if (t == null) {
-                    return CompletableFuture.runAsync(runnable, scanExecutor);
-                } else {
-                    return t.thenRunAsync(runnable, scanExecutor);
-                }
-            });
-        } else {
-            pendingUpdateTasks.compute(pos, (v, t) -> {
-                if (t == null) {
-                    return CompletableFuture.runAsync(runnable, mc);
-                } else {
-                    return t.thenRunAsync(runnable, mc);
-                }
-            });
-        }
+        Executor executor = async ? scanExecutor : mc;
+        mc.execute(() -> pendingUpdateTasks.compute(
+                pos,
+                (v, t) -> t == null
+                        ? CompletableFuture.runAsync(runnable, executor)
+                        : t.thenRunAsync(runnable, executor)));
     }
 
     public static boolean shouldExecuteWorldScan() {
@@ -181,44 +180,43 @@ public class WorldTasks {
         }
     }
 
+    /** 在该区块的扫描任务链上执行：收集扫描器、扫描，并在同一线程上调用回调。 */
     private static void onChunkReScann(ChunkPos chunkPos) {
         if (mc.player == null || mc.level == null) return;
-        if (mc.level.getChunkSource().hasChunk(chunkPos.x, chunkPos.z)) {
-            ChunkAccess chunk = mc.level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
-            if (chunk != null) {
-                List<BiPredicate<BlockPos, BlockState>> statePredicates = new ArrayList<>();
-                Listener.getWorldScannChunkBlockFilterList().broadcast(statePredicates);
-                if (statePredicates.isEmpty()) {
-                    return;
-                }
-                BiPredicate<BlockPos, BlockState> predicate =
-                        (b, s) -> statePredicates.stream().anyMatch(s1 -> s1.test(b, s));
-                Map<BlockPos, BlockState> stateMap = WorldUtils.scannChunk(chunk, predicate);
-                processExecutor.execute(() -> {
-                    Event<Map<BlockPos, BlockState>> chunkUpdate = new Event<>(stateMap, false, false, chunkPos);
-                    Listener.getWorldScannChunkResult().handleValue(chunkUpdate);
-                });
+        ChunkAccess chunk = mc.level.getChunkSource().getChunkNow(chunkPos.x, chunkPos.z);
+        if (chunk == null) return;
+        List<BlockScanner> scanners = new ArrayList<>();
+        Listener.getWorldAsyncScannChunk().broadcast(scanners, chunkPos);
+        if (scanners.isEmpty()) return;
+        BlockPredicate predicate = BlockPredicate.or(
+                scanners.stream().map(BlockScanner::blockPredicate).toList());
+        WorldUtils.scannChunk(chunk, predicate, (pos, state) -> {
+            // 合并谓词命中后，再分发给真正接受它的扫描器
+            for (BlockScanner scanner : scanners) {
+                BlockPredicate p = scanner.blockPredicate();
+                if (p.isType(state) && p.test(pos, state))
+                    scanner.stateCallback().accept(pos, state);
             }
-        }
+        });
     }
 
     private static void onBlockStateUpdate(Event<BlockUpdate> event) {
         if (shouldExecuteWorldScan()) {
-            BlockPos pos = event.context.pos().immutable();
-            ChunkPos chunkPos = ChunkPos.containing(pos);
-            scheduleChunkTask(chunkPos, () -> onSingleBlockValueChange(pos), true);
+            BlockUpdate update = event.context;
+            BlockPos pos = update.pos().immutable();
+            BlockUpdate copy = new BlockUpdate(update.world(), pos, update.oldState(), update.newState());
+            scheduleChunkTask(ChunkPos.containing(pos), () -> onSingleBlockValueChange(copy), true);
         }
     }
 
-    private static void onSingleBlockValueChange(BlockPos pos) {
-        // (checkNull()) return;
-        ChunkPos chunkPos = CommonUtils.toChunk(pos);
-        if (mc.level.getChunkSource().hasChunk(chunkPos.x, chunkPos.z)) {
-            BlockState state = mc.level.getBlockState(pos);
-            scanExecutor.execute(() -> {
-                Event<BlockState> stateUpdate = new Event<>(state, false, false, pos, chunkPos);
-                Listener.getWorldScannBlockResult().handleValue(stateUpdate);
-            });
+    /** 在该区块的扫描任务链上读取当前状态并直接发布事件。 */
+    private static void onSingleBlockValueChange(BlockUpdate update) {
+        ClientLevel world = mc.level;
+        if (world == null || world != update.world()) return;
+        BlockPos pos = update.pos();
+        if (world.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) {
+            BlockUpdate current = new BlockUpdate(world, pos, update.oldState(), world.getBlockState(pos));
+            Listener.getWorldAsyncScannBlock().broadcast(current);
         }
     }
 

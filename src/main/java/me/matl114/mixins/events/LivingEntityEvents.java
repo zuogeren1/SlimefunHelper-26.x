@@ -29,6 +29,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -37,6 +38,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityEvents extends Entity
         implements EntityAccess<LivingEntity>, LivingEntityAccess<LivingEntity> {
+
+    @Accessor("noJumpDelay")
+    public abstract void setJumpingCooldown(int cooldown);
+
+    @Accessor("fallFlyTicks")
+    public abstract void setGlidingTicks(int ticks);
+
+    @Unique
+    @Override
+    public float getJumpUpwardSpeed(float strength) {
+        return getJumpPower(1.0f);
+    }
 
     public LivingEntityEvents(EntityType<?> type, Level world) {
         super(type, world);
@@ -129,25 +142,6 @@ public abstract class LivingEntityEvents extends Entity
         }
     }
 
-    @Inject(
-            method = "tick",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target = "Lnet/minecraft/world/entity/LivingEntity;isFallFlying()Z",
-                            shift = At.Shift.BEFORE))
-    private void onWriteFlyingTicks(CallbackInfo ci) {
-        if (checkClientPlayer()) {
-            Event<Integer> fallFlyingEvent = new Event<>(this.fallFlyTicks + 1, true, true);
-            Listener.getPlayerFallFlyingTick().handleValue(fallFlyingEvent);
-            if (fallFlyingEvent.isCancelled()) {
-                this.fallFlyTicks -= 1;
-            } else {
-                this.fallFlyTicks = fallFlyingEvent.context() - 1;
-            }
-        }
-    }
-
     @Unique
     public final void updateEquipmentAttributeChange() {
         getClientLastEquipmentSnapshot();
@@ -201,6 +195,9 @@ public abstract class LivingEntityEvents extends Entity
     @Shadow
     @Final
     public static EntityDataAccessor<Byte> DATA_LIVING_ENTITY_FLAGS;
+
+    @Shadow
+    protected abstract float getJumpPower(float strength);
 
     @Unique
     @Override

@@ -1,6 +1,5 @@
 package me.matl114.hacks.utils.enums;
 
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.managers.config.ConfigEnum;
 
 public enum LegalInteractMode implements ConfigEnum {
@@ -10,14 +9,6 @@ public enum LegalInteractMode implements ConfigEnum {
     USEITEM_PACKET,
     LEGACY_SLIENT_ROT;
     ;
-
-    public static LegalInteractMode getFromPreset(ModulePreset preset) {
-        return switch (preset) {
-            case HACKING, VANILLA -> LegalInteractMode.NONE;
-            case AC_GRIM_LEGACY -> LegalInteractMode.LEGACY_SLIENT_ROT;
-            default -> LegalInteractMode.DELAY_MOVEMENT;
-        };
-    }
 
     @Override
     public String getConfigEnumType() {

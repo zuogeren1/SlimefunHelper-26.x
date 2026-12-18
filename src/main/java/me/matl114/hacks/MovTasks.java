@@ -1800,6 +1800,9 @@ public class MovTasks {
     private static TargetCommand targetCommand;
 
     @Getter
+    private static TravelManager travelManager;
+
+    @Getter
     private static TravellingControl travellingControl;
 
     private static void initModules(ModuleManager m) {
@@ -1834,6 +1837,7 @@ public class MovTasks {
         floatingUtils = new FloatingUtils().register(m);
         tpaCommand = new TpaCommand().register(m);
         targetCommand = new TargetCommand().register(m);
+        travelManager = new TravelManager().register(m);
         travellingControl = new TravellingControl().register(m);
     }
 

@@ -522,7 +522,7 @@ public class RenderTasks {
     private static ChestESP chestESP;
 
     @Getter
-    private static WorldScanner worldScanner;
+    private static BlockESP blockESP;
 
     @Getter
     private static MineESP mineESP;
@@ -585,7 +585,7 @@ public class RenderTasks {
         chestESP = new ChestESP().register(m);
         itemESP = new ItemESP().register(m);
         itemList = new ItemList().register(m);
-        worldScanner = new WorldScanner().register(m);
+        blockESP = new BlockESP().register(m);
         mineESP = new MineESP().register(m);
 
         projectileESP = new ProjectileESP().register(m);

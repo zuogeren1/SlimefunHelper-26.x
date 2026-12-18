@@ -27,7 +27,6 @@ public class Sprint extends BaseModule implements LegalMovementManager.MovementM
     public Sprint() {
         super("Sprint");
         INSTANCE = this;
-        MovementManager.registerMovementPipeline(this);
     }
 
     public final FlagRef autoSprintLegal =
@@ -62,6 +61,7 @@ public class Sprint extends BaseModule implements LegalMovementManager.MovementM
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getPreGameTick(), this::onTick);
         registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
     }

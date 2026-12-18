@@ -145,7 +145,7 @@ public class Warps extends BaseModule {
     }
 
     @Override
-    public <W> void unregisterAll() {
+    public void unregisterAll() {
         unloadCurrentWaypoints();
         super.unregisterAll();
     }

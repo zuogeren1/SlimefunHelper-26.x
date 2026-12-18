@@ -65,12 +65,12 @@ public class NoSlowDown extends BaseModule implements LegalMovementManager.Movem
         super("NoSlowDown");
         // 哎我操GrimAC别修了，真没辙了，再修我还怎么打啊。。。
         INSTANCE = this;
-        MovementManager.registerMovementPipeline(this);
     }
 
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
         registerListener(Listener.getEntityTrackDataUpdate().getChannel(EntityTypes.PLAYER), this::onServerSyncSneak);
         registerListener(

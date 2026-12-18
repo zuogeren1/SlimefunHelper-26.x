@@ -46,7 +46,6 @@ public class Flight extends BaseModule implements LegalMovementManager.MovementM
         super("Flight");
         INSTANCE = this;
         bindFlag(canFly);
-        MovementManager.registerMovementPipeline(this);
     }
 
     public final FlagRef canFly =
@@ -150,6 +149,7 @@ public class Flight extends BaseModule implements LegalMovementManager.MovementM
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(
                 Listener.getPacketPreHandlePoint().getChannel(ClientboundPlayerAbilitiesPacket.class), this::onAbility);
         registerListener(

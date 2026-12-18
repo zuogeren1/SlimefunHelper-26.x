@@ -31,7 +31,6 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
 
     public ElytraGrimAccelerate() {
         super("ElytraGrimAcc");
-        MovementManager.registerMovementPipeline(this);
         INSTANCE = this;
         bindFlag(enable);
     }
@@ -64,6 +63,7 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(
                 Listener.getPacketPostScheduleSendPoint().getChannel(ServerboundAcceptTeleportationPacket.class),
                 this::onSetBackReceive);

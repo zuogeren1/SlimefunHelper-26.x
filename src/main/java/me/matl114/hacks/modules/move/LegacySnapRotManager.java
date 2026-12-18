@@ -23,7 +23,6 @@ public class LegacySnapRotManager extends BaseModule implements LegalMovementMan
     public LegacySnapRotManager() {
         super("LegacySnapRotManager");
         INSTANCE = this;
-        MovementManager.registerMovementPipeline(this);
     }
 
     @Override
@@ -34,6 +33,7 @@ public class LegacySnapRotManager extends BaseModule implements LegalMovementMan
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(
                 Listener.getPacketPoint().getChannel(ServerboundMovePlayerPacket.class),
                 this::onSendPlayerPosRotPacket,

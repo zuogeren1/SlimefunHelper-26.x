@@ -139,7 +139,6 @@ public class BlockRotate extends BaseModule {
 
     public void onPresetLoad(Event<EventContainer<ModulePreset>> e) {
         ModulePreset preset = e.context.getValue();
-        if (preset.isOptionPreset()) return;
         switch (preset) {
             case AC_GRIM, AC_GRIM_LEGACY -> bypassMode.set(BypassMode.BYPASS_GRIM);
             default -> bypassMode.set(BypassMode.NO_BYPASS);
@@ -147,20 +146,6 @@ public class BlockRotate extends BaseModule {
         switch (preset) {
             case AC_GRIM, AC_GRIM_LEGACY -> bypassMode2.set(BypassMode.BYPASS_GRIM);
             default -> bypassMode2.set(BypassMode.NO_BYPASS);
-        }
-        switch (preset) {
-            case AC_GRIM_LEGACY -> {
-                look1.set(LegalInteractMode.LEGACY_SLIENT_ROT);
-                look2.set(LegalInteractMode.LEGACY_SLIENT_ROT);
-            }
-            case AC_GRIM, AC_MATRIX -> {
-                look1.set(LegalInteractMode.DELAY_MOVEMENT);
-                look2.set(LegalInteractMode.DELAY_MOVEMENT);
-            }
-            default -> {
-                look1.set(LegalInteractMode.NONE);
-                look2.set(LegalInteractMode.NONE);
-            }
         }
     }
 

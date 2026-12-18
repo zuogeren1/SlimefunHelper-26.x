@@ -26,8 +26,13 @@ public class AntiChunkLag extends BaseModule implements LegalMovementManager.Mov
     public AntiChunkLag() {
         super("AntiChunkLag");
         INSTANCE = this;
-        MovementManager.registerMovementPipeline(this);
         bindFlag(enable);
+    }
+
+    @Override
+    public void registerAll() {
+        super.registerAll();
+        MovementManager.registerMovementPipeline(this);
     }
 
     public final ModulePath root = makePath(Configs.MOV_CONFIG, "move-safety.anti-chunk-lag");

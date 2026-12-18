@@ -42,12 +42,12 @@ public class RotationManager extends BaseModule implements LegalMovementManager.
     public RotationManager() {
         super("RotationManager");
         INSTANCE = this;
-        MovementManager.registerMovementPipeline(this);
     }
 
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getServerLeavePoint(), this::clearRequests);
         registerListener(PacketManager.getPacketQueueOutEvent(), this::onQueuePacket);
     }

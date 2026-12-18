@@ -3,6 +3,7 @@ package me.matl114.managers.config;
 import com.google.common.base.Preconditions;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.annotation.Nullable;
@@ -12,10 +13,10 @@ import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.managers.input.SimpleHotKey;
 import me.matl114.managers.input.SimpleInputManager;
 
-public class ConfigSettingBuilder<T> {
+public class ConfigSettingBuilderImpl<T> implements ConfigRefBuilder<T> {
     protected final Config rootConfig;
 
-    public ConfigSettingBuilder(Config rootConfig, Class<T> clazz) {
+    public ConfigSettingBuilderImpl(Config rootConfig, Class<T> clazz) {
         this.clazz = clazz;
         this.rootConfig = rootConfig;
         AutoRegisterType.registerClassSupport(clazz);
@@ -30,18 +31,40 @@ public class ConfigSettingBuilder<T> {
 
     Runnable postTask;
 
+    private static final BooleanSupplier HIDDEN = () -> false;
+    // null: always shown; HIDDEN: never shown
+    @Nullable
+    private BooleanSupplier showPredicate;
+
+    private boolean experimental = false;
+
+    /** Whether the built ref is never shown in the config gui. */
+    protected boolean isHidden() {
+        return showPredicate == HIDDEN;
+    }
+
+    /** The condition to show the built ref in the config gui; null when always shown. */
+    @Nullable
+    protected BooleanSupplier getShowPredicate() {
+        return isHidden() ? null : showPredicate;
+    }
+
+    protected boolean isExperimental() {
+        return experimental;
+    }
+
     protected Ref<T> getRef() {
         Preconditions.checkNotNull(ref);
         return ref;
     }
 
-    public ConfigSettingBuilder<T> path(String... path) {
+    public ConfigSettingBuilderImpl<T> path(String... path) {
         this.path = path;
         this.rootConfig.visitPath(String.join(".", path));
         return this;
     }
 
-    public ConfigSettingBuilder<T> defaultValue(T val) {
+    public ConfigSettingBuilderImpl<T> defaultValue(T val) {
         this.defaultValue = Optional.ofNullable(val);
         if (ref != null) {
             var instance = Refs.wrapInstance(val);
@@ -60,7 +83,7 @@ public class ConfigSettingBuilder<T> {
         return this;
     }
 
-    public ConfigSettingBuilder<T> validator(Predicate<T> va) {
+    public ConfigSettingBuilderImpl<T> validator(Predicate<T> va) {
 
         addPost(() -> {
             // validate default value
@@ -77,14 +100,48 @@ public class ConfigSettingBuilder<T> {
         return this;
     }
 
-    public ConfigSettingBuilder<T> updateListener(Consumer<T> va) {
+    public ConfigSettingBuilderImpl<T> listValidator(Predicate<String> va) {
+        if (getRef() instanceof ListRef lsR) {
+            lsR.addElementValidator(va);
+        } else {
+            throw new UnsupportedOperationException("Not a list");
+        }
+        return this;
+    }
+
+    public ConfigSettingBuilderImpl<T> hideConfig() {
+        showPredicate = HIDDEN;
+        return this;
+    }
+
+    public ConfigSettingBuilderImpl<T> showConfig() {
+        showPredicate = null;
+        return this;
+    }
+
+    public ConfigSettingBuilderImpl<T> show(BooleanSupplier supplier) {
+        if (showPredicate == null) {
+            showPredicate = supplier;
+        } else if (showPredicate != HIDDEN) {
+            BooleanSupplier previous = showPredicate;
+            showPredicate = () -> previous.getAsBoolean() && supplier.getAsBoolean();
+        }
+        return this;
+    }
+
+    public ConfigSettingBuilderImpl<T> experimental() {
+        experimental = true;
+        return this;
+    }
+
+    public ConfigSettingBuilderImpl<T> updateListener(Consumer<T> va) {
         addPost(() -> {
             getRef().addUpdateListenerWithUpdate(va);
         });
         return this;
     }
 
-    public ConfigSettingBuilder<T> registerHotkey(SimpleHotKey.InputHandler handler) {
+    public ConfigSettingBuilderImpl<T> registerHotkey(SimpleHotKey.InputHandler handler) {
         if (clazz == MultiKeyBind.class) {
             String pathHotkey = String.join(".", this.path);
             addPost(() -> {
@@ -112,7 +169,7 @@ public class ConfigSettingBuilder<T> {
         }
     }
 
-    public <W extends Ref<T>> ConfigSettingBuilder<T> apply(Consumer<W> va) {
+    public <W extends Ref<T>> ConfigSettingBuilderImpl<T> apply(Consumer<W> va) {
         addPost(() -> {
             va.accept((W) Objects.requireNonNull(getRef()));
         });

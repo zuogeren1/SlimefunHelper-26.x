@@ -19,10 +19,12 @@ import me.matl114.hacks.modules.mine.MineExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
 import me.matl114.hacks.modules.mine.QueueMine;
 import me.matl114.managers.Configs;
+import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.hacks.utils.EntityUtils;
+import me.matl114.hacks.utils.enums.LegalMiningMode;
 import me.matl114.utils.MathUtils;
 import net.minecraft.core.*;
 import net.minecraft.core.BlockPos;
@@ -75,6 +77,12 @@ public class AutoCity extends BaseModule {
             .defaultValue(false)
             .build();
 
+    // 挖掘发包前的合法转头模式，作用于本模块发出的 START，并作为参数传给 PacketMine.tickMine 用于 STOP。
+    public final EnumRef<LegalMiningMode> legalMiningMode = builder(
+                    autoCity.add("legal-mining-mode"), LegalMiningMode.class)
+            .defaultValue(LegalMiningMode.NONE)
+            .build();
+
     @Override
     public void registerAll() {
         super.registerAll();
@@ -118,7 +126,7 @@ public class AutoCity extends BaseModule {
             if (currentMining != null
                     && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), currentMining)
                     && PacketMine.INSTANCE.isMineable(mc.level.getBlockState(currentMining))) {
-                PacketMine.INSTANCE.tickMine();
+                tickPacketMine();
                 return;
             }
             refreshTarget();
@@ -140,6 +148,11 @@ public class AutoCity extends BaseModule {
                 && pendingSwitchPos) {
             event.cancel();
         }
+    }
+
+    // 以本模块的转头模式驱动 PacketMine，鬼手沿用 PacketMine 的设置
+    private void tickPacketMine() {
+        PacketMine.INSTANCE.tickMine(Optional.of(legalMiningMode.get()), PacketMine.INSTANCE.ghostHand.get());
     }
 
     private void onMine() {
@@ -276,6 +289,9 @@ public class AutoCity extends BaseModule {
                     // abort current
                     if (currentMinePos != null) {
                         if (!Objects.equals(currentPos, currentFailMinePos)) {
+                            if (!MineExtra.INSTANCE.handleMineMode(currentFailMinePos, legalMiningMode.get())) {
+                                return;
+                            }
                             access.sendStartBreakPacket(currentFailMinePos);
                         }
                         access.sendFailBreakCurrentPos(null);
@@ -285,14 +301,17 @@ public class AutoCity extends BaseModule {
                     }
                 }
                 if (currentMinePos != null) {
-                    working = true;
                     if (!Objects.equals(currentPos, currentMinePos)) {
+                        if (!MineExtra.INSTANCE.handleMineMode(currentMinePos, legalMiningMode.get())) {
+                            return;
+                        }
                         access.sendStartBreakPacket(currentMinePos);
                         // to avoid instant break not changing mining pos
                         if (Objects.equals(access.getCurrentMiningPos(), currentMinePos)) {
                             access.sendAbortBreakPacket();
                         }
                     }
+                    working = true;
                 }
             } else {
                 pendingSwitchPos = true;
@@ -302,7 +321,7 @@ public class AutoCity extends BaseModule {
             working = true;
         }
         if (working) {
-            PacketMine.INSTANCE.tickMine();
+            tickPacketMine();
         }
     }
 

@@ -379,7 +379,7 @@ public class ServerStorage extends BaseModule {
     }
 
     @Override
-    public <W> void unregisterAll() {
+    public void unregisterAll() {
         super.unregisterAll();
         if (saveTask != null) {
             ScheduleService.stopAsyncTask(saveTask);

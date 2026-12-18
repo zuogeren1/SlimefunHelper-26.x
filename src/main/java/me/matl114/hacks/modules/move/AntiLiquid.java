@@ -24,7 +24,6 @@ public class AntiLiquid extends BaseModule implements LegalMovementManager.Movem
     public AntiLiquid() {
         super("AntiLiquid");
         bindFlag(enable);
-        MovementManager.registerMovementPipeline(this);
     }
 
     public final ModulePath moveSafety = makePath(Configs.MOV_CONFIG, "move-safety");
@@ -63,6 +62,7 @@ public class AntiLiquid extends BaseModule implements LegalMovementManager.Movem
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
     }
 
     boolean currentArmorGlidingSaveState;

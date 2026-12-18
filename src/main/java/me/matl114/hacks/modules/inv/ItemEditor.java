@@ -24,8 +24,7 @@ public class ItemEditor extends BaseModule {
         super("ItemEditor");
     }
 
-    public final KeyBindRef keyBind = hotkey(
-                    Configs.INV_CONFIG, itemEditor.add("open-editor").toPath())
+    public final KeyBindRef keyBind = hotkey(itemEditor.add("open-editor"))
             .defaultValue(new MultiKeyBind(KeyCode.KEY_LEFT_CONTROL, KeyCode.KEY_I))
             .registerHotkey(HotKeyUtils.asHandler(this::openEditor))
             .build();

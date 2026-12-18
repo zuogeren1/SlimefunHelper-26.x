@@ -38,16 +38,12 @@ public class Freecam extends BaseModule implements LegalMovementManager.Movement
     public Freecam() {
         super("Freecam");
         bindFlag(enable);
-        MovementManager.registerMovementPipeline(this);
     }
 
     public final FlagRef enable = flagBuilder(freecam.add("enable")).build();
 
     public final KeyBindRef keyBind = moduleEntry(
-                    Configs.RENDER_CONFIG,
-                    freecam.add("enable-hotkey").toPath(),
-                    new MultiKeyBind(KeyCode.KEY_U),
-                    freecam.add("enable").toPath())
+                    freecam.add("enable-hotkey"), new MultiKeyBind(KeyCode.KEY_U), freecam.add("enable"))
             .build();
 
     public final DoubleRef speed = builder(freecam.add("speed"), DoubleRef.TYPE)
@@ -64,6 +60,7 @@ public class Freecam extends BaseModule implements LegalMovementManager.Movement
     @Override
     public void registerAll() {
         super.registerAll();
+        MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getWorldSwitchPoint(), this::onWorldSwitch);
         registerListener(Listener.getTeleportationConfirm(), this::onPosResync);
         registerListener(Listener.getPostGameTick(), this::onTick);

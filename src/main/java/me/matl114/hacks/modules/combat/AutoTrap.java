@@ -472,7 +472,6 @@ public class AutoTrap extends BaseModule {
         if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
         if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
         if (!preset.isOptionPreset()) {
-            mode.set(LegalInteractMode.getFromPreset(preset));
             airplace.set(!preset.hasAC());
         }
     }

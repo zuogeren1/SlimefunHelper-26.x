@@ -794,7 +794,7 @@ public class Attack extends BaseModule {
             return RotationManager.INSTANCE.request(RotationManager.ofEntity(() -> target, attackBeforeMovement ? 0 : 1)
                     .raycastPosition(player -> attackBeforeMovement
                             ? player.position()
-                            : new EntityMovementStatus<>(player).clone().move0(PlayerInputUtils.of(mc.options)).pos)
+                            : new EntityMovementStatus<>(player).simulateTravel(PlayerInputUtils.of(mc.options)).pos)
                     .applyMoveFix(true)
                     .preTickTask(this::preTick)
                     .postTickTask(this::postTick));
@@ -1344,11 +1344,8 @@ public class Attack extends BaseModule {
     }
 
     public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        if (event.context().getValue().isGhostHandPreset())
-            ghostHand.set(event.context.getValue().getGhostHandMode(ghostHand.get()));
         if (event.context().getValue().isOptionPreset()) return;
         ModulePreset preset = event.context().getValue();
-        legalTargetingMode.set(LegalTargetingMode.getFromPreset(preset));
         switch (preset) {
             case HACKING, VANILLA -> {
                 if (tpRange.get().getValue() < 0) {

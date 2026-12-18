@@ -8,6 +8,8 @@ import net.minecraft.world.item.ItemStack;
 public interface LivingEntityAccess<T extends LivingEntity> extends EntityAccess<T> {
     public void setJumpingCooldown(int cooldown);
 
+    public void setGlidingTicks(int ticks);
+
     static <T extends LivingEntity> LivingEntityAccess<T> of(T val) {
         return (LivingEntityAccess<T>) val;
     }

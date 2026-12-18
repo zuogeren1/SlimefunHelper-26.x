@@ -14,7 +14,6 @@ import java.util.stream.Stream;
 import me.matl114.accessors.gui.ScreenAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.ChatTasks;
@@ -266,17 +265,6 @@ public class BuiltInCommand extends BaseModule {
                             .defaultValue("#me")
                             .build())
                     .post(e -> e.executor(CommandContext.run(this::onInfo)))
-                    .complete();
-        }
-        {
-            sfh.subBuilder(SubCommand.taskBuilder())
-                    .name("preset")
-                    .helper("message.command.sfh.preset.help")
-                    .arg(SimpleCommandArgs.argumentBuilder()
-                            .name("preset")
-                            .enumValue(ModulePreset.class)
-                            .build())
-                    .post(e -> e.executor(CommandContext.run(this::onPreset)))
                     .complete();
         }
         {
@@ -943,15 +931,6 @@ public class BuiltInCommand extends BaseModule {
                 });
             }
         }
-    }
-
-    public void onPreset(ArgumentInputStream re) {
-        ModulePreset preset1 = re.nextEnum(ModulePreset.class);
-        Listener.getCustomListener()
-                .handleValue(new Event<>(new EventContainer<>(ModulePreset.class, preset1), false, false));
-        //
-        Debug.info("已经加载", preset1.name(), "配置预设");
-        Config.launchSaveTasks();
     }
 
     public Stream<String> supplyModule() {

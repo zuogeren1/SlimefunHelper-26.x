@@ -21,6 +21,7 @@ import me.matl114.events.impl.MetadataUpdate;
 import me.matl114.events.channels.EventChannelDispatcher;
 import me.matl114.events.channels.PacketEventChannel;
 import me.matl114.events.impl.*;
+import me.matl114.hacks.utils.world.BlockScanner;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.input.IHotKey;
 import me.matl114.managers.input.IInputManager;
@@ -42,7 +43,6 @@ import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.locale.Language;
@@ -84,8 +84,6 @@ import net.minecraft.world.item.crafting.display.RecipeDisplayId;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.TickingBlockEntity;
-import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.ApiStatus;
@@ -506,11 +504,6 @@ public class Listener {
 
     @Getter
     @Modifiable
-    @Cancelable
-    private static final EventChannel<Integer> playerFallFlyingTick = new EventChannel<>();
-
-    @Getter
-    @Modifiable
     @Cancelable // records whether a Elytra flying should be started, every condition is considered, you can use this
     // event to also stop fallFlying
     @ExtraArgs(
@@ -614,21 +607,21 @@ public class Listener {
     @Broadcast
     private static final EventChannel<Void> resetWorldScannListener = new EventChannel<>();
 
-    @Getter
-    @Broadcast
-    private static final EventChannel<List<BiPredicate<BlockPos, BlockState>>> worldScannChunkBlockFilterList =
-            new EventChannel<>();
-
-    @Getter
-    @Broadcast
-    @ExtraArgs({BlockPos.class, ChunkPos.class})
-    private static final EventChannelDispatcher<BlockState> worldScannBlockResult =
-            new EventChannelDispatcher<>(BlockBehaviour.BlockStateBase::getBlock);
-
+    /**
+     * 区块即将被异步扫描：监听者往列表里加入自己的 {@link BlockScanner}，扫描命中时调用其回调。
+     * 监听者与回调都在该区块的扫描任务链（WorldTasks.scheduleChunkTask）上执行：同一区块内与
+     * {@link #worldAsyncScannBlock} 串行有序，不同区块可能并发，共享数据需线程安全。
+     */
     @Getter
     @Broadcast
     @ExtraArgs({ChunkPos.class})
-    private static final EventChannel<Map<BlockPos, BlockState>> worldScannChunkResult = new EventChannel<>();
+    private static final EventChannel<List<BlockScanner>> worldAsyncScannChunk = new EventChannel<>();
+
+    /** 已扫描区块内的单个方块变化（newState 为执行时读取的当前状态），在该区块的扫描任务链上发布。按 newState 的方块分发。 */
+    @Getter
+    @Broadcast
+    private static final EventChannelDispatcher<BlockUpdate> worldAsyncScannBlock =
+            new EventChannelDispatcher<>(s -> s.newState().getBlock());
 
     // client interactions and attacks
     @Getter // handle player uses and attacks
