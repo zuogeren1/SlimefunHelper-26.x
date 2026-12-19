@@ -1640,13 +1640,15 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
             event.cancel();
         }
         if (event.context instanceof PacketStorageRecvImpl impl) {
+            int playerId = getLocalPlayerId();
+            if (playerId == 0) return;
             Iterable<ClientboundSetEntityDataPacket> list;
-            if (impl.packet() instanceof ClientboundSetEntityDataPacket update && update.id() == mc.player.getId()) {
+            if (impl.packet() instanceof ClientboundSetEntityDataPacket update && update.id() == playerId) {
                 list = List.of(update);
             } else if (impl.packet() instanceof ClientboundBundlePacket bundle) {
                 List<ClientboundSetEntityDataPacket> list0 = new ArrayList<>();
                 for (var re : bundle.subPackets()) {
-                    if (re instanceof ClientboundSetEntityDataPacket update && update.id() == mc.player.getId()) {
+                    if (re instanceof ClientboundSetEntityDataPacket update && update.id() == playerId) {
                         list0.add(update);
                     }
                 }
@@ -1687,16 +1689,30 @@ public class ElytraExtra extends BaseModule implements LegalMovementManager.Move
 
     int delayQueuedStopGlidingCount = 0;
 
+    // 26.2 起 Entity#getId() 在 handleLogin 尚未调用 setId 时会抛 IllegalStateException；
+    // Netty 收包线程可能正好落在 mc.player 已赋值但 id 仍为 0 的窗口内。
+    private int getLocalPlayerId() {
+        var player = mc.player;
+        if (player == null) return 0;
+        try {
+            return player.getId();
+        } catch (IllegalStateException ignored) {
+            return 0;
+        }
+    }
+
     public void onArmorGlidePost(Event<PacketStorage.Recv> eventPost) {
         if (checkNull()) return;
         if (eventPost.context instanceof PacketStorageRecvImpl impl) {
+            int playerId = getLocalPlayerId();
+            if (playerId == 0) return;
             Iterable<ClientboundSetEntityDataPacket> list;
-            if (impl.packet() instanceof ClientboundSetEntityDataPacket update && update.id() == mc.player.getId()) {
+            if (impl.packet() instanceof ClientboundSetEntityDataPacket update && update.id() == playerId) {
                 list = List.of(update);
             } else if (impl.packet() instanceof ClientboundBundlePacket bundle) {
                 List<ClientboundSetEntityDataPacket> list0 = new ArrayList<>();
                 for (var re : bundle.subPackets()) {
-                    if (re instanceof ClientboundSetEntityDataPacket update && update.id() == mc.player.getId()) {
+                    if (re instanceof ClientboundSetEntityDataPacket update && update.id() == playerId) {
                         list0.add(update);
                     }
                 }
