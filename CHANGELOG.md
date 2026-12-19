@@ -1,3 +1,14 @@
+# 📦 UPDATE 1.2.2.6
+
+- 🛠️ 同步上游 1.2.2.6（细节与完整改动以上游更新说明为准）
+  - 🛠️ 重构核心旅行系统（`TravelManager`）与鞘翅控制处理器（`ElytraHandler`），修复起飞未自动切换鞘翅等问题
+  - 🛠️ 重写 **MineExtra** 挖掘引擎（适配新版 Grim 反作弊），新增双挖冷却与转头相关设置，并优化假方块与方块预测同步
+  - 🛠️ 将 **WorldScanner** 改名为 **BlockESP** 并重写异步方块扫描，优化交互队列（`InteractionQueue`）及 `preset` 指令预设
+  - ✨ 新增 **非法划桨** 功能与 **混合鬼手** 切换模式，补齐中英文语言资源条目
+  - 🐛 修复 **BoatFly** 对全部实体发包的问题
+- 🐛 修复 `ClientPlayerInteractionManagerMixin` 重复声明 `simulateInteractBlock` / `simulateInteractItem` 引发的启动告警
+- 🐛 修复 Minecraft 26.2 / 26.3 进入世界时 `ElytraExtra` 偶发 `Tried to access entity ID before ID assignment` 的包接收异常
+
 # 📦 UPDATE 1.2.2.4-fix1
 
 - 🐛 修复 Minecraft 26.3 下连续位置包被拦截导致重锤高度模拟失效的问题
