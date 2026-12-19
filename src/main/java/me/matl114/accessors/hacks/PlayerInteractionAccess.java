@@ -5,6 +5,7 @@ import javax.annotation.Nullable;
 import me.matl114.hacks.modules.mine.MineExtra;
 import me.matl114.hacks.modules.task.ServerFeature;
 import me.matl114.hacks.utils.WorldUtils;
+import me.matl114.accessors.events.ClientPlayerInteractionManagerAccess;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
@@ -234,9 +235,15 @@ public interface PlayerInteractionAccess {
 
     public void setMiningCooldown(int vla);
 
-    public InteractionResult simulateInteractBlock(InteractionHand hand, BlockHitResult hitResult);
+    // 实际实现统一由 ClientPlayerInteractionManagerEvents 注入到 MultiPlayerGameMode，避免双 Mixin 重复 @Unique 被丢弃
+    default InteractionResult simulateInteractBlock(InteractionHand hand, BlockHitResult hitResult) {
+        return ClientPlayerInteractionManagerAccess.of((MultiPlayerGameMode) this)
+                .simulateInteractBlock(hand, hitResult);
+    }
 
-    public InteractionResult simulateInteractItem(InteractionHand hand);
+    default InteractionResult simulateInteractItem(InteractionHand hand) {
+        return ClientPlayerInteractionManagerAccess.of((MultiPlayerGameMode) this).simulateInteractItem(hand);
+    }
 
     /**
      * 把原版 {@link MultiPlayerGameMode} 视为本接口语义边界。

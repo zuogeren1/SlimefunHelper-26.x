@@ -826,25 +826,4 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
         LegacySnapRotManager.INSTANCE.betweenViaPacket = false;
     }
-
-    @Override
-    @Unique
-    public InteractionResult simulateInteractBlock(InteractionHand hand, BlockHitResult hitResult) {
-        return performUseItemOn(this.minecraft.player, hand, hitResult);
-    }
-
-    @Override
-    @Unique
-    public InteractionResult simulateInteractItem(InteractionHand hand) {
-        var player = this.minecraft.player;
-        ItemStack itemStack = player.getItemInHand(hand);
-        if (player.getCooldowns().isOnCooldown(itemStack)) {
-            return InteractionResult.PASS;
-        } else {
-            InteractionResult actionResult = itemStack.use(this.minecraft.level, player, hand);
-            // restore
-            player.setItemInHand(hand, itemStack);
-            return actionResult;
-        }
-    }
 }
