@@ -26,4 +26,14 @@ public abstract class HeightContextNullFix {
     private int onHeight(ChunkGenerator instance, Operation<Integer> original) {
         return instance == null ? 100000000 : original.call(instance);
     }
+
+    //#if MC >= 260300
+    //$$ // 26.3 起该构造器额外读取 generator.getSeaLevel()，此处一并兜底 null，与 getMinY/getGenDepth 保持一致
+    //$$ @WrapOperation(
+    //$$         method = "<init>(Lnet/minecraft/world/level/chunk/ChunkGenerator;Lnet/minecraft/world/level/LevelHeightAccessor;)V",
+    //$$         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/ChunkGenerator;getSeaLevel()I"))
+    //$$ private int onSeaLevel(ChunkGenerator instance, Operation<Integer> original) {
+    //$$     return instance == null ? 0 : original.call(instance);
+    //$$ }
+    //#endif
 }
