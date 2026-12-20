@@ -1,3 +1,7 @@
+# 📦 UPDATE 1.2.2.6-fix1
+
+- 🐛 修复 Minecraft 26.3 下启用种子矿物透视（`SeedOre`）时因 `WorldGenerationContext` 读取空生成器海平面触发空指针而启用失败的问题
+
 # 📦 UPDATE 1.2.2.6
 
 - 🛠️ 同步上游 1.2.2.6（细节与完整改动以上游更新说明为准）
