@@ -134,7 +134,7 @@ public class FakeBlockManager extends BaseModule {
     }
 
     private static boolean defaultAirPlace() {
-        return Interact.INSTANCE.blockAirPlace.get();
+        return Interact.INSTANCE.blockPlaceOption.get().airPlace();
     }
 
     public void placeCompensateState(

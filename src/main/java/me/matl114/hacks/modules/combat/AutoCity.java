@@ -6,18 +6,18 @@ import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.BlockBreak;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.CombatTasks;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.AutoSurround;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.interact.SelfTrap;
 import me.matl114.hacks.modules.mine.MineExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
 import me.matl114.hacks.modules.mine.QueueMine;
+import me.matl114.hacks.utils.enums.GhostHandMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;
@@ -67,14 +67,26 @@ public class AutoCity extends BaseModule {
     // 是否启用周围一圈的 surround 位置搜索。
     public final FlagRef surround =
             builder(autoCity.add("surround"), Boolean.class).defaultValue(true).build();
+
+    public final FlagRef manualPriority =
+            flagBuilder(autoCity.add("manual-priority"), true).build();
+
+    public final FlagRef callPacketMine =
+            flagBuilder(autoCity.add("auto-packet-mine"), true).build();
+
+    // 接管 PacketMine 当前挖掘时使用的鬼手模式（原来沿用 PacketMine 的设置）
+    public final EnumRef<GhostHandMode> ghostHand = builder(autoCity.add("ghost-hand-mode"), GhostHandMode.class)
+            .defaultValue(GhostHandMode.INV_SWAP)
+            .build();
+
     public final FlagRef doubleMineAll =
             flagBuilder(autoCity.add("double-mine-all")).build();
 
     public final FlagRef doubleMineFaceOnly =
             flagBuilder(autoCity.add("double-mine-face")).build();
 
-    public final FlagRef eatingAbort = builder(autoCity.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(autoCity.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
     // 挖掘发包前的合法转头模式，作用于本模块发出的 START，并作为参数传给 PacketMine.tickMine 用于 STOP。
@@ -89,12 +101,6 @@ public class AutoCity extends BaseModule {
         // add prio so that it works before place modules and crystal modules
         registerListener(Listener.getPreHandleInputEvents(), this::onInputEvent, -33550336);
         registerListener(PacketMine.getPacketMineAction().getChannel(BlockBreak.Stage.PRE), this::onPrePacketMine);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
     }
 
     Player targetEntity;
@@ -117,24 +123,27 @@ public class AutoCity extends BaseModule {
     }
 
     public void onInputEvent() {
-        if (enable.get()) {
+        if (enable.get() && checkInteract()) {
             pendingSwitchPos = false;
-            if (PacketMine.INSTANCE.getRequestedBlock() != null || (!QueueMine.INSTANCE.isEmpty())) {
-                return;
-            }
-            BlockPos currentMining = PacketMine.INSTANCE.getCurrentMiningPos();
-            if (currentMining != null
-                    && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), currentMining)
-                    && PacketMine.INSTANCE.isMineable(mc.level.getBlockState(currentMining))) {
-                tickPacketMine();
+            if (manualPriority.get()
+                    && (PacketMine.INSTANCE.getRequestedBlock() != null || (!QueueMine.INSTANCE.isEmpty()))) {
                 return;
             }
             refreshTarget();
-            if (eatingAbort.get() && mc.player.isUsingItem()) {
-                return;
-            }
             if (targetEntity != null) {
+                if (eatingAbort.get().isMultiTask(mc.player)) {
+                    return;
+                }
+                BlockPos currentMining = PacketMine.INSTANCE.getCurrentMiningPos();
                 // consider cooldown
+                if (callPacketMine.get()
+                        && PacketMine.INSTANCE.hasMiningTarget()
+                        && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), currentMining)
+                        && PacketMine.INSTANCE.isMineable(mc.level.getBlockState(currentMining))) {
+                    tickPacketMine();
+                    return;
+                }
+
                 onMine();
             }
         }
@@ -150,9 +159,9 @@ public class AutoCity extends BaseModule {
         }
     }
 
-    // 以本模块的转头模式驱动 PacketMine，鬼手沿用 PacketMine 的设置
+    // 以本模块的转头模式和鬼手模式驱动 PacketMine
     private void tickPacketMine() {
-        PacketMine.INSTANCE.tickMine(Optional.of(legalMiningMode.get()), PacketMine.INSTANCE.ghostHand.get());
+        PacketMine.INSTANCE.tickMine(Optional.of(legalMiningMode.get()), ghostHand.get());
     }
 
     private void onMine() {
@@ -288,13 +297,15 @@ public class AutoCity extends BaseModule {
                 if (currentFailMinePos != null) {
                     // abort current
                     if (currentMinePos != null) {
+                        // START 与双挖：提前检查，发送之后再转头
+                        if (!MineExtra.INSTANCE.canHandleMineMode(currentFailMinePos, legalMiningMode.get())) {
+                            return;
+                        }
                         if (!Objects.equals(currentPos, currentFailMinePos)) {
-                            if (!MineExtra.INSTANCE.handleMineMode(currentFailMinePos, legalMiningMode.get())) {
-                                return;
-                            }
                             access.sendStartBreakPacket(currentFailMinePos);
                         }
                         access.sendFailBreakCurrentPos(null);
+                        MineExtra.INSTANCE.handleMineMode(currentFailMinePos, legalMiningMode.get());
                     } else {
                         currentMinePos = currentFailMinePos;
                         currentFailMinePos = null;
@@ -302,10 +313,12 @@ public class AutoCity extends BaseModule {
                 }
                 if (currentMinePos != null) {
                     if (!Objects.equals(currentPos, currentMinePos)) {
-                        if (!MineExtra.INSTANCE.handleMineMode(currentMinePos, legalMiningMode.get())) {
+                        // START：提前检查，发送之后再转头
+                        if (!MineExtra.INSTANCE.canHandleMineMode(currentMinePos, legalMiningMode.get())) {
                             return;
                         }
                         access.sendStartBreakPacket(currentMinePos);
+                        MineExtra.INSTANCE.handleMineMode(currentMinePos, legalMiningMode.get());
                         // to avoid instant break not changing mining pos
                         if (Objects.equals(access.getCurrentMiningPos(), currentMinePos)) {
                             access.sendAbortBreakPacket();

@@ -1,14 +1,18 @@
 package me.matl114.hacks.modules.task;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 //#if MC >= 260300
 //$$ import com.mojang.blaze3d.Blaze3D;
 //#endif
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import java.io.File;
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.function.Consumer;
@@ -194,6 +198,15 @@ public class ConfigManager extends BaseModule {
                             return sx.endsWith(".nbt") || sx.endsWith(".dat") || sx.endsWith(".json");
                         })))
                 .build();
+        SimpleCommandArgs.Argument optionalFileArgument = SimpleCommandArgs.argumentBuilder()
+                .name("path")
+                .defaultValue("")
+                .tabCompletor(TabResult.ofStreamSupplier(
+                        () -> Stream.of(Component.translatable("message.command.config.file-name.placeholder")
+                                .getString())))
+                .tabCompletor(TabResult.ofStreamSupplier(
+                        CommandUtils.fileSupplier(FileManager.CONFIG_SAVE_FOLDER, ConfigManager::isSnapshotFileName)))
+                .build();
         main.subBuilder(SubCommand.taskBuilder())
                 .name("open")
                 .helper("message.command.config.open.help")
@@ -264,6 +277,14 @@ public class ConfigManager extends BaseModule {
                 .helper("message.command.config.loadhotkey.help")
                 .arg(fileLoadArgument)
                 .post(e -> e.executor(CommandContext.run(this::onLoadHotkey)))
+                .complete()
+                .subBuilder(SubCommand.taskBuilder())
+                .name("diff")
+                .helper("message.command.config.diff.help")
+                .arg(fileLoadArgument)
+                .arg(fileLoadArgument)
+                .arg(optionalFileArgument)
+                .post(e -> e.executor(CommandContext.run(this::onDiff)))
                 .complete()
                 .subBuilder(SubCommand.taskBuilder())
                 .name("loadmodule")
@@ -718,6 +739,121 @@ public class ConfigManager extends BaseModule {
         }
         Debug.chat(Component.translatable("message.command.config.hotkey.load-success", fileName)
                 .withStyle(ChatFormatting.GREEN));
+    }
+
+    /**
+     * {@code diff <relative> <output>}: the current config against the snapshot {@code relative};
+     * {@code diff <main> <relative> <output>}: the snapshot {@code main} against the snapshot {@code relative}.
+     * Saves to {@code output} the main side's values at every path whose value differs in, or is missing from,
+     * {@code relative}.
+     */
+    public void onDiff(ArgumentInputStream args) {
+        String first = args.nextArg();
+        String second = args.nextArg();
+        String third = args.nextNonnullString().trim();
+        if (first == null || second == null) {
+            Debug.chat(Component.translatable("message.command.config.diff.help").withStyle(ChatFormatting.RED));
+            return;
+        }
+        boolean fromCurrent = third.isEmpty();
+        String mainFile;
+        String relativeFile;
+        String outputFile;
+        try {
+            mainFile = fromCurrent ? null : normalizeSnapshotFileName(first);
+            relativeFile = normalizeSnapshotFileName(fromCurrent ? first : second);
+            outputFile = normalizeSnapshotFileName(fromCurrent ? second : third);
+        } catch (IllegalArgumentException e) {
+            Debug.chat(Component.literal(e.getMessage()).withStyle(ChatFormatting.RED));
+            return;
+        }
+
+        Map<Identifier, List<LeafEntry>> mainLeaves = new LinkedHashMap<>();
+        if (fromCurrent) {
+            for (Config config : Config.REGISTRY) {
+                if (config.getRegistryKey() != null) {
+                    mainLeaves.put(config.getRegistryKey().identifier(), flattenConfig(config));
+                }
+            }
+        } else {
+            ConfigSnapshot mainSnapshot = load(mainFile);
+            if (mainSnapshot == null) return;
+            for (Map.Entry<Identifier, MapRef> entry : mainSnapshot.snapSnot().entrySet()) {
+                mainLeaves.put(entry.getKey(), flattenMapRef(entry.getValue()));
+            }
+        }
+        ConfigSnapshot relative = load(relativeFile);
+        if (relative == null) return;
+
+        Map<Identifier, MapRef> diffMap = new LinkedHashMap<>();
+        int count = 0;
+        for (Map.Entry<Identifier, List<LeafEntry>> entry : mainLeaves.entrySet()) {
+            MapRef relativeMap = relative.snapSnot().get(entry.getKey());
+            for (LeafEntry leaf : entry.getValue()) {
+                Ref<?> relativeValue = relativeMap == null ? null : relativeMap.get(leaf.path());
+                if (!isSameValue(leaf.value(), relativeValue)) {
+                    diffMap.computeIfAbsent(entry.getKey(), k -> new MapRef()).setValue(leaf.value(), leaf.path());
+                    count++;
+                }
+            }
+        }
+        if (count == 0) {
+            Debug.chat(Component.translatable("message.command.config.diff.no-difference")
+                    .withStyle(ChatFormatting.YELLOW));
+            return;
+        }
+        Debug.chat(
+                Component.translatable("message.command.config.diff.result", count).withStyle(ChatFormatting.GREEN));
+        save(outputFile, new ConfigSnapshot(diffMap));
+    }
+
+    /**
+     * Compares two config values by their encoded form; numbers compare by value and a boolean equals 1 / 0, since a
+     * snapshot read back from nbt keeps booleans as bytes.
+     */
+    private static boolean isSameValue(Ref<?> value, Ref<?> other) {
+        if (value == null || other == null) return value == other;
+        try {
+            JsonElement a = new Dynamic<>(ConfigOp.INSTANCE, (Ref<?>) value)
+                    .convert(JsonOps.INSTANCE)
+                    .getValue();
+            JsonElement b = new Dynamic<>(ConfigOp.INSTANCE, (Ref<?>) other)
+                    .convert(JsonOps.INSTANCE)
+                    .getValue();
+            return isSameJson(a, b);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean isSameJson(JsonElement a, JsonElement b) {
+        if (a == null || b == null) return a == b;
+        if (a instanceof JsonPrimitive pa && b instanceof JsonPrimitive pb) {
+            if (pa.isString() || pb.isString()) {
+                return pa.isString() && pb.isString() && pa.getAsString().equals(pb.getAsString());
+            }
+            return toDecimal(pa).compareTo(toDecimal(pb)) == 0;
+        }
+        if (a instanceof JsonArray aa && b instanceof JsonArray ab) {
+            if (aa.size() != ab.size()) return false;
+            for (int i = 0; i < aa.size(); i++) {
+                if (!isSameJson(aa.get(i), ab.get(i))) return false;
+            }
+            return true;
+        }
+        if (a instanceof JsonObject oa && b instanceof JsonObject ob) {
+            if (!oa.keySet().equals(ob.keySet())) return false;
+            for (String key : oa.keySet()) {
+                if (!isSameJson(oa.get(key), ob.get(key))) return false;
+            }
+            return true;
+        }
+        return a.equals(b);
+    }
+
+    private static BigDecimal toDecimal(JsonPrimitive primitive) {
+        if (primitive.isBoolean()) return primitive.getAsBoolean() ? BigDecimal.ONE : BigDecimal.ZERO;
+        return new BigDecimal(primitive.getAsNumber().toString());
     }
 
     public ConfigSnapshot load(String fileName) {

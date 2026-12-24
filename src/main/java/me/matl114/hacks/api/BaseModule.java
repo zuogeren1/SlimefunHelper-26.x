@@ -29,6 +29,7 @@ import me.matl114.managers.input.SimpleInputManager;
 import me.matl114.utils.Debug;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.MustBeInvokedByOverriders;
 import org.jetbrains.annotations.Nullable;
 
@@ -185,6 +186,27 @@ public abstract class BaseModule
     public static boolean checkNull() {
         return mc.player == null || mc.level == null;
     }
+
+    /** True when the player exists and may use items or entities: not in spectator mode. */
+    public static boolean checkUse() {
+        if (checkNull() || mc.gameMode == null) return false;
+        return mc.gameMode.getPlayerMode() != GameType.SPECTATOR;
+    }
+
+    /**
+     * True when the player exists and may attack entities: not in spectator mode, where an attack makes the player
+     * spectate its target instead.
+     */
+    public static boolean checkAttack() {
+        return checkUse();
+    }
+
+    /** True when the player exists and may place or break blocks: neither spectator nor adventure mode. */
+    public static boolean checkInteract() {
+        if (checkNull() || mc.gameMode == null) return false;
+        GameType mode = mc.gameMode.getPlayerMode();
+        return mode != GameType.SPECTATOR && mode != GameType.ADVENTURE;
+    }
     // module enable and disable
     // note that it might be called outside the game, so you have check basic vars
     @MustBeInvokedByOverriders
@@ -223,8 +245,8 @@ public abstract class BaseModule
     // this is for convenience
     @MustBeInvokedByOverriders
     public final <T extends BaseModule> T register(ModuleManager manager) {
-        manager.registerModule(this);
         this.manager = manager;
+        manager.registerModule(this);
         return (T) this;
     }
     // this is invoke when sb tries to remove this BaseModule out of the specific ModuleGroup

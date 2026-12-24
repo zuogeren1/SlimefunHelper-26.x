@@ -199,7 +199,7 @@ public class MultiBlockHelper extends BaseModule {
             currentLookingAt = true;
         }
         // illegal click, with legal mode, have to redirect
-        if (!currentLookingAt && legalMode.get().isLegal()) {
+        if (!currentLookingAt && legalMode.get() != LegalInteractMode.NONE) {
             // the 300ms limit or the legalMode
             if (!clickMany || lastInteractTimestamp + (5) < Tasks.getTick()) {
                 lastInteractTimestamp = Tasks.getTick();

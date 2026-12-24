@@ -4,7 +4,6 @@ import java.awt.*;
 import java.util.function.Predicate;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.events.PacketManager;
 import me.matl114.events.RenderListener;
 import me.matl114.events.catchers.PacketCatcherImpl;
 import me.matl114.events.impl.Render3D;
@@ -96,7 +95,7 @@ public class Airplace extends BaseModule {
         registerListener(Listener.getItemUseAction(), this::onInteract);
         registerListener(Listener.getPreHandleInputEvents(), this::onInput);
         registerListener(RenderListener.getRender3DEvent(), this::onRenderPos);
-        registerListener(PacketManager.getQueueShutdownEvent(), this::clearCurrentAirWall);
+        registerListener(Listener.getWorldLeavePoint(), this::clearCurrentAirWall);
     }
 
     @Override

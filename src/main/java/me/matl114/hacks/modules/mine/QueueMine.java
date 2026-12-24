@@ -2,22 +2,23 @@ package me.matl114.hacks.modules.mine;
 
 import java.awt.*;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Queue;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.Event;
+import me.matl114.events.impl.EventContainer;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.utils.config.WrapColor;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalMiningMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.render.RenderCollectors;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
@@ -64,8 +65,9 @@ public class QueueMine extends BaseModule {
     public final FlagRef supportDoubleBreakGhostHand =
             flagBuilder(packetMine.add("double-break-ghost-hand")).build();
 
-    public final FlagRef eatingAbort =
-            flagBuilder(packetMine.add("eating-abort")).build();
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(packetMine.add("eating-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
+            .build();
 
     public final EnumRef<LegalMiningMode> legalMiningMode = builder(
                     packetMine.add("legal-mining-mode"), LegalMiningMode.class)
@@ -95,7 +97,6 @@ public class QueueMine extends BaseModule {
         registerListener(Listener.getPostHandleInputEvents(), this::onPostInputEvent);
         registerListener(Listener.getMineBlockAction(), this::handleQueueSumbit);
         registerListener(RenderListener.getRender3DEvent(), this::onRender);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
     }
 
     int lastSumitTick = 0;
@@ -105,7 +106,7 @@ public class QueueMine extends BaseModule {
     public void onPostInputEvent() {
         if (checkNull()) return;
 
-        if (!(mc.player.isUsingItem() && eatingAbort.get())) {
+        if (!eatingAbort.get().isMultiTask(mc.player)) {
             if (lastSumitTick != Tasks.getTick()) {
                 tickQueue();
             }
@@ -143,7 +144,11 @@ public class QueueMine extends BaseModule {
             boolean currentCanDoubleBreak = useDoubleBreak.get() && access.getCurrentFailBreakPos() == null;
 
             if (Objects.equals(currentMiningPos, posLatest)) {
-                if (currentCanDoubleBreak && access.sendFailBreakCurrentPos(null)) {
+                // 双挖：提前检查，发送之后再转头
+                if (currentCanDoubleBreak
+                        && MineExtra.INSTANCE.canHandleMineMode(posLatest, legalMiningMode.get())
+                        && access.sendFailBreakCurrentPos(null)) {
+                    MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get());
                     lastRequestContainsDoubleBreak = true;
                     breakRequest.poll();
                 } else {
@@ -165,11 +170,14 @@ public class QueueMine extends BaseModule {
                     breakRequest.poll();
                     continue;
                 }
-                if (!MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get())) {
+                // START（及双挖）：提前检查，发送之后再转头
+                if (!MineExtra.INSTANCE.canHandleMineMode(posLatest, legalMiningMode.get())) {
                     break;
                 }
                 access.sendStartBreakPacket(posLatest, useGhostHand());
-                if (currentCanDoubleBreak && access.sendFailBreakCurrentPos(null)) {
+                boolean doubleBreakSent = currentCanDoubleBreak && access.sendFailBreakCurrentPos(null);
+                MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get());
+                if (doubleBreakSent) {
                     lastRequestContainsDoubleBreak = true;
                     breakRequest.poll();
                 } else {
@@ -186,9 +194,11 @@ public class QueueMine extends BaseModule {
         if (!breakRequest.isEmpty()) {
             BlockPos posLatest = breakRequest.peek();
             if (Objects.equals(posLatest, access.getCurrentMiningPos())
-                    && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), posLatest)
-                    && MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get())) {
-                if (access.breakIfComplete(useGhostHand())) {
+                    && InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), posLatest)) {
+                // breakIfComplete：提前检查，挖掘成功后再发送转头
+                if (MineExtra.INSTANCE.canHandleMineMode(posLatest, legalMiningMode.get())
+                        && access.breakIfComplete(useGhostHand())) {
+                    MineExtra.INSTANCE.handleMineMode(posLatest, legalMiningMode.get());
                     breakRequest.poll();
                 }
             }
@@ -203,7 +213,7 @@ public class QueueMine extends BaseModule {
                 BlockPos pos = blockHitResult.getBlockPos().immutable();
                 event.cancel();
                 if (sumitMine(pos)) {
-                    if (!(mc.player.isUsingItem() && eatingAbort.get())) {
+                    if (!eatingAbort.get().isMultiTask(mc.player)) {
                         lastSumitTick = Tasks.getTick();
                         tickQueue();
                     }
@@ -212,6 +222,13 @@ public class QueueMine extends BaseModule {
                     }
                 }
             }
+        }
+    }
+
+    /** Removes targets a module queued earlier, e.g. when that module is turned off. */
+    public void cancelMines(Collection<BlockPos> targets) {
+        if (!targets.isEmpty()) {
+            breakRequest.removeAll(targets);
         }
     }
 
@@ -235,10 +252,5 @@ public class QueueMine extends BaseModule {
                 RenderUtils.stopDrawVirtual(eventRender.context.stack());
             }
         }
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
     }
 }

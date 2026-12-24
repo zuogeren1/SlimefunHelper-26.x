@@ -79,7 +79,7 @@ public class SpearSwap extends BaseModule {
     }
 
     public void onPreInputEvent() {
-        if (checkNull() || mc.gameMode == null || !enable.get()) {
+        if (!checkAttack() || !enable.get()) {
             clearTask();
             return;
         }

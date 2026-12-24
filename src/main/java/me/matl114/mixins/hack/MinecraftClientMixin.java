@@ -340,14 +340,14 @@ public abstract class MinecraftClientMixin implements Cloneable, ClientAccess {
                                     //#endif
     //#if MC >= 260300
     //$$ private boolean handleBlockBreakingNoSwing(LocalPlayer instance, InteractionHand hand, SwingAnimation animation, boolean sendToSwingingEntity) {
-    //$$     if (MineExtra.INSTANCE.noSwing.get()) {
+    //$$     if (MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
     //$$         return false;
     //$$     }
     //$$     return true;
     //$$ }
     //#else
     private boolean handleBlockBreakingNoSwing(LocalPlayer instance, InteractionHand hand) {
-        if (MineExtra.INSTANCE.noSwing.get()) {
+        if (MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
             return false;
         }
         return true;
@@ -388,7 +388,7 @@ public abstract class MinecraftClientMixin implements Cloneable, ClientAccess {
     //$$ private boolean handleBlockAttackNoSwing(LocalPlayer instance, InteractionHand hand, SwingAnimation animation, boolean sendToSwingingEntity) {
     //$$     if (blockAttack) {
     //$$         blockAttack = false;
-    //$$         if (MineExtra.INSTANCE.noSwing.get()) {
+    //$$         if (MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
     //$$             return false;
     //$$         }
     //$$     }
@@ -398,7 +398,7 @@ public abstract class MinecraftClientMixin implements Cloneable, ClientAccess {
     private boolean handleBlockAttackNoSwing(LocalPlayer instance, InteractionHand hand) {
         if (blockAttack) {
             blockAttack = false;
-            if (MineExtra.INSTANCE.noSwing.get()) {
+            if (MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
                 return false;
             }
         }

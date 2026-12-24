@@ -277,11 +277,11 @@ public class ElytraOptimizeUtils {
         return Math.abs(delta);
     }
 
-    private static Vec3 simulateV5Velocity(Vec3 velocity, Vec3 rotation) {
+    private static Vec3 simulateV5Velocity(Vec3 velocity, float pitch, float yaw) {
         return PlayerStateManager.INSTANCE.lastInWater || PlayerStateManager.INSTANCE.lastInLava
                 ? EntityUtils.simulateTravelInFluidVelocity(
                         velocity, PlayerStateManager.INSTANCE.lastInWater, PlayerStateManager.INSTANCE.lastInLava, true)
-                : EntityUtils.calculateGlidingVelocity(mc.player, velocity, rotation, true);
+                : EntityUtils.calculateGlidingVelocity(mc.player, velocity, pitch, yaw, true);
     }
 
     private static V5Bounds calculateV5Bounds(
@@ -338,7 +338,7 @@ public class ElytraOptimizeUtils {
         Vec3 currentLook = EntityUtils.pitchYawToRotation(pitch, inputYaw).normalize();
         Vec3 extraLook = EntityUtils.pitchYawToRotation(0.0F, extraYaw).normalize();
         Vec3 request = currentLook.scale(requestSpeed);
-        Vec3 simulated = simulateV5Velocity(lastVelocity, currentLook);
+        Vec3 simulated = simulateV5Velocity(lastVelocity, pitch, inputYaw);
         V5Bounds bounds =
                 calculateV5Bounds(lastVelocity, simulated, currentLook, extraLook, request, autoRescaleAmount);
         return Math.max(bounds.uMinX() * bounds.uMinX(), bounds.uMaxX() * bounds.uMaxX())
@@ -483,10 +483,10 @@ public class ElytraOptimizeUtils {
             boolean applyGravity,
             int nextTick) {
         Vec3 look = EntityUtils.pitchYawToRotation(pitch, yaw);
-        Vec3 glided = EntityUtils.calculateGlidingVelocity(player, velocity, look, applyGravity);
+        Vec3 glided = EntityUtils.calculateGlidingVelocity(player, velocity, pitch, yaw, applyGravity);
         Vec3 boosted = boostNewGrimFirework(glided, look, fireworkCount);
-        Vec3 nextLook = EntityUtils.pitchYawToRotation(ElytraExtra.jitterPitch(pitch, nextTick), yaw);
-        return EntityUtils.calculateGlidingVelocity(player, boosted, nextLook, applyGravity).y;
+        float nextPitch = ElytraExtra.jitterPitch(pitch, nextTick);
+        return EntityUtils.calculateGlidingVelocity(player, boosted, nextPitch, yaw, applyGravity).y;
     }
 
     /**
@@ -516,8 +516,7 @@ public class ElytraOptimizeUtils {
         Vec3 boosted = state.newGrimStartVelocity;
         Vec3 result = state.lastInWater || state.lastInLava
                 ? EntityUtils.simulateTravelInFluidVelocity(boosted, state.lastInWater, state.lastInLava, true)
-                : EntityUtils.calculateGlidingVelocity(
-                        mc.player, boosted, EntityUtils.pitchYawToRotation(pitch, yaw), applyGravity);
+                : EntityUtils.calculateGlidingVelocity(mc.player, boosted, pitch, yaw, applyGravity);
         if (apply) setOverridingFireworkVelocity(result);
         return result;
     }
@@ -536,8 +535,7 @@ public class ElytraOptimizeUtils {
             return currentMotion;
         }
         Vec3 currentRotation = EntityUtils.pitchYawToRotation(pitch, yaw);
-        Vec3 cuttingMotion =
-                EntityUtils.calculateGlidingVelocity(mc.player, currentMotion, currentRotation, applyGravity);
+        Vec3 cuttingMotion = EntityUtils.calculateGlidingVelocity(mc.player, currentMotion, pitch, yaw, applyGravity);
         Vec3 lastTickVelocity = PlayerStateManager.INSTANCE.lastKnownClientVelocity;
         Vec3 simulatedMotion = PlayerStateManager.INSTANCE.lastInWater || PlayerStateManager.INSTANCE.lastInLava
                 ? EntityUtils.simulateTravelInFluidVelocity(
@@ -545,7 +543,7 @@ public class ElytraOptimizeUtils {
                         PlayerStateManager.INSTANCE.lastInWater,
                         PlayerStateManager.INSTANCE.lastInLava,
                         true)
-                : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, currentRotation, true);
+                : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, pitch, yaw, true);
 
         FireworkExtra extra = FireworkExtra.INSTANCE;
         Vec3 previousRotation = EntityUtils.pitchYawToRotation(
@@ -649,7 +647,7 @@ public class ElytraOptimizeUtils {
                                 PlayerStateManager.INSTANCE.lastInWater,
                                 PlayerStateManager.INSTANCE.lastInLava,
                                 true)
-                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, currentRotation, true);
+                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, pitch, yaw, true);
 
         double antiTickSkipping = 0.05;
         Vec3 currentLook = currentRotation.normalize();
@@ -721,7 +719,7 @@ public class ElytraOptimizeUtils {
                                 PlayerStateManager.INSTANCE.lastInWater,
                                 PlayerStateManager.INSTANCE.lastInLava,
                                 true)
-                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, currentRotation, true);
+                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, pitch, yaw, true);
 
         Vec3 lastPitchYaw = EntityUtils.pitchYawToRotation(
                 PlayerStateManager.INSTANCE.lastPitch, PlayerStateManager.INSTANCE.lastYaw);
@@ -800,7 +798,7 @@ public class ElytraOptimizeUtils {
                                 PlayerStateManager.INSTANCE.lastInWater,
                                 PlayerStateManager.INSTANCE.lastInLava,
                                 true)
-                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, currentRotation, true);
+                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, pitch, yaw, true);
 
         // --- fireworksBox 构造 (保持不变) ---
         Vec3 lastPitchYaw = EntityUtils.pitchYawToRotation(
@@ -1126,7 +1124,7 @@ public class ElytraOptimizeUtils {
                                 PlayerStateManager.INSTANCE.lastInWater,
                                 PlayerStateManager.INSTANCE.lastInLava,
                                 true)
-                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, currentRotation, true);
+                        : EntityUtils.calculateGlidingVelocity(mc.player, lastTickVelocity, pitch, yaw, true);
 
         // --- fireworksBox 构造 (保持不变) ---
         Vec3 lastPitchYaw = EntityUtils.pitchYawToRotation(

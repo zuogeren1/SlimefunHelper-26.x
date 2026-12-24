@@ -168,7 +168,10 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
 
         if (workGrimFloatingThisTick()) {
             movementManagerEvent.cancel();
+            // 回溯位置和动量，并在所有实体 tick 完之后再回溯一次动量，撤销其他实体对玩家动量的修改
             movementManagerEvent.context.resetPos();
+            movementManagerEvent.context.resetVelocity();
+            movementManagerEvent.context.markForResetVelocity();
             // also reset onground status to avoid false flag
             boolean useOnGroundFloat = ((onGroundFloat.get()) || (onGroundOverride != null));
             if (!forceSilentThisTick) {
@@ -228,6 +231,16 @@ public class FloatingUtils extends BaseModule implements LegalMovementManager.Mo
             }
         } else {
             lastUsingOnGroundDeceive = false;
+        }
+    }
+
+    // 在载具上时发出载具相关包之前：回溯玩家和载具的位置、动量，并在所有实体 tick 完之后再回溯一次动量
+    @Override
+    public void applyBeforeInputPacketModify(Event<LegalMovementManager> movementManagerEvent) {
+        if (workGrimFloatingThisTick()) {
+            movementManagerEvent.context.resetPos();
+            movementManagerEvent.context.resetVelocity();
+            movementManagerEvent.context.markForResetVelocity();
         }
     }
 

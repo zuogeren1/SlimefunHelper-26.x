@@ -5,25 +5,26 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
-import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.move.PlayerStateManager;
+import me.matl114.hacks.utils.ClientUtils;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.HotKeyUtils;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.enums.GhostHandMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.EnumRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
-import me.matl114.hacks.utils.ClientUtils;
 import me.matl114.utils.CollisionUtil;
 import me.matl114.utils.InventoryUtils;
 import net.minecraft.core.component.DataComponents;
@@ -68,12 +69,13 @@ public class AutoThrow extends BaseModule {
             .validator(Configs.doubleRange(0.0D, 10.0D))
             .build();
 
-    public final FlagRef eatingAbort = builder(root.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(root.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
-    public final FlagRef swingHand =
-            builder(root.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHand = builder(root.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.useItem(true))
+            .build();
 
     public final ModulePath xp = root.add("xp-bottles");
 
@@ -138,12 +140,6 @@ public class AutoThrow extends BaseModule {
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPreHandleInputEvents(), this::onPreInputEvent);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
     }
 
     boolean startMending = false;
@@ -216,9 +212,9 @@ public class AutoThrow extends BaseModule {
     int timer = 0;
 
     public void onPreInputEvent() {
-        if (checkNull()) return;
+        if (!checkUse()) return;
         if (canThrow()) {
-            if (eatingAbort.get() && mc.player.isUsingItem()) return;
+            if (eatingAbort.get().isMultiTask(mc.player)) return;
             if (++timer >= delay.get()) {
                 //
                 if (xpEnable.get()) {
@@ -335,7 +331,7 @@ public class AutoThrow extends BaseModule {
                                     seq,
                                     PlayerStateManager.INSTANCE.lastYaw,
                                     pitch));
-                    if (swingHand.get()) {
+                    if (swingHand.get().swing()) {
                         ClientUtils.swing(mc.player, off ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
                     }
                 } else {
@@ -344,7 +340,7 @@ public class AutoThrow extends BaseModule {
                             pitch,
                             PlayerStateManager.INSTANCE.lastYaw,
                             true,
-                            swingHand.get());
+                            swingHand.get().swing());
                 }
             }
             cb.run();

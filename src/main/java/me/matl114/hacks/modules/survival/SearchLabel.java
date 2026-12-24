@@ -18,7 +18,7 @@ import me.matl114.hacks.utils.config.AssetPath;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.WeakHolder;
 import me.matl114.hacks.utils.world.ChunkStorage;
-import me.matl114.hooks.impl.xaerowaypoints.IXWaypoint;
+import me.matl114.hooks.interfaces.xaerowaypoints.IXWaypoint;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;

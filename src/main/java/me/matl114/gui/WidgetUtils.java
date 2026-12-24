@@ -145,10 +145,11 @@ public class WidgetUtils {
                 widgets.stream().anyMatch(widget -> widget.condition() == ConditionalWidget.ALWAYS_TRUE);
 
         SubScreenWidget headerSubScreen = new SubScreenWidget(headerX, 0, headerWidth, arrowY + arrowHeight);
+        // add header first: interactive widgets in the header must receive input before the collapse toggle area
+        headerSubScreen.addDrawableChild(header);
         headerSubScreen.addDrawableChild(ExecutableWidget.instance(0, 0, headerWidth, arrowY + arrowHeight)
                 .setElementHandler(new AbstractElement()
                         .withInputHandler(InputHandler.clickRun(() -> expanded.setValue(!expanded.getValue())))));
-        headerSubScreen.addDrawableChild(header);
         int arrowSize = Math.min(COLLAPSIBLE_ARROW_SIZE, Math.min(arrowWidth, arrowHeight));
         int arrowOffsetX = (arrowWidth - arrowSize) / 2;
         int arrowOffsetY = (arrowHeight - arrowSize) / 2;

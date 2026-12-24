@@ -6,14 +6,13 @@ import java.util.*;
 import javax.annotation.Nullable;
 import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.events.Event;
+import me.matl114.events.impl.EventContainer;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.*;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.combat.CombatExtra;
 import me.matl114.hacks.modules.combat.PositionPredict;
 import me.matl114.hacks.modules.combat.TargetSelector;
@@ -23,6 +22,8 @@ import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.move.RotationManager;
 import me.matl114.hacks.utils.PlayerInputUtils;
 import me.matl114.hacks.utils.config.*;
+import me.matl114.hacks.utils.config.AnimationOption;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
 import me.matl114.hacks.utils.enums.LegalTargetingMode;
@@ -75,7 +76,12 @@ public class Interact extends BaseModule {
     }
 
     public InteractionQueue createInteractQueue(InteractionHand hand, GhostHandMode ghostHandMode) {
-        return new InteractionQueue(hand, ghostHandMode, blockAirPlace.get(), blockMode.get(), swingHandBlock.get());
+        return new InteractionQueue(
+                hand,
+                ghostHandMode,
+                blockPlaceOption.get(),
+                blockMode.get(),
+                swingHandBlock.get().swing());
     }
 
     public final ModulePath root = makePath(Configs.INTERACT_CONFIG, "interact-arua.interact");
@@ -89,8 +95,8 @@ public class Interact extends BaseModule {
             .defaultValue(LegalInteractMode.NONE)
             .build();
 
-    public final FlagRef blockAirPlace = builder(root.add("block-air-place"), Boolean.class)
-            .defaultValue(false)
+    public final NBTRef<PlaceOption> blockPlaceOption = builder(root.add("block-air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
             .build();
 
     public final NBTRef<OptionalPrimitive<Double>> tpInteract = builder(
@@ -98,10 +104,12 @@ public class Interact extends BaseModule {
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 10.0D))
             .build();
 
-    public final FlagRef swingHandBlock =
-            builder(root.add("swing-hand"), Boolean.class).defaultValue(true).build();
-    public final FlagRef swingHandEntity =
-            builder(root.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHandBlock = builder(root.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
+            .build();
+    public final NBTRef<AnimationOption> swingHandEntity = builder(root.add("entity-swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.interactEntity(true))
+            .build();
 
     public final ModulePath base = root.add("interact-redirect");
     public final FlagRef enable = flagBuilder(base.addEnable()).build();
@@ -168,7 +176,6 @@ public class Interact extends BaseModule {
         registerListener(Listener.getPostTick(), this::updateRenderCollector);
         registerListener(RenderListener.getRender3DEvent(), this::onRender3D);
         registerListener(Listener.getItemUseAction(), this::onInteract);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
     }
 
     public boolean canUseTp() {
@@ -253,7 +260,7 @@ public class Interact extends BaseModule {
 
     public void onPreTick() {
         currentInteractTarget = null;
-        if (enable.get()) {
+        if (enable.get() && checkUse()) {
             HitResult currentCrosshairTarget = mc.hitResult;
             // hold use
             if (!ignoreUseItem.get()) {
@@ -359,7 +366,8 @@ public class Interact extends BaseModule {
             case MOVEMENT_POST -> processDelayMovementInteract(target, false);
             case LEGACY_SLIENT_ROT -> processLegacySnapInteract(target);
             case NONE -> {
-                InteractionTasks.interactEntity(mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+                InteractionTasks.interactEntity(
+                        mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
                 yield true;
             }
         };
@@ -374,7 +382,8 @@ public class Interact extends BaseModule {
                 target,
                 interactRange);
         if (canDirectlyHit) {
-            InteractionTasks.interactEntity(mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+            InteractionTasks.interactEntity(
+                    mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
             return true;
         }
 
@@ -393,7 +402,8 @@ public class Interact extends BaseModule {
         }
 
         if (interactBeforeMovement) {
-            InteractionTasks.interactEntity(mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+            InteractionTasks.interactEntity(
+                    mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
         }
 
         Vec3 precomputedTeleportTarget = teleportTarget;
@@ -419,7 +429,8 @@ public class Interact extends BaseModule {
                 .postTickTask(() -> {
                     LocalPlayer player = mc.player;
                     if (distancePassInteract[0] && !interactBeforeMovement) {
-                        InteractionTasks.interactEntity(player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+                        InteractionTasks.interactEntity(
+                                player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
                     }
                     if (teleportedPosition[0] != null) {
                         Vec3 movementDelta = player.position().subtract(teleportedPosition[0]);
@@ -444,7 +455,8 @@ public class Interact extends BaseModule {
         if (canDirectlyHit) {
             // already actioned in caller
             // may not actioned in caller, fix it
-            InteractionTasks.interactEntity(mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+            InteractionTasks.interactEntity(
+                    mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
             return true;
         }
         Vec3 vec3d = mc.player.position();
@@ -487,7 +499,8 @@ public class Interact extends BaseModule {
             Vec3 cacheDirection = attackOffsetted.subtract(predictedEyePos).normalize();
             // mace
             LegacySnapRotManager.INSTANCE.snapAt(cacheDirection, false);
-            InteractionTasks.interactEntity(mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+            InteractionTasks.interactEntity(
+                    mc.player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
         }
         return true;
     }
@@ -552,7 +565,8 @@ public class Interact extends BaseModule {
                 actionBundles.get(i).run();
             }
             // processDuplicateAttack(player, target, moveInfos, movingContext, maceAttack);
-            InteractionTasks.interactEntity(player, target, InteractionHand.MAIN_HAND, swingHandEntity.get());
+            InteractionTasks.interactEntity(
+                    player, target, InteractionHand.MAIN_HAND, swingHandEntity.get().swing());
             for (int i = movingToBundleCnt; i < actionBundles.size(); ++i) {
                 if (actionBundles.get(i).success) {
                     actionBundles.get(i).run();
@@ -660,8 +674,7 @@ public class Interact extends BaseModule {
     }
 
     public boolean placeBlock(BlockPos pos, InteractionHand hand) {
-        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
-                pos, blockAirPlace.get(), !blockMode.get().isLegal());
+        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(pos, blockPlaceOption.get());
         if (InteractUtils.canInteractAndPlace(mc.player, hitResult)) {
             return interactBlock(hitResult.val(), hand).isFinished();
         } else return false;
@@ -672,8 +685,7 @@ public class Interact extends BaseModule {
     }
 
     public InteractResult placeBlockStrict(BlockPos pos, BlockState state, InteractionHand hand) {
-        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
-                pos, blockAirPlace.get(), !blockMode.get().isLegal());
+        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(pos, blockPlaceOption.get());
         if (InteractUtils.canInteractAndPlace(mc.player, hitResult)) {
             return interactBlockResult(hitResult.val(), state, hand);
         } else return InteractResult.UNREACHABLE_STATE;
@@ -682,21 +694,13 @@ public class Interact extends BaseModule {
     public FlagEntry<BlockHitResult> getPlaceSupportingResult(
             Vec3 playerPos, BlockPos blockPos, Direction preferredDirection) {
         return InteractionTasks.getPlaceSupportingResult(
-                playerPos,
-                blockPos,
-                preferredDirection,
-                blockAirPlace.get(),
-                !blockMode.get().isLegal());
+                playerPos, blockPos, preferredDirection, blockPlaceOption.get());
     }
 
     public List<FlagEntry<BlockHitResult>> getAllPlaceSupportingResult(
             Vec3 playerPos, BlockPos blockPos, Direction preferredDirection) {
         return InteractionTasks.getAllPlaceSupportingResult(
-                playerPos,
-                blockPos,
-                preferredDirection,
-                blockAirPlace.get(),
-                !blockMode.get().isLegal());
+                playerPos, blockPos, preferredDirection, blockPlaceOption.get());
     }
 
     public InteractResult interactBlock(BlockPos pos) {
@@ -742,9 +746,13 @@ public class Interact extends BaseModule {
         if (deceive) {
             if (!canDirectlyHit && blockMode.get() == LegalInteractMode.NONE && canUseTp() && !isWithinDistance) {
                 return TpInteract.INSTANCE.tpAndInteractBlock(
-                                hitResult, hand, swingHandBlock.get(), () -> BlockRotate.INSTANCE
+                                hitResult, hand, swingHandBlock.get().swing(), () -> BlockRotate.INSTANCE
                                         .handleYawDeceivePlace(
-                                                blockMode.get(), hitResult, hand, targetState, swingHandBlock.get())
+                                                blockMode.get(),
+                                                hitResult,
+                                                hand,
+                                                targetState,
+                                                swingHandBlock.get().swing())
                                         .isFinished())
                         ? InteractResult.SUCCESS
                         : InteractResult.OUT_OF_RANGE;
@@ -752,25 +760,35 @@ public class Interact extends BaseModule {
             if (!canDirectlyHit && !isWithinDistance && blockMode.get() != LegalInteractMode.NONE)
                 return InteractResult.OUT_OF_RANGE;
             return BlockRotate.INSTANCE.handleYawDeceivePlace(
-                    blockMode.get(), hitResult, hand, targetState, swingHandBlock.get());
+                    blockMode.get(),
+                    hitResult,
+                    hand,
+                    targetState,
+                    swingHandBlock.get().swing());
         }
         if (canDirectlyHit) {
-            InteractionTasks.interactBlock(hand, hitResult, swingHandBlock.get());
+            InteractionTasks.interactBlock(hand, hitResult, swingHandBlock.get().swing());
             return InteractResult.SUCCESS;
         }
         switch (blockMode.get()) {
             case NONE -> {
                 if (canUseTp() && !isWithinDistance) {
-                    return TpInteract.INSTANCE.tpAndInteractBlock(hitResult, hand, swingHandBlock.get())
+                    return TpInteract.INSTANCE.tpAndInteractBlock(
+                                    hitResult, hand, swingHandBlock.get().swing())
                             ? InteractResult.SUCCESS
                             : InteractResult.OUT_OF_RANGE;
                 }
-                InteractionTasks.interactBlock(hand, hitResult, swingHandBlock.get());
+                InteractionTasks.interactBlock(
+                        hand, hitResult, swingHandBlock.get().swing());
                 return InteractResult.SUCCESS;
             }
             default -> {
                 if (isWithinDistance) {
-                    return InteractionTasks.handlePlaceMode(blockMode.get(), hitResult, hand, swingHandBlock.get());
+                    return InteractionTasks.handlePlaceMode(
+                            blockMode.get(),
+                            hitResult,
+                            hand,
+                            swingHandBlock.get().swing());
                 }
                 return InteractResult.OUT_OF_RANGE;
             }
@@ -821,11 +839,5 @@ public class Interact extends BaseModule {
                     ColorUtils.withAlpha(renderAttackColor.get().color(), opacity)
                             .getRGB());
         }
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) blockAirPlace.set(preset.getAirplace(blockAirPlace.get()));
-        if (preset.isSwingPlacePreset()) swingHandBlock.set(preset.getSwingPlace(swingHandBlock.get()));
     }
 }

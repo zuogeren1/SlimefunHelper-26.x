@@ -1,5 +1,6 @@
 package me.matl114.hacks.modules.extra;
 
+import java.lang.ref.WeakReference;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.CombatTasks;
@@ -82,25 +83,38 @@ public class AutoLogout extends BaseModule {
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundAddEntityPacket.class), this::onPlayerSpawn);
     }
 
+    // the world a disconnect was queued for: conditions may stay true for many ticks,
+    // queue only one disconnect per world
+    private WeakReference<Object> logoutScheduledWorld = new WeakReference<>(null);
+
+    private void scheduleLogout() {
+        if (mc.level != null && mc.level == logoutScheduledWorld.get()) return;
+        logoutScheduledWorld = new WeakReference<>(mc.level);
+        MainTasks.scheduleDisconnect();
+    }
+
     public void onTick() {
         if (checkNull()) return;
         if (enable.get()) {
             var player = mc.player;
             if (healthEnable.get() && player.getHealth() <= healthThreshold.get()) {
-                MainTasks.scheduleDisconnect();
+                // turn off after triggering, like min-height, so AutoReconnect does not loop
+                healthEnable.set(false);
+                scheduleLogout();
                 return;
             }
             if (totemLeftEnable.get()) {
                 double cnt = InventoryUtils.computePlayerInventory(
                         (v) -> v.getItem() == Items.TOTEM_OF_UNDYING ? (double) v.getCount() : null, false);
                 if (cnt <= totemLeftThreshold.get()) {
-                    MainTasks.scheduleDisconnect();
+                    totemLeftEnable.set(false);
+                    scheduleLogout();
                     return;
                 }
             }
             if (minHeightEnable.get() && player.getY() < minHeightThreshold.get()) {
                 minHeightEnable.set(false);
-                MainTasks.scheduleDisconnect();
+                scheduleLogout();
                 return;
             }
         }
@@ -121,7 +135,7 @@ public class AutoLogout extends BaseModule {
                                 (v) -> v.getItem() == Items.TOTEM_OF_UNDYING ? (double) v.getCount() : null, false)
                         - 1;
                 if (cnt <= leftTotem) {
-                    MainTasks.scheduleDisconnect();
+                    scheduleLogout();
                     return;
                 }
             }
@@ -134,7 +148,7 @@ public class AutoLogout extends BaseModule {
             if (spawn.getType() == EntityTypes.PLAYER && spawn.getId() != mc.player.getId()) {
                 Entity entity = mc.level.getEntity(spawn.getId());
                 if (entity != null && CombatTasks.getTargetSelector().isNotFriendly(entity)) {
-                    MainTasks.scheduleDisconnect();
+                    scheduleLogout();
                     strangerPlayerEnable.set(false);
                 }
             }

@@ -13,6 +13,9 @@ import me.matl114.events.Listener;
 import me.matl114.events.PacketManager;
 import me.matl114.events.RenderListener;
 import me.matl114.events.impl.Render3D;
+import me.matl114.events.packets.PacketGateOut;
+import me.matl114.events.packets.PacketQueue;
+import me.matl114.events.packets.PacketQueueStatus;
 import me.matl114.events.packets.PacketStorage;
 import me.matl114.hacks.ChatTasks;
 import me.matl114.hacks.api.BaseModule;
@@ -151,9 +154,29 @@ public class Misc extends BaseModule {
     private static final double PARKOUR_AIR_FRICTION = 0.91F;
     private boolean parkourJumping;
     private float parkourJumpYaw;
-    private boolean parkourPacketQueueActive;
-    private volatile boolean parkourPacketQueueing;
-    private EntityMovementStatus<LocalPlayer> parkourPacketStart;
+    // event loop 上被传送或扣包被外力关闭时会清空这两个字段，所以是 volatile
+    private volatile boolean parkourPacketQueueActive;
+    // 这个模块的出站层优先级：全局级分段里按模块名取的固定值，在 Blink 所在的兜底层（MAX_VALUE）之内
+    private static final int PACKET_QUEUE_PRIORITY =
+            PacketManager.pseudoRandom("Misc", PacketManager.GLOBAL_LEVEL_QUEUE, PacketQueue.FALLBACK_PRIORITY);
+
+    // 自己出站层上的跑酷扣包开关
+    private final PacketGateOut parkourGate = new PacketGateOut(
+                    PacketManager.getPacketQueue(PACKET_QUEUE_PRIORITY), send -> {
+                        if (send.packetType() == GamePacketTypes.SERVERBOUND_ACCEPT_TELEPORTATION) {
+                            // 被传送：放行扣下的包，结束这次跑酷扣包
+                            this.parkourGate.stopQueue();
+                            parkourPacketQueueActive = false;
+                            parkourPacketStart = null;
+                            return false;
+                        }
+                        return PacketGateOut.DEFAULT_QUEUE_PREDICATE.test(send);
+                    })
+            // 扣包被外力关闭（层被别人 flush，包括被外层收拢，或离开世界）：扣下的包已经放行或清空，无法再回溯，结束这次跑酷扣包
+            .onForceClose(this::onParkourGateForceClose);
+    private volatile EntityMovementStatus<LocalPlayer> parkourPacketStart;
+    // event loop only：当前这次扣包对应的 parkourPacketStart，用来区分关闭回调属于哪一次跑酷
+    private EntityMovementStatus<LocalPlayer> parkourQueuedStart;
     private AABB parkourJumpTarget;
     private double parkourJumpMinimumY;
     private boolean parkourJumpTargetLadder;
@@ -167,8 +190,8 @@ public class Misc extends BaseModule {
         super.registerAll();
         registerListener(Listener.getPreGameTick(), this::onPreGameTick);
         registerListener(Listener.getPostTick(), this::updateParkour);
-        registerListener(PacketManager.getPacketQueueOutEvent(), this::onParkourPacketQueue);
-        registerListener(PacketManager.getQueueShutdownEvent(), this::onParkourQueueShutdown);
+        parkourGate.registerAll();
+        registerListener(PacketManager.getWorldShutdownEvent(), this::onParkourQueueShutdown);
         registerListener(RenderListener.getRender3DEvent(), this::renderParkour);
 
         registerListener(
@@ -233,7 +256,7 @@ public class Misc extends BaseModule {
         parkourTarget.clear();
         parkourTrajectory.clear();
         if (checkNull()) {
-            parkourPacketQueueing = false;
+            parkourGate.flush();
             parkourPacketQueueActive = false;
             parkourPacketStart = null;
             parkourJumping = false;
@@ -405,20 +428,27 @@ public class Misc extends BaseModule {
     }
 
     private void startParkourPacketQueue() {
-        parkourPacketStart = new EntityMovementStatus<>(mc.player);
+        var start = new EntityMovementStatus<>(mc.player);
+        parkourPacketStart = start;
         parkourPacketQueueActive = true;
-        PacketManager.schedule(() -> PacketManager.flushOutBound(() -> parkourPacketQueueing = true));
+        // 先放行这一层已有的包，再开始扣包
+        parkourGate.flush(() -> {
+            parkourQueuedStart = start;
+            parkourGate.startQueue();
+        });
     }
 
     private void finishParkourPacketQueue(boolean success) {
         parkourPacketQueueActive = false;
         EntityMovementStatus<LocalPlayer> start = parkourPacketStart;
         parkourPacketStart = null;
-        Runnable afterFlush = () -> parkourPacketQueueing = false;
         if (success) {
-            PacketManager.schedule(() -> PacketManager.flushOutBound(afterFlush));
+            parkourGate.stopQueue();
         } else {
-            PacketManager.schedule(() -> PacketManager.flushOutBound(this::parkourRevertPacketAction, afterFlush));
+            PacketManager.schedule(() -> {
+                parkourGate.peek(this::parkourRevertPacket);
+                parkourGate.stopQueue();
+            });
             logI18N("message.module.misc.parkour-jump-failed");
             if (start != null) {
                 start.restore();
@@ -430,32 +460,33 @@ public class Misc extends BaseModule {
         }
     }
 
-    private PacketManager.FlushAction parkourRevertPacketAction(PacketStorage packet) {
+    // 跑酷失败：丢弃扣下的移动包和输入包，其余随后放行
+    private void parkourRevertPacket(PacketStorage packet) {
         var packetType = packet.packetType();
         if (packetType == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_POS
                 || packetType == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_ROT
                 || packetType == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_POS_ROT
                 || packetType == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_STATUS_ONLY
                 || packetType == GamePacketTypes.SERVERBOUND_PLAYER_INPUT) {
-            return PacketManager.FlushAction.DROP;
+            packet.setStatus(PacketQueueStatus.DROP);
         }
-        return PacketManager.FlushAction.FLUSH;
     }
 
-    private void onParkourPacketQueue(Event<PacketStorage.Send> event) {
-        if (!parkourPacketQueueing) return;
-        if (PacketManager.isAsyncOrNotTransactionC2SPacket(event.context.packetType())) return;
-        if (event.context.packetType() == GamePacketTypes.SERVERBOUND_ACCEPT_TELEPORTATION) {
-            PacketManager.schedule(() -> PacketManager.flushOutBound(() -> parkourPacketQueueing = false));
-            parkourPacketQueueActive = false;
-            parkourPacketStart = null;
-            return;
-        }
-        event.cancel();
-    }
-
+    // 扣包状态由 parkourGate 自己在离开世界时复位
     private void onParkourQueueShutdown() {
-        parkourPacketQueueing = false;
+        parkourPacketQueueActive = false;
+        parkourPacketStart = null;
+    }
+
+    @Override
+    public void unregisterAll() {
+        super.unregisterAll();
+        parkourGate.unregisterAll();
+    }
+
+    // 只结束扣包对应的那一次跑酷：上一次跑酷的 stop 晚于主线程开始新一次跑酷执行时，不清掉新一次的状态
+    private void onParkourGateForceClose() {
+        if (parkourPacketStart != parkourQueuedStart) return;
         parkourPacketQueueActive = false;
         parkourPacketStart = null;
     }

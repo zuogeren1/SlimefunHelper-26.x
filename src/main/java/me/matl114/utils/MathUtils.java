@@ -868,4 +868,22 @@ public class MathUtils {
             return points;
         }
     }
+
+    /**
+     * 按字符串生成一个固定的 64 位伪随机数：同一个字符串每次结果相同，与运行次数、JVM 无关。相近的字符串结果也相差很大。
+     */
+    public static long pseudoRandom(String key) {
+        // FNV-1a 64 + murmur3 fmix64
+        long h = 0xcbf29ce484222325L;
+        for (int i = 0; i < key.length(); i++) {
+            h ^= key.charAt(i);
+            h *= 0x100000001b3L;
+        }
+        h ^= h >>> 33;
+        h *= 0xff51afd7ed558ccdL;
+        h ^= h >>> 33;
+        h *= 0xc4ceb9fe1a85ec53L;
+        h ^= h >>> 33;
+        return h;
+    }
 }

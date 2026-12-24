@@ -14,6 +14,7 @@ import me.matl114.hacks.utils.move.travel.TravelInfo;
 import me.matl114.hacks.utils.move.travel.TravelTask;
 import me.matl114.hacks.utils.survival.ElytraReplenishManager;
 import me.matl114.managers.Tasks;
+import me.matl114.managers.config.ConfigEnum;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -58,6 +59,21 @@ public class TravelManager extends BaseModule implements LegalMovementManager.Mo
         IDLE,
         LANDING,
         REPLENISHING
+    }
+
+    /** What a gliding travel does when its elytras or fireworks run low (the replenish trigger). */
+    public enum ReplenishAction implements ConfigEnum {
+        /** Keep travelling. */
+        NONE,
+        /** Land, replenish, then resume the travel. */
+        REPLENISH,
+        /** End the travel and disconnect. */
+        LOGOUT;
+
+        @Override
+        public String getConfigEnumType() {
+            return "travel_replenish_action";
+        }
     }
 
     @Override
@@ -311,16 +327,35 @@ public class TravelManager extends BaseModule implements LegalMovementManager.Mo
 
     /**
      * Common replenish check for gliding tasks, to call from {@link TravelTask#onPostTick}: true when {@code info}
-     * allows replenishing, the player is gliding and the elytras, or the fireworks if {@code checkFireworks}, run low.
+     * has a replenish action other than {@link ReplenishAction#NONE}, the player is gliding and the elytras, or the
+     * fireworks if {@code checkFireworks}, run low.
      */
     public boolean needsReplenish(TravelInfo info, boolean checkFireworks) {
         return info == currentInfo
                 && replenishFlow == ReplenishFlow.IDLE
-                && info.isAllowReplenish()
+                && info.getReplenishAction() != ReplenishAction.NONE
                 && !info.shouldNotRun()
                 && mc.player != null
                 && mc.player.isFallFlying()
                 && (!hasElytraBudget(info) || (checkFireworks && ElytraExtra.INSTANCE.findRocket() == null));
+    }
+
+    /**
+     * Runs the replenish action of the running travel {@code info} once {@link #needsReplenish} is true: {@link
+     * ReplenishAction#REPLENISH} starts the replenish flow, {@link ReplenishAction#LOGOUT} ends the travel and
+     * disconnects. Does nothing if {@code info} is not running or a replenish is already running.
+     */
+    public void onReplenishTriggered(TravelInfo info) {
+        if (info != currentInfo || !isRunning() || replenishFlow != ReplenishFlow.IDLE) return;
+        switch (info.getReplenishAction()) {
+            case NONE -> {}
+            case REPLENISH -> startReplenish(info);
+            case LOGOUT -> {
+                logI18NSub("Travel", "message.module.travelling-control.replenish.logout");
+                cancel();
+                MainTasks.scheduleDisconnect();
+            }
+        }
     }
 
     /**

@@ -16,7 +16,8 @@ import me.matl114.hacks.utils.entity.LegalMovementManager;
  *   <li>{@link #onTakeOff}: the player tries to start gliding;
  *   <li>{@link #onHandleDelayReset}: the movement tick after a kept reset; every handler is called, the one that
  *       handles the reset cancels the event and the others check it;
- *   <li>{@link #onPreMove}: per movement tick processing right after.
+ *   <li>{@link #onPreMove}: per movement tick processing right after;
+ *   <li>{@link #onPostMove}: the movement tick ends (ElytraExtra's postModify).
  * </ol>
  */
 public interface ElytraHandler {
@@ -46,6 +47,13 @@ public interface ElytraHandler {
 
     /** Per movement tick processing, after {@link #onHandleDelayReset}. */
     default void onPreMove(Event<LegalMovementManager> event) {}
+
+    /**
+     * The movement tick ends (ElytraExtra's postModify), after the post-tick chest swap and the rocket flush.
+     *
+     * @param startFallFlyingThisTick whether the player started fall flying in this tick
+     */
+    default void onPostMove(Event<LegalMovementManager> event, boolean startFallFlyingThisTick) {}
 
     /**
      * Whether this handler would keep a server fall-flying reset received now away from the client; a query for other

@@ -52,6 +52,9 @@ public class Velocity extends BaseModule {
     public final EnumRef<Mode> mode =
             builder(antiKb.add("mode"), Mode.class).defaultValue(Mode.NONE).build();
 
+    public final FlagRef onlyAfterHurt =
+            flagBuilder(antiKb.add("only-after-hurt"), true).build();
+
     public final FlagRef explosions =
             flagBuilder(antiKb.add("bypass-explosions")).build();
 
@@ -87,10 +90,6 @@ public class Velocity extends BaseModule {
             .build();
 
     private final ModulePath velocityControl = antiKb.add("client-velocity-control");
-
-    {
-        portConfigs(antiKb.add("no-block-push"), velocityControl.add("no-block-push"));
-    }
 
     public final FlagRef noBlock =
             flagBuilder(velocityControl.add("no-block-push")).build();
@@ -191,26 +190,29 @@ public class Velocity extends BaseModule {
 
     public void onPlayerVelocity(Event<Vec3> event) {
         if (enable.get() && mc.player != null) {
+            boolean shouldApply = canCancel > 0 || !onlyAfterHurt.get();
+            if (event.isCancelled()) {
+                canCancel = Math.max(canCancel - 1, 0);
+                return;
+            }
             if (mc.player.isFallFlying()
                     && ElytraExtra.INSTANCE.canFireworkControlMotion()
-                    && FireworkExtra.INSTANCE.canFireworkCancelVelocity()) {
+                    && FireworkExtra.INSTANCE.canFireworkCancelVelocity(shouldApply)) {
                 markForCancelVelocity();
                 event.cancel();
+                canCancel = Math.max(canCancel - 1, 0);
                 return;
             }
-            // todo: make this inside wall
-            if (inWall.get() && mc.player.isInWall()) {
-                // handle In
-                markForCancelVelocity();
-                event.cancel();
-                return;
-            }
-            boolean shouldApply = canCancel > 0;
             if (shouldApply) {
                 canCancel = Math.max(canCancel - 1, 0);
-                if (event.isCancelled()) {
+                // todo: make this inside wall
+                if (inWall.get() && mc.player.isInWall()) {
+                    // handle In
+                    markForCancelVelocity();
+                    event.cancel();
                     return;
                 }
+
                 if (mode.get() == Mode.NONE) {
                     markForCancelVelocity();
                     event.cancel();
@@ -353,7 +355,6 @@ public class Velocity extends BaseModule {
     //    }
 
     public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        if (event.context().getValue().isOptionPreset()) return;
         switch (event.context.getValue()) {
             case AC_GRIM_LEGACY, AC_GRIM -> mode.set(Mode.GRIM_LEGACY_GROUND);
             case AC_MATRIX -> mode.set(Mode.GRIM_NEW_GROUND);

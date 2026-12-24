@@ -39,6 +39,14 @@ public record Rotation(@Nullable Float pitch, @Nullable Float yaw) {
         return yaw;
     }
 
+    public float getXRot() {
+        return getPitch();
+    }
+
+    public float getYRot() {
+        return getYaw();
+    }
+
     public boolean hasPitch() {
         return pitch != null;
     }

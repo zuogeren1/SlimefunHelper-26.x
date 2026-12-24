@@ -2,13 +2,11 @@ package me.matl114.hooks.impl.viaversion;
 
 import com.viaversion.viaversion.api.protocol.packet.PacketWrapper;
 import io.netty.channel.Channel;
-import java.util.Locale;
 import java.util.function.Consumer;
-import me.matl114.events.Listener;
+import me.matl114.events.packets.PacketQueueStatus;
 import me.matl114.events.packets.PacketStorage;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.PacketType;
-import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public class PacketWrapperSendStorageImpl implements PacketStorage.Send {
@@ -27,23 +25,29 @@ public class PacketWrapperSendStorageImpl implements PacketStorage.Send {
         this.sendOperation = sendOperation;
     }
 
+    PacketQueueStatus status = PacketQueueStatus.FLUSH;
+
     @Override
     public long timestampMS() {
         return this.timeStamp;
+    }
+
+    @Override
+    public PacketQueueStatus getStatus() {
+        return this.status;
+    }
+
+    @Override
+    public void setStatus(PacketQueueStatus status) {
+        this.status = status;
     }
 
     @Nullable
     @Override
     public PacketType<?> packetType() {
         if (type0 == null) {
-            // initialize;
-            com.viaversion.viaversion.api.protocol.packet.PacketType type = this.wrapper.getPacketType();
-            if (type != null) {
-                Identifier id = Identifier.withDefaultNamespace(type.getName().toLowerCase(Locale.ROOT));
-                type0 = Listener.getPacketTypeById(id, false);
-            }
+            type0 = ViaPacketSendImpl.resolvePacketType(this.wrapper);
         }
-        ;
         return type0;
     }
 

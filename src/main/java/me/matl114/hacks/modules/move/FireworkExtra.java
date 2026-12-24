@@ -1,17 +1,27 @@
 package me.matl114.hacks.modules.move;
 
 import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
 import me.matl114.events.Listener;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.utils.HotKeyUtils;
+import me.matl114.hacks.utils.InteractUtils;
+import me.matl114.hacks.utils.NetworkUtils;
 import me.matl114.hacks.utils.config.*;
+import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.move.ElytraMotion;
+import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
+import me.matl114.utils.InventoryUtils;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 public class FireworkExtra extends BaseModule {
@@ -60,6 +70,9 @@ public class FireworkExtra extends BaseModule {
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 5.0D))
             .show(fireworkBoxEnabled::get)
             .build();
+
+    public final FlagRef fireworkVelocityOnlyHitKb =
+            flagBuilder(fireworkVelocity.add("only-hit")).build();
 
     /** Rescale cap of the V3-V5 algorithms; without the firework box there is no cap. */
     public double getAutoRescaleAmount() {
@@ -127,6 +140,11 @@ public class FireworkExtra extends BaseModule {
             .defaultValue(true)
             .build();
 
+    public final EnumRef<GhostHandMode> ghostHandMode = builder(
+                    fireworkLaunch.add("ghost-hand-mode"), GhostHandMode.class)
+            .defaultValue(GhostHandMode.INV_SWAP)
+            .build();
+
     /** Cooldown of the vanilla firework launches, scaled by {@link #fireworkMaxTicks}. */
     public final FireworkTimer timerVanilla = new FireworkTimer(() -> fireworkMaxTicks.get());
 
@@ -144,8 +162,68 @@ public class FireworkExtra extends BaseModule {
             .validator(Configs.intRange(0, 3600))
             .build();
 
-    public boolean canFireworkCancelVelocity() {
-        return fireworkVelocityEnable.get();
+    public boolean canFireworkCancelVelocity(boolean shouldCancel) {
+        return fireworkBoxEnabled.get()
+                && fireworkVelocityEnable.get()
+                && (shouldCancel || !fireworkVelocityOnlyHitKb.get());
+    }
+
+    public void sendUsePacket(float pitch, float yaw, Predicate<ItemStack> predicate) {
+        ItemStack stack = mc.player.getItemInHand(InteractionHand.MAIN_HAND);
+        if (predicate.test(stack)) {
+            timerVanilla.fire();
+            sendFirework(InteractionHand.MAIN_HAND, yaw, pitch);
+            onHasFirework();
+        } else {
+            stack = mc.player.getItemInHand(InteractionHand.OFF_HAND);
+            if (predicate.test(stack)) {
+                timerVanilla.fire();
+                sendFirework(InteractionHand.OFF_HAND, yaw, pitch);
+                onHasFirework();
+            } else {
+                // the result index is a screen slot index, not a player inventory index
+                boolean useOffhand = offHand.get();
+                GhostHandMode mode = ghostHandMode.get();
+                var findResult = InventoryUtils.findPlayerBackpackSlot(
+                        slot -> predicate.test(slot.getItem())
+                                && InvExtra.INSTANCE.canSwapSlotToHand(slot, useOffhand, mode),
+                        false,
+                        true);
+                if (findResult != null) {
+                    Runnable callback = InvExtra.INSTANCE.swapSlotToHand(findResult.index(), useOffhand, mode);
+                    if (callback != null) {
+                        timerVanilla.fire();
+                        sendFirework(offHand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, yaw, pitch);
+                        callback.run();
+                    }
+                    onHasFirework();
+                } else {
+                    onNoFireworks();
+                }
+            }
+        }
+    }
+
+    TimerExecutor lastLaunchNoFireworks = new TimerExecutor();
+
+    public void onNoFireworks() {
+        // 10 s one mention
+        if (lastLaunchNoFireworks.canRun(200)) {
+            lastLaunchNoFireworks.mark();
+            if (noEnoughFireworksNotify.get()) {
+                logI18NSub("Firework", "message.module.elytra-extra.firework-not-found");
+            }
+        }
+    }
+
+    public void onHasFirework() {
+        lastLaunchNoFireworks.reset();
+    }
+
+    private void sendFirework(InteractionHand hand, float lastYaw, float lastPitch) {
+        var packet = new ServerboundUseItemPacket(hand, NetworkUtils.generateNextSequence(), lastYaw, lastPitch);
+        InteractUtils.simulateInteractItem(hand);
+        mc.getConnection().send(packet);
     }
 
     public Vec3 clampFireworkSpeedInWeb(Vec3 oldVelocity) {

@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.task.ServerFeature;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
 import me.matl114.hacks.utils.move.Rotation;
@@ -31,7 +32,7 @@ public final class InteractionQueue {
     private final InteractionHand hand;
     private final GhostHandMode ghostHandMode;
     private final LegalInteractMode interactMode;
-    private final boolean airPlace;
+    private final PlaceOption placeOption;
     private final boolean swingHand;
     private TaskAction.Action status = TaskAction.Action.SUCCESS;
     private boolean restorePending;
@@ -43,24 +44,30 @@ public final class InteractionQueue {
     public InteractionQueue(
             InteractionHand hand,
             GhostHandMode ghostHandMode,
-            boolean airPlace,
+            PlaceOption placeOption,
             LegalInteractMode interactMode,
             boolean swingHand) {
-        this(ServerFeature.INSTANCE.interactPacketLimit.get(), hand, ghostHandMode, airPlace, interactMode, swingHand);
+        this(
+                ServerFeature.INSTANCE.interactPacketLimit.get(),
+                hand,
+                ghostHandMode,
+                placeOption,
+                interactMode,
+                swingHand);
     }
 
     public InteractionQueue(
             int maxPerTick,
             InteractionHand hand,
             GhostHandMode ghostHandMode,
-            boolean airPlace,
+            PlaceOption placeOption,
             LegalInteractMode interactMode,
             boolean swingHand) {
         if (maxPerTick <= 0) throw new IllegalArgumentException("maxPerTick must be positive");
         this.maxPerTick = maxPerTick;
         this.hand = hand;
         this.ghostHandMode = ghostHandMode;
-        this.airPlace = airPlace;
+        this.placeOption = placeOption;
         this.interactMode = interactMode;
         this.swingHand = swingHand;
     }
@@ -100,12 +107,8 @@ public final class InteractionQueue {
         return status == TaskAction.Action.TERMINATE;
     }
 
-    public boolean enableAirPlace() {
-        return airPlace;
-    }
-
-    public boolean enablePositionPlace() {
-        return !interactMode.isLegal();
+    public PlaceOption placeOption() {
+        return placeOption;
     }
 
     /**

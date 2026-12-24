@@ -8,25 +8,26 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import me.matl114.events.Event;
+import me.matl114.events.impl.EventContainer;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.gui.WidgetUtils;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.QueueMine;
 import me.matl114.hacks.modules.move.PlayerInputManager;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.task.DisablerManager;
 import me.matl114.hacks.utils.SimilarBlockUtils;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.Holder;
 import me.matl114.hacks.utils.config.NBTTypes;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.config.PrimitiveList;
 import me.matl114.hacks.utils.config.PrimitiveMap;
 import me.matl114.hacks.utils.config.WrapColor;
@@ -37,6 +38,7 @@ import me.matl114.hooks.LitematicaHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.utils.collections.FlagEntry;
@@ -107,8 +109,9 @@ public class PrinterRewrite extends BaseModule {
             .defaultValue(LegalInteractMode.DELAY_MOVEMENT)
             .build();
 
-    public final FlagRef airplace =
-            flagBuilder(litematicaPrinterRewrite.add("air-place")).build();
+    public final NBTRef<PlaceOption> placeOption = builder(litematicaPrinterRewrite.add("air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
 
     public final IntRef delay = builder(litematicaPrinterRewrite.add("delay"), IntRef.TYPE)
             .defaultValue(5)
@@ -139,8 +142,9 @@ public class PrinterRewrite extends BaseModule {
             .defaultValue(true)
             .build();
 
-    public final FlagRef swingHand = builder(litematicaPrinterRewrite.add("swing-hand"), Boolean.class)
-            .defaultValue(true)
+    public final NBTRef<AnimationOption> swingHand = builder(
+                    litematicaPrinterRewrite.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
             .build();
 
     public final FlagRef similarPrint =
@@ -204,7 +208,6 @@ public class PrinterRewrite extends BaseModule {
         super.registerAll();
         registerListener(Listener.getPreHandleInputEvents(), this::onPreInputEvent);
         registerListener(RenderListener.getRender3DEvent(), this::onRender);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onPresetReload);
     }
 
     @Override
@@ -255,7 +258,7 @@ public class PrinterRewrite extends BaseModule {
         int initialHotbarSlot = InventoryUtils.getSelectedSlot();
         tickDesyncWaitBlocks();
         drawOutlines.clear();
-        if (enable.get() && LitematicaHooks.getInstance().isEnabled()) {
+        if (enable.get() && checkInteract() && LitematicaHooks.getInstance().isEnabled()) {
             Level litematicaWorld = LitematicaHooks.getInstance().getSchematicWorld();
             BlockPos posStanding = mc.player.getOnPos();
             BlockPos posCenter = posStanding.offset(0, 1, 0);
@@ -321,8 +324,7 @@ public class PrinterRewrite extends BaseModule {
                                 && (clientState.isAir() || clientState.liquid() || clientState.canBeReplaced())
                                 && clientState != state) {
                             // do place
-                            if (doPlace(
-                                    checkPos, state, airplace.get(), !mode.get().isLegal())) {
+                            if (doPlace(checkPos, state, placeOption.get())) {
                                 placeCount += 1;
                                 if (placeCount >= multiply) {
                                     break;
@@ -392,7 +394,7 @@ public class PrinterRewrite extends BaseModule {
         drawOutlines.submit(MathUtils.getBlockBox(pos), renderSuccessColor.get().withAlpha(255));
     }
 
-    public boolean doPlace(BlockPos pos, BlockState targetState, boolean useAirPlace, boolean usePositionPlace) {
+    public boolean doPlace(BlockPos pos, BlockState targetState, PlaceOption placeOption) {
         Block needBlock = targetState.getBlock();
         if (needBlock instanceof CandleCakeBlock) {
             needBlock = Blocks.CAKE;
@@ -427,8 +429,9 @@ public class PrinterRewrite extends BaseModule {
                 return false;
             }
         }
-        var result = InteractionTasks.createSpecificStateHitResult(
-                mc.player.getNearestViewDirection(), pos, targetState, useAirPlace, usePositionPlace);
+        var result =
+                InteractionTasks.createSpecificStateHitResult(mc.player.getNearestViewDirection(), pos, targetState, placeOption);
+
         // add placement collision check
         if (result != null
                 && InteractExtra.INSTANCE.isWithinInteractRange(
@@ -458,7 +461,12 @@ public class PrinterRewrite extends BaseModule {
                 return false;
             }
             if (!BlockRotate.INSTANCE
-                    .handleYawDeceivePlace(mode.get(), result.val(), InteractionHand.MAIN_HAND, targetState, swingHand.get())
+                    .handleYawDeceivePlace(
+                            mode.get(),
+                            result.val(),
+                            InteractionHand.MAIN_HAND,
+                            targetState,
+                            swingHand.get().swing())
                     .isSuccess()) {
                 putCanNotPlace(pos);
                 return false;
@@ -480,11 +488,7 @@ public class PrinterRewrite extends BaseModule {
                 && (clientState.isAir() || clientState.liquid() || clientState.canBeReplaced())) {
             var actionManager = SequencedActionManager.INSTANCE;
             int previousSequence = actionManager.lastBlockPlace == null ? -1 : actionManager.lastBlockPlace.index();
-            if (doPlace(
-                    pos,
-                    Blocks.ICE.defaultBlockState(),
-                    airplace.get(),
-                    !mode.get().isLegal())) {
+            if (doPlace(pos, Blocks.ICE.defaultBlockState(), placeOption.get())) {
                 if (DisablerManager.INSTANCE.flushACPlaceBreakQueue()) {
                     QueueMine.INSTANCE.sumitMine(pos);
                 } else {
@@ -519,7 +523,8 @@ public class PrinterRewrite extends BaseModule {
                 var rot = rotation.val();
 
                 if (InvExtra.INSTANCE.swapItemToHotbarCache(item) != null) {
-                    InteractionTasks.interactItem(InteractionHand.MAIN_HAND, rot.x, rot.y, true, swingHand.get());
+                    InteractionTasks.interactItem(
+                            InteractionHand.MAIN_HAND, rot.x, rot.y, true, swingHand.get().swing());
                     suc = true;
                     waterBlocks.put(mc.level.getBlockStatePredictionHandler().currentSequenceNr, pos);
                 }
@@ -673,8 +678,7 @@ public class PrinterRewrite extends BaseModule {
             if (re != null) {
                 FlagEntry<BlockHitResult> hitResult;
                 if (nextBlockState.getBlock() == currentState.getBlock() && !needStack.test(ItemStack.EMPTY)) {
-                    hitResult = InteractionTasks.createSpecificStateHitResult(
-                            pos, targetState, airplace.get(), !mode.get().isLegal());
+                    hitResult = InteractionTasks.createSpecificStateHitResult(pos, targetState, placeOption.get());
                 } else {
                     hitResult = new FlagEntry<>(false, InteractionTasks.createHitResult(pos, mc.player.position()));
                 }
@@ -685,7 +689,11 @@ public class PrinterRewrite extends BaseModule {
                     }
                     if (InvExtra.INSTANCE.swapItemToHotbarCache(re.index()) != null) {
                         InteractResult result = BlockRotate.INSTANCE.handleYawDeceivePlace(
-                                mode.get(), hitResult.val(), InteractionHand.MAIN_HAND, targetState, swingHand.get());
+                                mode.get(),
+                                hitResult.val(),
+                                InteractionHand.MAIN_HAND,
+                                targetState,
+                                swingHand.get().swing());
                         if (!result.isSuccess()) {
                             putCanNotPlace(pos);
                             return false;
@@ -718,15 +726,6 @@ public class PrinterRewrite extends BaseModule {
             } finally {
                 RenderUtils.stopDrawVirtual(stack);
             }
-        }
-    }
-
-    public void onPresetReload(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) airplace.set(preset.getAirplace(airplace.get()));
-        if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
-        if (!preset.isOptionPreset()) {
-            airplace.set(!preset.hasAC());
         }
     }
 }

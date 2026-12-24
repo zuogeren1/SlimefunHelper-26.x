@@ -48,7 +48,7 @@ public class AutoRide extends BaseModule {
     int cd1 = 0;
 
     public void handleInput() {
-        if (enable.get() && !mc.player.isPassenger()) {
+        if (enable.get() && checkUse() && !mc.player.isPassenger()) {
             if (++cd1 > cd.get()) {
                 cd1 = 0;
                 double reach = CombatExtra.INSTANCE.getAttackRange();

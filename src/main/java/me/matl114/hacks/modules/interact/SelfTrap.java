@@ -7,26 +7,29 @@ import java.util.Set;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.BlockBreak;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
 import me.matl114.hacks.modules.move.PlayerInputManager;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.move.RotationManager;
 import me.matl114.hacks.modules.task.DisablerManager;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.NBTTypes;
 import me.matl114.hacks.utils.config.OptionalPrimitive;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.tasks.StateExecutor;
 import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.EnumRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.utils.collections.IndexEntry;
@@ -79,7 +82,9 @@ public class SelfTrap extends BaseModule {
             .defaultValue(LegalInteractMode.NONE)
             .build();
 
-    public final FlagRef airplace = flagBuilder(selfTrap.add("air-place")).build();
+    public final NBTRef<PlaceOption> placeOption = builder(selfTrap.add("air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
 
     public final FlagRef placeLower =
             flagBuilder(selfTrap.add("place-lower"), true).build();
@@ -106,23 +111,22 @@ public class SelfTrap extends BaseModule {
             .defaultValue(true)
             .build();
 
-    public final FlagRef eatingAbort = builder(selfTrap.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(selfTrap.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
     public final EnumRef<GhostHandMode> ghostHand = builder(selfTrap.add("ghost-hand-mode"), GhostHandMode.class)
             .defaultValue(GhostHandMode.INV_SWAP)
             .build();
 
-    public final FlagRef swingHand = builder(selfTrap.add("swing-hand"), Boolean.class)
-            .defaultValue(true)
+    public final NBTRef<AnimationOption> swingHand = builder(selfTrap.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
             .build();
 
     @Override
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPreHandleInputEvents(), this::onInput);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
         registerListener(PacketMine.getPacketMineAction().getChannel(BlockBreak.Stage.PRE), this::onPrePacketMine);
     }
 
@@ -146,13 +150,18 @@ public class SelfTrap extends BaseModule {
     BlockPos lastCenter;
 
     public void onInput() {
-        if (checkNull() || !enable.get()) {
+        if (!enable.get()) {
+            return;
+        }
+        if (!checkInteract()) {
+            needPlaceState.state(false);
+            lastCenter = null;
             return;
         }
         boolean triggerCenterFix = lastCenter != null;
         boolean wasSneaking = mc.player.isShiftKeyDown();
         if (++delayTicks >= delay.get()) {
-            if (!eatingAbort.get() || !mc.player.isUsingItem()) {
+            if (!eatingAbort.get().isMultiTask(mc.player)) {
                 if (checkSelfTrap()) {
                     if (autoCenter.get() && mc.player.getPose() != Pose.SWIMMING) {
                         triggerCenterFix = true;
@@ -273,7 +282,6 @@ public class SelfTrap extends BaseModule {
         }
         lastSurround = PlayerStateManager.INSTANCE.lastVelocityAffectingPos;
 
-        boolean legal = mode.get().isLegal();
         int maxPlace =
                 DisablerManager.INSTANCE.isMultiRotPlaceCheckDisabled(mode.get().canMultiRotPlace())
                         ? multiply.get()
@@ -288,7 +296,7 @@ public class SelfTrap extends BaseModule {
                 continue;
             }
 
-            var hitResult = InteractionTasks.getPlaceSupportingResult(target, airplace.get(), !legal);
+            var hitResult = InteractionTasks.getPlaceSupportingResult(target, placeOption.get());
             if (hitResult == null) {
                 continue;
             }
@@ -326,7 +334,10 @@ public class SelfTrap extends BaseModule {
                 }
             }
             boolean completed = InteractionTasks.handlePlaceMode(
-                            mode.get(), hitResult.val(), offhandOk ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get())
+                            mode.get(),
+                            hitResult.val(),
+                            offhandOk ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                            swingHand.get().swing())
                     .isFinished();
             placeCount++;
             if (!completed || placeCount >= maxPlace) {
@@ -359,15 +370,5 @@ public class SelfTrap extends BaseModule {
                 ghostHand.get().getSearchSize(offhand.get()),
                 false,
                 false);
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) airplace.set(preset.getAirplace(airplace.get()));
-        if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
-        if (!preset.isOptionPreset()) {
-            airplace.set(!preset.hasAC());
-        }
     }
 }

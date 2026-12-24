@@ -4,10 +4,10 @@ import java.awt.*;
 import java.util.function.Consumer;
 import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.events.Event;
+import me.matl114.events.impl.EventContainer;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.events.impl.UseItemOnBlock;
 import me.matl114.gui.WidgetUtils;
 import me.matl114.gui.basic.DrawableWidget;
@@ -16,7 +16,9 @@ import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.api.ModulePreset;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.config.Regex;
 import me.matl114.hacks.utils.config.WrapColor;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
@@ -86,14 +88,16 @@ public class NoInteract extends BaseModule {
             .defaultValue(LegalInteractMode.NONE)
             .build();
 
-    public final FlagRef correctAirPlace =
-            flagBuilder(noInteract.add("auto-correct-air-place")).build();
+    public final NBTRef<PlaceOption> correctPlaceOption = builder(
+                    noInteract.add("auto-correct-air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
 
     public final FlagRef correctState =
             flagBuilder(noInteract.add("auto-correct-state")).build();
 
-    public final FlagRef swingHand = builder(noInteract.add("swing-hand"), Boolean.class)
-            .defaultValue(true)
+    public final NBTRef<AnimationOption> swingHand = builder(noInteract.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
             .build();
 
     public final FlagRef render =
@@ -107,7 +111,6 @@ public class NoInteract extends BaseModule {
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPrePlayerUseItemAtBlock(), this::onPreInteractBlock);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
         registerListener(RenderListener.getRender3DEvent(), this::onRender3d);
     }
 
@@ -176,10 +179,13 @@ public class NoInteract extends BaseModule {
                                                 hitResultOverride,
                                                 hand,
                                                 targetState,
-                                                swingHand.get());
+                                                swingHand.get().swing());
                                     } else {
                                         InteractionTasks.handlePlaceMode(
-                                                correctMode.get(), hitResultOverride, hand, swingHand.get());
+                                                correctMode.get(),
+                                                hitResultOverride,
+                                                hand,
+                                                swingHand.get().swing());
                                     }
 
                                     event.cancel();
@@ -231,17 +237,7 @@ public class NoInteract extends BaseModule {
 
     public BlockHitResult handleMayAutoCorrect(BlockHitResult hitResult) {
         BlockPos placePosition = InteractUtils.getCurrentPlacePos(mc.player, hitResult);
-        var newHitResult = InteractionTasks.getPlaceSupportingResult(
-                placePosition, correctAirPlace.get(), !correctMode.get().isLegal());
+        var newHitResult = InteractionTasks.getPlaceSupportingResult(placePosition, correctPlaceOption.get());
         return (newHitResult != null && !newHitResult.flag()) ? newHitResult.val() : null;
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) correctAirPlace.set(preset.getAirplace(correctAirPlace.get()));
-        if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
-        if (!preset.isOptionPreset()) {
-            correctAirPlace.set(!preset.hasAC());
-        }
     }
 }

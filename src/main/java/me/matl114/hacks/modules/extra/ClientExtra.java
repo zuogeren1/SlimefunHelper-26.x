@@ -31,6 +31,7 @@ import me.matl114.utils.ItemStackUtils;
 import me.matl114.versioned.api.VEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.CrashReport;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -103,6 +104,12 @@ public class ClientExtra extends BaseModule {
 
     public final FlagRef logServerExiting =
             flagBuilder(other.add("log-self-server-leaving")).build();
+
+    public final FlagRef enableClientDev = flagBuilder(other.add("enable-client-dev"))
+            .updateListener(s -> {
+                SharedConstants.IS_RUNNING_IN_IDE = s;
+            })
+            .build();
 
     @Override
     public void registerAll() {

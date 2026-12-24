@@ -19,6 +19,7 @@ import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.move.PlayerInputManager;
 import me.matl114.hacks.modules.task.DisablerManager;
 import me.matl114.hacks.utils.HotKeyUtils;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
 import me.matl114.hacks.utils.interact.InteractRequest;
@@ -109,7 +110,12 @@ public class GrimIdiots extends BaseModule {
     }
 
     private final InteractionQueue placementQueue = new InteractionQueue(
-            64, InteractionHand.MAIN_HAND, GhostHandMode.INV_SWAP, false, LegalInteractMode.LEGACY_SLIENT_ROT, true);
+            64,
+            InteractionHand.MAIN_HAND,
+            GhostHandMode.INV_SWAP,
+            new PlaceOption(false, false),
+            LegalInteractMode.LEGACY_SLIENT_ROT,
+            true);
 
     private Double scoreItem(ItemStack stack) {
         if (stack.getItem() instanceof BlockItem bi) {
@@ -277,8 +283,8 @@ public class GrimIdiots extends BaseModule {
                 (queue, matched) -> {
                     interacted[0] = false;
                     if (!matched) return queue.abort();
-                    FlagEntry<BlockHitResult> supporting = InteractionTasks.getPlaceSupportingResult(
-                            pos, queue.enableAirPlace(), queue.enablePositionPlace());
+                    FlagEntry<BlockHitResult> supporting =
+                            InteractionTasks.getPlaceSupportingResult(pos, queue.placeOption());
                     if (!InteractUtils.canInteractAndPlace(mc.player, supporting)) return queue.success();
                     interacted[0] = true;
                     return queue.success(supporting.val());
@@ -317,8 +323,7 @@ public class GrimIdiots extends BaseModule {
 
     private boolean canPlaceBlock(InteractionQueue queue, BlockPos pos) {
         return InteractUtils.canInteractAndPlace(
-                mc.player,
-                InteractionTasks.getPlaceSupportingResult(pos, queue.enableAirPlace(), queue.enablePositionPlace()));
+                mc.player, InteractionTasks.getPlaceSupportingResult(pos, queue.placeOption()));
     }
 
     private boolean isAutoPlaceTimedOut(int[] startTick) {
@@ -450,11 +455,7 @@ public class GrimIdiots extends BaseModule {
                     if (!matched) return queue.abort();
                     BlockPos armPos = pos.above().relative(turn);
                     var supporting = InteractionTasks.getPlaceSupportingResult(
-                            mc.player.position(),
-                            armPos,
-                            turn.getOpposite(),
-                            queue.enableAirPlace(),
-                            queue.enablePositionPlace());
+                            mc.player.position(), armPos, turn.getOpposite(), queue.placeOption());
                     if (supporting != null
                             && supporting.val().getBlockPos().equals(pos.above())
                             && supporting.val().getDirection() == turn
@@ -576,8 +577,8 @@ public class GrimIdiots extends BaseModule {
                             return queue.pause();
                         }
                         if (Tasks.getTick() < startTick[0] + 1) return queue.pause();
-                        FlagEntry<BlockHitResult> supporting = InteractionTasks.getPlaceSupportingResult(
-                                top, queue.enableAirPlace(), queue.enablePositionPlace());
+                        FlagEntry<BlockHitResult> supporting =
+                                InteractionTasks.getPlaceSupportingResult(top, queue.placeOption());
                         return queue.success(supporting.val());
                     },
                     null));

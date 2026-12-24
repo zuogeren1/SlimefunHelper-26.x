@@ -412,11 +412,6 @@ public class ElytraBot extends BaseModule {
             .show(() -> mode.get().isIn(Mode.MACE_ARUA))
             .build();
 
-    // todo:
-    public final FlagRef followAntiCenter = flagBuilder(maceFollow.add("follow-anti-center"))
-            .show(() -> mode.get().isIn(Mode.MACE_ARUA))
-            .build();
-
     public final ModulePath ceilingOptimize = elytraBot.add("ceiling-optimization");
 
     public final FlagRef ceilingOptimizeEnabled = flagBuilder(ceilingOptimize.add("enable"), true)
@@ -487,12 +482,6 @@ public class ElytraBot extends BaseModule {
 
     public final FlagRef spearEscapingPulloutChaseHorizontal = builder(
                     spear.add("enable-escaping-chase-horizontal"), Boolean.class)
-            .defaultValue(true)
-            .show(() -> mode.get().isIn(Mode.SPEAR_ARUA))
-            .build();
-
-    public final FlagRef spearEscapingPulloutChaseVertical = builder(
-                    spear.add("enable-escaping-chase-vertical"), Boolean.class)
             .defaultValue(true)
             .show(() -> mode.get().isIn(Mode.SPEAR_ARUA))
             .build();
@@ -1556,7 +1545,7 @@ public class ElytraBot extends BaseModule {
                 // Debug.info("State", stateMachine.getState(), "height", PlayerStateManager.INSTANCE.fallDistance);
                 // todo: consider cooldown, do not attack too fast
                 if (attackFlag) {
-                    if (base.target != null) {
+                    if (base.target != null && checkAttack()) {
                         // anti shield
                         boolean simpleAttack = shouldAttackSimple();
                         boolean maceAttack = canAttackMace();
@@ -1595,6 +1584,7 @@ public class ElytraBot extends BaseModule {
         public void onPostPlayerTick() {
             super.onPostPlayerTick();
             if (base.target != null
+                    && checkAttack()
                     && base.appendPostAttack.get()
                     && !thisTickStartFallFlying
                     && TargetSelector.INSTANCE.isWithinAttackRange(mc.player.position(), base.target)

@@ -97,17 +97,17 @@ public abstract class AbstractElytraGlideTravel extends AbstractTravelTask {
         return mc.player != null && info == null;
     }
 
-    /** Lands to replenish when the elytras run low. */
+    /** Runs the replenish action when the elytras run low. */
     @Override
     public void onPostTick(Event<Void> event) {
         checkReplenish(false);
     }
 
-    /** Starts the replenish flow when the elytras, or the fireworks if {@code checkFireworks}, run low. */
+    /** Runs the replenish action when the elytras, or the fireworks if {@code checkFireworks}, run low. */
     protected final void checkReplenish(boolean checkFireworks) {
         TravelInfo info = getInfo();
         if (info != null && TravelManager.INSTANCE.needsReplenish(info, checkFireworks)) {
-            TravelManager.INSTANCE.startReplenish(info);
+            TravelManager.INSTANCE.onReplenishTriggered(info);
         }
     }
 

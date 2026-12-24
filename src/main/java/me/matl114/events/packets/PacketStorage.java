@@ -12,6 +12,10 @@ public interface PacketStorage {
 
     PacketFlow side();
 
+    PacketQueueStatus getStatus();
+
+    void setStatus(PacketQueueStatus status);
+
     public interface Recv extends PacketStorage {
         default PacketFlow side() {
             return PacketFlow.CLIENTBOUND;

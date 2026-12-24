@@ -43,8 +43,6 @@ public class MineArua extends BaseModule {
             .defaultValue(new EntrySet<>(new Regex("^(.*bed)$"), BuiltInRegistries.BLOCK))
             .build();
 
-    public FlagRef autoBreak = flagBuilder(mineArua.add("auto-break")).build();
-
     @Override
     public void registerAll() {
         super.registerAll();

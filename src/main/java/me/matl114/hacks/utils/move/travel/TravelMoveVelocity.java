@@ -80,7 +80,8 @@ public class TravelMoveVelocity extends AbstractMotionTravel {
                 ? EntityUtils.rotationToYaw(horizontalTowards)
                 : mc.player.getYRot();
         pullingUp = getHeightState() == HEIGHT_TOO_LOW;
-        elytraRotation = EntityUtils.pitchYawToRotation(pullingUp ? -45 : 10, yaw);
+        float pitch = pullingUp ? -45 : getHeightState() == HEIGHT_TOO_HIGH ? 10 : 0;
+        elytraRotation = EntityUtils.pitchYawToRotation(pitch, yaw);
 
         return false;
     }
@@ -92,10 +93,12 @@ public class TravelMoveVelocity extends AbstractMotionTravel {
         ElytraMotion motion = event.context();
         if (motion.algorithm().isIn(ElytraExtra.Al.VANILLA, ElytraExtra.Al.MOTION)) return;
         Vec2 rotation = EntityUtils.rotationToPitchYaw(elytraRotation);
-        rotation = pullingUp
-                ? ElytraOptimizeUtils.calculateBestPullupSpeed(rotation.x, rotation.y, motion.algorithm())
-                : ElytraOptimizeUtils.calculateBestDownForwardSpeed(
-                        rotation.x, rotation.y, motion.algorithm(), false, true);
+        if (pullingUp) {
+            rotation = ElytraOptimizeUtils.calculateBestPullupSpeed(rotation.x, rotation.y, motion.algorithm());
+        } else if (rotation.x > 0) {
+            rotation = ElytraOptimizeUtils.calculateBestDownForwardSpeed(
+                    rotation.x, rotation.y, motion.algorithm(), false, true);
+        }
         motion.rotation(rotation);
     }
 }

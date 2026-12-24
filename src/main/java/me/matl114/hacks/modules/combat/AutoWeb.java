@@ -4,24 +4,25 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
-import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.move.PlayerStateManager;
+import me.matl114.hacks.utils.config.AnimationOption;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.DoubleRef;
 import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.InteractUtils;
@@ -64,7 +65,9 @@ public class AutoWeb extends BaseModule {
             .defaultValue(LegalInteractMode.NONE)
             .build();
 
-    public final FlagRef airplace = flagBuilder(root.add("air-place")).build();
+    public final NBTRef<PlaceOption> placeOption = builder(root.add("air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
 
     public final FlagRef selfWeb = flagBuilder(root.add("self-web")).build();
     public final FlagRef selfWebOnlySlow =
@@ -80,16 +83,17 @@ public class AutoWeb extends BaseModule {
     public final FlagRef notifySupply =
             builder(root.add("notify-supply"), Boolean.class).defaultValue(true).build();
 
-    public final FlagRef eatingAbort = builder(root.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(root.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
     public final EnumRef<GhostHandMode> ghostHand = builder(root.add("ghost-hand-mode"), GhostHandMode.class)
             .defaultValue(GhostHandMode.INV_SWAP)
             .build();
 
-    public final FlagRef swingHand =
-            builder(root.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHand = builder(root.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
+            .build();
 
     private final TimerExecutor noSupplyTimer = new TimerExecutor();
 
@@ -107,14 +111,13 @@ public class AutoWeb extends BaseModule {
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPreHandleInputEvents(), this::onPreInputEvent);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onPreset);
     }
 
     private void onPreInputEvent() {
-        if (checkNull() || !enable.get()) {
+        if (!checkInteract() || !enable.get()) {
             return;
         }
-        if (eatingAbort.get() && mc.player.isUsingItem()) return;
+        if (eatingAbort.get().isMultiTask(mc.player)) return;
         BlockHitResult option = searchPlaceOption();
         if (option == null) {
             return;
@@ -131,16 +134,6 @@ public class AutoWeb extends BaseModule {
         placeWeb(web, option);
     }
 
-    private void onPreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) airplace.set(preset.getAirplace(airplace.get()));
-        if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
-        if (!preset.isOptionPreset()) {
-            airplace.set(!preset.hasAC());
-        }
-    }
-
     private IndexEntry<ItemStack> supplyWeb() {
         return InventoryUtils.findPlayerItem(
                 stack -> stack.is(Items.COBWEB), ghostHand.get().getSearchSize(offhand.get()), false, false);
@@ -155,7 +148,10 @@ public class AutoWeb extends BaseModule {
             return false;
         }
         boolean completed = InteractionTasks.handlePlaceMode(
-                        mode.get(), hitResult, offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get())
+                        mode.get(),
+                        hitResult,
+                        offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                        swingHand.get().swing())
                 .isFinished();
         InteractionTasks.finishInteractGhostHand(mode.get(), callback);
         return completed;
@@ -227,8 +223,8 @@ public class AutoWeb extends BaseModule {
         if (!isValidWebPos(target, pos)) {
             return null;
         }
-        FlagEntry<BlockHitResult> hitResult = InteractionTasks.createSpecificStateHitResult(
-                pos, WEB_STATE, airplace.get(), !mode.get().isLegal());
+        FlagEntry<BlockHitResult> hitResult =
+                InteractionTasks.createSpecificStateHitResult(pos, WEB_STATE, placeOption.get());
         if (!InteractUtils.canInteractAndPlace(mc.player, hitResult)) {
             return null;
         }

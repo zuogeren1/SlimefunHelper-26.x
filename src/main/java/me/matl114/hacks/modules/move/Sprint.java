@@ -3,10 +3,8 @@ package me.matl114.hacks.modules.move;
 import java.util.Optional;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.task.MovementManager;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
 import me.matl114.hacks.utils.enums.BypassMode;
@@ -63,7 +61,6 @@ public class Sprint extends BaseModule implements LegalMovementManager.MovementM
         super.registerAll();
         MovementManager.registerMovementPipeline(this);
         registerListener(Listener.getPreGameTick(), this::onTick);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
     }
 
     public boolean enableSprintDirectionalThisTick = false;
@@ -187,27 +184,6 @@ public class Sprint extends BaseModule implements LegalMovementManager.MovementM
         if (fakeSprintThisTick) {
             movementManagerEvent.context.playerStatus.entity.setSprinting(true);
             fakeSprintThisTick = false;
-        }
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        if (event.context().getValue().isOptionPreset()) return;
-        ModulePreset preset = event.context().getValue();
-        switch (preset) {
-            case HACKING, VANILLA -> {
-                directionalSprintMode.set(BypassMode.NO_BYPASS);
-            }
-            default -> {
-                directionalSprintMode.set(BypassMode.BYPASS_GRIM);
-            }
-        }
-        switch (preset) {
-            case AC_GRIM, AC_GRIM_LEGACY -> {
-                fakeSprintMode.set(BypassMode.BYPASS_GRIM);
-            }
-            default -> {
-                fakeSprintMode.set(BypassMode.NO_BYPASS);
-            }
         }
     }
 }

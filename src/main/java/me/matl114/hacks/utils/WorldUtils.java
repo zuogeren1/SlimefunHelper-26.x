@@ -12,6 +12,7 @@ import me.matl114.accessors.access.PendingUpdateManagerAccess;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.task.ServerFeature;
 import me.matl114.hacks.utils.world.BlockPredicate;
+import me.matl114.utils.ItemStackUtils;
 import me.matl114.utils.collections.IndexEntry;
 import me.matl114.versioned.api.VRecord;
 import net.minecraft.client.Minecraft;
@@ -30,11 +31,13 @@ import net.minecraft.util.*;
 import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeMap;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -275,6 +278,21 @@ public class WorldUtils {
     /** Uses the attribute snapshot when attributeSwap is true, otherwise the supplied tool's attributes. */
     public static float getPlayerBlockBreakingSpeedWithCanMineMultiply(
             Player player, BlockState state, ItemStack stack, boolean attributeSwap) {
+        return getPlayerBlockBreakingSpeedWithCanMineMultiply(player, state, stack, attributeSwap, false);
+    }
+
+    /**
+     * Same as above; when {@code useEnchantmentLevel} is true (pre-1.21 behavior) the efficiency bonus is
+     * read from the enchantment level of {@code stack} and the underwater penalty from the aqua affinity
+     * level of the worn armor, instead of the corresponding attributes. The block-break speed attribute
+     * still follows {@code attributeSwap}.
+     */
+    public static float getPlayerBlockBreakingSpeedWithCanMineMultiply(
+            Player player,
+            BlockState state,
+            ItemStack stack,
+            boolean attributeSwap,
+            boolean useEnchantmentLevel) {
         AttributeMap attributeContainer = attributeSwap
                 ? PlayerStateManager.INSTANCE.getOrCreatePlayerStatus(player).getAttribute()
                 : AttributeUtils.getAttributeWith(player, Map.of(EquipmentSlot.MAINHAND, stack));
@@ -285,7 +303,20 @@ public class WorldUtils {
                 player.onGround(),
                 player.isEyeInFluid(FluidTags.WATER),
                 getHasteLevel(player),
-                getMiningFatigueLevel(player));
+                getMiningFatigueLevel(player),
+                useEnchantmentLevel);
+    }
+
+    /** 任意护甲带有水下速掘即为 true，与 1.21 以下原版一致（不限头盔）。 */
+    public static boolean hasAquaAffinity(Player player) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR
+                    && ItemStackUtils.getEnchantmentLevel(player.getItemBySlot(slot), Enchantments.AQUA_AFFINITY)
+                            > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 急迫（含潮涌能量）等级，没有时为 empty。 */
@@ -309,10 +340,34 @@ public class WorldUtils {
             boolean isWater,
             OptionalInt hasteLevel,
             OptionalInt miningFatigueLevel) {
+        return getPlayerBlockBreakingSpeedWithCanMineMultiply(
+                attributeContainer, state, stack, onGround, isWater, hasteLevel, miningFatigueLevel, false);
+    }
+
+    /**
+     * {@code useEnchantmentLevel} 为 true 时，效率读取 {@code stack} 的附魔，水下减速读取本地玩家护甲的水下速掘；
+     * 为 false 时两者都读取属性。
+     */
+    public static float getPlayerBlockBreakingSpeedWithCanMineMultiply(
+            AttributeMap attributeContainer,
+            BlockState state,
+            ItemStack stack,
+            boolean onGround,
+            boolean isWater,
+            OptionalInt hasteLevel,
+            OptionalInt miningFatigueLevel,
+            boolean useEnchantmentLevel) {
         float f = stack.getDestroySpeed(state);
 
         if (f > 1.0F) {
-            f += attributeContainer.getValue(Attributes.MINING_EFFICIENCY);
+            if (useEnchantmentLevel) {
+                int efficiency = ItemStackUtils.getEnchantmentLevel(stack, Enchantments.EFFICIENCY);
+                if (efficiency > 0) {
+                    f += efficiency * efficiency + 1;
+                }
+            } else {
+                f += attributeContainer.getValue(Attributes.MINING_EFFICIENCY);
+            }
         }
 
         if (hasteLevel.isPresent()) {
@@ -334,7 +389,13 @@ public class WorldUtils {
 
         f *= (float) attributeContainer.getValue(Attributes.BLOCK_BREAK_SPEED);
         if (isWater) {
-            f *= (float) attributeContainer.getValue(Attributes.SUBMERGED_MINING_SPEED);
+            if (useEnchantmentLevel) {
+                if (!hasAquaAffinity(mc.player)) {
+                    f /= 5.0F;
+                }
+            } else {
+                f *= (float) attributeContainer.getValue(Attributes.SUBMERGED_MINING_SPEED);
+            }
         }
 
         if (!onGround) {
@@ -366,6 +427,13 @@ public class WorldUtils {
         return calcBlockBreakingDelta(state, world, pos, playerBreakSpeed);
     }
 
+    public static float calcBlockBreakingDelta(
+            BlockState state, Player player, ItemStack tool, boolean attributeSwap) {
+        var playerBreakSpeed = getPlayerBlockBreakingSpeedWithCanMineMultiply(player, state, tool, attributeSwap);
+        return calcBlockBreakingDelta(state, playerBreakSpeed);
+    }
+
+    /** Returns zero for unbreakable hardness ({@code -1}); otherwise returns speed divided by hardness. */
     public static float calcBlockBreakingDelta(
             BlockState state, BlockGetter world, BlockPos pos, float playerBreakSpeed) {
         float f = state.getDestroySpeed(world, pos);

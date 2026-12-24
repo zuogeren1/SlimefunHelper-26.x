@@ -18,6 +18,7 @@ import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.render.ProjectileESP;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.HotKeyUtils;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.WrapColor;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.render.RenderCollectors;
@@ -26,6 +27,7 @@ import me.matl114.managers.config.*;
 import me.matl114.managers.config.DoubleRef;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.hacks.utils.PlayerInputUtils;
@@ -113,8 +115,9 @@ public class PearlFly extends BaseModule {
 
     public final FlagRef offhand = flagBuilder(pearl.add("offhand")).build();
 
-    public final FlagRef swingHand =
-            builder(pearl.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHand = builder(pearl.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.useItem(true))
+            .build();
 
     @Override
     public void registerAll() {
@@ -126,7 +129,7 @@ public class PearlFly extends BaseModule {
     Vec2 pearlThrowRotation = null;
 
     public void onInputEvent() {
-        if (checkNull()) return;
+        if (!checkUse()) return;
         if (enablePearlPhase.get()) {
             var pose = mc.player.getPose();
             if (pose == Pose.SWIMMING) {
@@ -371,7 +374,11 @@ public class PearlFly extends BaseModule {
         boolean offHand = offhand.get() || re.index() == 40;
         Runnable runnable = InvExtra.INSTANCE.swapItemToHand(re.index(), offHand, ghostHand.get());
         if (runnable == null) return false;
-        InteractionTasks.interactItem(offHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, look, true, swingHand.get());
+        InteractionTasks.interactItem(
+                offHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                look,
+                true,
+                swingHand.get().swing());
         runnable.run();
         return true;
     }

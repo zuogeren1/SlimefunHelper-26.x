@@ -164,12 +164,6 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
 
     @Override
     @Unique
-    public int getCurrentMiningTicks() {
-        return MineExtra.INSTANCE.getMiningTime();
-    }
-
-    @Override
-    @Unique
     public int getFailBreakMiningTicks() {
         return Tasks.getTick() - failBreakStartTick;
     }
@@ -421,8 +415,11 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             if (MineExtra.INSTANCE.ghostHandSwapWhenStart.get() || instantBreak) {
                 GhostHandMode preferred = useGhostHand.get();
                 GhostHandMode modeSelect = preferred.getPreferredMode(bestTool.index());
-                MineExtra.INSTANCE.instaBreakGhostHand =
-                        Pair.of(InvExtra.INSTANCE.swapItemToHand(bestTool.index(), false, modeSelect), pos);
+                MineExtra.INSTANCE.instaBreakGhostHand = Pair.of(
+                        instantBreak
+                                ? InvExtra.INSTANCE.swapItemToHand(bestTool.index(), false, modeSelect)
+                                : MineExtra.INSTANCE.executeGrimGhostHand(bestTool.index(), modeSelect, instance, true),
+                        pos);
                 return instantBreak;
             }
         }
@@ -508,16 +505,30 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                 blockState, ServerFeature.INSTANCE.attributeSwap.get(), useGhostHand);
         // Without a ghost hand the tool is the held item, so the swap below is a no-op whatever the mode.
         GhostHandMode preferred = useGhostHand.orElse(MineExtra.INSTANCE.ghostHandPreferredMode.get());
+        int currentMiningTicks = getCurrentMiningTicks();
         int extraTicks = MineExtra.INSTANCE.canUseQuickMine() ? MineExtra.INSTANCE.breakSpeedExtraTicks.get() : 0;
-        float progress = predictCurrentMiningProgressWithTool(tool.val(), extraTicks);
-        if (mineExtra.shouldExecuteFastBreak(progress)) {
-            this.destroyProgress = progress;
+        float naturalProgress = predictCurrentMiningProgressWithTool(tool.val(), currentMiningTicks + extraTicks);
+        MineExtra.INSTANCE.submitProgress(naturalProgress);
+        GhostHandMode modeSelect = preferred.getPreferredMode(tool.index());
+        if (mineExtra.shouldExecuteFastBreak(naturalProgress)) {
+            if (!MineExtra.INSTANCE.sendBreakSameTick.get()
+                    && Tasks.getTick() == MineExtra.INSTANCE.lastStartMineTick) {
+                return false;
+            }
+            Runnable fastBreakGhostHand =
+                    MineExtra.INSTANCE.executeGrimGhostHand(tool.index(), modeSelect, blockState, false);
+            if (!MineExtra.INSTANCE.canSatisfyServerViewMaxSpeed(
+                    blockState, this.minecraft.player.getItemInHand(InteractionHand.MAIN_HAND))) {
+                if (fastBreakGhostHand != null) {
+                    fastBreakGhostHand.run();
+                }
+                return false;
+            }
+            this.destroyProgress = naturalProgress;
             DisablerManager.INSTANCE.flushACPlaceBreakQueue();
             clearBreakingState();
-            GhostHandMode modeSelect = preferred.getPreferredMode(tool.index());
-            Runnable fastBreakGhostHand = InvExtra.INSTANCE.swapItemToHand(tool.index(), false, modeSelect);
-            AttributeUtils.updateAttribute(this.minecraft.player);
-            float speed = blockState.getDestroyProgress(Minecraft.getInstance().player, this.minecraft.level, pos);
+            float speed = WorldUtils.calcBlockBreakingDelta(
+                    blockState, this.minecraft.level, pos, this.minecraft.player, this.minecraft.player.getMainHandItem());
             this.startPrediction(Minecraft.getInstance().level, (sequence) -> {
                 this.destroyBlock(pos);
                 return new ServerboundPlayerActionPacket(
@@ -529,21 +540,34 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             mineExtra.onPostStopMiningFastBreak(pos, speed, this.destroyProgress);
             applyPostStopState(!mineExtra.optimizeOneBlock.get());
             return true;
-        } else if (ServerFeature.INSTANCE.attributeSwap.get()) {
-            // if not, and attributeSwap, then predict with attributeSwap = false to predict the future attribute change
-            tool = mineExtra.getGhostHandMiningTool(blockState, false, useGhostHand);
-            if (tool.index() != InventoryUtils.getSelectedSlot()) {
-                float progressPrediction = predictCurrentMiningProgressWithTool(tool.val(), extraTicks + 1, false);
-                float progressPrePrediction = predictCurrentMiningProgressWithTool(tool.val(), extraTicks, false);
-                MineExtra.INSTANCE.submitProgress(progressPrePrediction);
-                if (mineExtra.shouldExecuteFastBreak(progressPrediction)) {
-                    GhostHandMode modeSelect = preferred.getPreferredMode(tool.index());
-                    Runnable fastBreakGhostHand = InvExtra.INSTANCE.swapItemToHand(tool.index(), false, modeSelect);
-                    if (fastBreakGhostHand != null) {
-                        MineExtra.INSTANCE.finishMineGhostHand(fastBreakGhostHand);
-                    }
+        } else {
+            if (MineExtra.INSTANCE.grimAttributeSwapSimulation.get()
+                    && tool.index() != InventoryUtils.getSelectedSlot()) {
+                int predictedLagTime = 3;
+                if (MineExtra.INSTANCE.shouldExecuteGrimGhostHand(tool.index(), blockState, predictedLagTime)) {
+                    MineExtra.INSTANCE
+                            .launchGrimGhostHand(tool.index(), modeSelect, blockState)
+                            .run();
                 }
-                return false;
+            }
+            if (ServerFeature.INSTANCE.attributeSwap.get()) {
+                // if not, and attributeSwap, then predict with attributeSwap = false to predict the future attribute
+                // change
+                tool = mineExtra.getGhostHandMiningTool(blockState, false, useGhostHand);
+                if (tool.index() != InventoryUtils.getSelectedSlot()) {
+                    float progressPrediction = predictCurrentMiningProgressWithTool(
+                            tool.val(), currentMiningTicks + extraTicks + 1, false);
+                    float progressPrePrediction =
+                            predictCurrentMiningProgressWithTool(tool.val(), currentMiningTicks + extraTicks, false);
+                    MineExtra.INSTANCE.submitProgress(progressPrePrediction);
+                    if (mineExtra.shouldExecuteFastBreak(progressPrediction)) {
+                        Runnable fastBreakGhostHand = InvExtra.INSTANCE.swapItemToHand(tool.index(), false, modeSelect);
+                        if (fastBreakGhostHand != null) {
+                            MineExtra.INSTANCE.finishMineGhostHand(fastBreakGhostHand);
+                        }
+                    }
+                    return false;
+                }
             }
         }
         return false;
@@ -625,6 +649,9 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                             this.destroyDelay = MineExtra.INSTANCE.getOptimMiningPacketCooldown(1);
                             cir.setReturnValue(true);
                         }
+                        if (!mineExtra.doubleBreakMultiBreakTick.get()) {
+                            cir.setReturnValue(true);
+                        }
                     }
                 }
             }
@@ -656,19 +683,39 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
     @Unique
     @Override
     public boolean sendFailBreakCurrentPos(@Nullable Direction direction) {
-        if (tryAbortCurrentMiningIntoFailBreak()) {
-            if (direction == null) {
-                Vec3 shouldFacing = Vec3.atCenterOf(destroyBlockPos)
-                        .subtract(Minecraft.getInstance().player.getEyePosition());
-                direction = Direction.getApproximateNearest(shouldFacing).getOpposite();
-            }
-            sendBreakPacket(destroyBlockPos, direction, true);
-            // ... add cooldown here
-            if (MineExtra.INSTANCE.cooldownOverride.get()) {
-                this.destroyDelay = MineExtra.INSTANCE.getMiningPacketCooldown(0);
-            } else {
-                this.destroyDelay = 5;
-            }
+        if (!MineExtra.INSTANCE.canUseDoubleBreak() || !isFailBreakEmpty()) {
+            return false;
+        }
+        if (!MineExtra.INSTANCE.doubleBreakMultiBreakTick.get()
+                && MineExtra.INSTANCE.lastStartMineTick == Tasks.getTick()) {
+            return false;
+        }
+        LocalPlayer playerEntity = this.minecraft.player;
+        if (!InteractExtra.INSTANCE.isWithinInteractRange(playerEntity.position(), this.destroyBlockPos)) {
+            return false;
+        }
+        BlockState state = this.minecraft.level.getBlockState(this.destroyBlockPos);
+        if (state.isAir() || state.liquid()) {
+            return false;
+        }
+        float speed = WorldUtils.calcBlockBreakingDelta(state, this.minecraft.level, destroyBlockPos);
+        if (speed <= 0) {
+            return false;
+        }
+        if (direction == null) {
+            Vec3 shouldFacing = Vec3.atCenterOf(destroyBlockPos)
+                    .subtract(Minecraft.getInstance().player.getEyePosition());
+            direction = Direction.getApproximateNearest(shouldFacing).getOpposite();
+        }
+        MineExtra mineExtra = MineExtra.INSTANCE;
+        int extraTicks = mineExtra.canUseQuickMine() ? mineExtra.breakSpeedExtraTicks.get() : 0;
+        float progress = speed * (getCurrentMiningTicks() + extraTicks);
+        if (mineExtra.shouldExecuteFastBreak(progress)) {
+            this.destroyProgress = progress;
+            DisablerManager.INSTANCE.flushACPlaceBreakQueue();
+            sendBreakPacket(destroyBlockPos, direction, false);
+            mineExtra.onPostStopMiningFastBreak(destroyBlockPos, speed, destroyProgress);
+            applyPostStopState(!mineExtra.optimizeOneBlock.get());
             return true;
         }
         return false;
@@ -699,6 +746,10 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                         cir.setReturnValue(false);
                         return;
                     }
+                }
+                if (!MineExtra.INSTANCE.doubleBreakMultiBreakTick.get()) {
+                    cir.setReturnValue(false);
+                    return;
                 }
             }
         }

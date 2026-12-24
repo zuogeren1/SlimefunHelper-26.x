@@ -8,24 +8,27 @@ import java.util.concurrent.ConcurrentHashMap;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
 import me.matl114.events.Event;
 import me.matl114.events.impl.BlockBreak;
+import me.matl114.events.impl.EventContainer;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
 import me.matl114.hacks.modules.mine.QueueMine;
 import me.matl114.hacks.modules.task.DisablerManager;
+import me.matl114.hacks.utils.*;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.interact.InteractRequest;
 import me.matl114.hacks.utils.interact.InteractRequestImpl;
 import me.matl114.hacks.utils.interact.InteractionQueue;
@@ -120,15 +123,16 @@ public class CrystalAura extends BaseModule {
             .defaultValue(true)
             .build();
 
-    public final FlagRef eatingAbort = builder(root.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(root.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
     public final FlagRef offhand =
             builder(root.add("offhand"), Boolean.class).defaultValue(false).build();
 
-    public final FlagRef airplaceBase =
-            builder(root.add("air-place"), Boolean.class).defaultValue(false).build();
+    public final NBTRef<PlaceOption> basePlaceOption = builder(root.add("air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
 
     public final DoubleRef selfFinalDamageThreshold = doubleBuilder(root.add("self-final-damage-threshold"))
             .defaultValue(4.0D)
@@ -172,8 +176,9 @@ public class CrystalAura extends BaseModule {
     public final FlagRef notifySupply =
             builder(root.add("notify-supply"), Boolean.class).defaultValue(true).build();
 
-    public final FlagRef swingHand =
-            builder(root.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHand = builder(root.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
+            .build();
 
     public final ModulePath base = root.add("obsidian-base");
 
@@ -266,7 +271,6 @@ public class CrystalAura extends BaseModule {
         registerListener(PacketMine.getPacketMineAction().getChannel(BlockBreak.Stage.PRE), this::onPrePacketMine);
         registerListener(PacketMine.getPacketMineAction(), this::onPostPacketMine);
         registerListener(CombatManager.getRequestEnableEvent(), this::onRequestCombatService);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onPreset);
         registerListener(RenderListener.getRender3DEvent(), this::onRender3D);
     }
 
@@ -303,7 +307,12 @@ public class CrystalAura extends BaseModule {
             return;
         }
         debugRender.clear();
+        if (!checkAttack()) {
+            return;
+        }
         if (enable.get()) {
+            // adventure mode can still break crystals, but cannot place
+            boolean canPlace = checkInteract();
             boolean shouldWorkFill = false;
             if (fillWorkingTick) {
                 shouldWorkFill = true;
@@ -320,25 +329,27 @@ public class CrystalAura extends BaseModule {
             }
             refreshTargets();
             if (currentTarget.isEmpty()) return;
-            if (eatingAbort.get() && mc.player.isUsingItem()) {
+            if (eatingAbort.get().isMultiTask(mc.player)) {
                 return;
             }
             boolean fillLiquidWasPending = fillLiquidQueue != null;
             boolean blockingWasPending = blockingQueue != null;
-            boolean alreadyHasPlace = tickTrackedGlasses();
+            boolean alreadyHasPlace = canPlace && tickTrackedGlasses();
             if (alreadyHasPlace) {
                 timer = 0;
             }
             // constantly attack, only delay when place
             boolean attack = tickAttack();
-            boolean queuedPlaces = fillLiquidWasPending
-                    ? tickFillLiquidQueue()
-                    : blockingWasPending ? tickBlockingQueue() : blockingQueue == null && tickPendingBase();
+            boolean queuedPlaces = canPlace
+                    && (fillLiquidWasPending
+                            ? tickFillLiquidQueue()
+                            : blockingWasPending ? tickBlockingQueue() : blockingQueue == null && tickPendingBase());
             if (queuedPlaces) {
                 timer = 0;
             }
             ++timer;
-            if (!fillLiquidWasPending
+            if (canPlace
+                    && !fillLiquidWasPending
                     && fillLiquidQueue == null
                     && !blockingWasPending
                     && blockingQueue == null
@@ -350,7 +361,7 @@ public class CrystalAura extends BaseModule {
                     }
                 }
             }
-            if (shouldWorkFill && autoFill.get()) {
+            if (canPlace && shouldWorkFill && autoFill.get()) {
                 tickFill(pos);
             }
         } else {
@@ -404,8 +415,7 @@ public class CrystalAura extends BaseModule {
                 return;
             }
         }
-        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
-                pos, airplaceBase.get(), !mode.get().isLegal());
+        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(pos, basePlaceOption.get());
         if (InteractUtils.canInteractAndPlace(mc.player, hitResult)) {
             placeFill(pos, hitResult.val());
         }
@@ -522,8 +532,6 @@ public class CrystalAura extends BaseModule {
         if (currentTarget.isEmpty()) {
             return false;
         }
-        boolean legal = mode.get().isLegal();
-
         CrystalPlan bestPlan = null;
         double bestEnemyDamage = considerInvulnerability.get() && considerExistingDamage.get()
                 ? Math.max(maxExistingDamageValue, Double.NEGATIVE_INFINITY)
@@ -584,7 +592,7 @@ public class CrystalAura extends BaseModule {
                 option = new DirectPlace(pos);
             } else if (canAutoBase && isSuitableBasePos(pos)) {
                 FlagEntry<BlockHitResult> hitResultEntry =
-                        InteractionTasks.getPlaceSupportingResult(pos, airplaceBase.get(), !legal);
+                        InteractionTasks.getPlaceSupportingResult(pos, basePlaceOption.get());
                 if (InteractUtils.canInteractAndPlace(mc.player, hitResultEntry)
                         && InteractExtra.INSTANCE.isWithinInteractRange(
                                 mc.player.position(), hitResultEntry.val().getBlockPos())) {
@@ -1104,8 +1112,7 @@ public class CrystalAura extends BaseModule {
     }
 
     private BlockHitResult getLiquidFillHit(BlockPos pos) {
-        FlagEntry<BlockHitResult> result = InteractionTasks.getPlaceSupportingResult(
-                pos, airplaceBase.get(), !mode.get().isLegal());
+        FlagEntry<BlockHitResult> result = InteractionTasks.getPlaceSupportingResult(pos, basePlaceOption.get());
         return InteractUtils.canInteractAndPlace(mc.player, result)
                         && InteractExtra.INSTANCE.isWithinInteractRange(
                                 mc.player.position(), result.val().getBlockPos())
@@ -1139,7 +1146,10 @@ public class CrystalAura extends BaseModule {
             Runnable restore = InvExtra.INSTANCE.swapItemToHand(entry.index(), offhand.get(), ghostHand.get());
             if (restore == null) return false;
             boolean placed = InteractionTasks.handlePlaceMode(
-                            placeMode, hit, offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get())
+                            placeMode,
+                            hit,
+                            offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                            swingHand.get().swing())
                     .isFinished();
             InteractionTasks.finishInteractGhostHand(placeMode, restore);
             if (placed && QueueMine.INSTANCE != null) QueueMine.INSTANCE.sumitMine(pos);
@@ -1149,9 +1159,9 @@ public class CrystalAura extends BaseModule {
                 1,
                 offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
                 ghostHand.get(),
-                airplaceBase.get(),
+                basePlaceOption.get(),
                 placeMode,
-                swingHand.get());
+                swingHand.get().swing());
         queue.enqueueAll(List.of(new InteractRequestImpl(
                 this::isLiquidFillBlock,
                 (interactionQueue, itemMatched) -> {
@@ -1270,7 +1280,10 @@ public class CrystalAura extends BaseModule {
             return false;
         }
         boolean completed = InteractionTasks.handlePlaceMode(
-                        mode.get(), hitResult, offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get())
+                        mode.get(),
+                        hitResult,
+                        offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                        swingHand.get().swing())
                 .isFinished();
         if (!completed) {
             InteractionTasks.finishInteractGhostHand(mode.get(), callback);
@@ -1300,7 +1313,7 @@ public class CrystalAura extends BaseModule {
                         mode.get(),
                         autoBase.basePlaceResult(),
                         offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
-                        swingHand.get())
+                        swingHand.get().swing())
                 .isFinished();
         InteractionTasks.finishInteractGhostHand(mode.get(), callback);
         if (completed
@@ -1319,8 +1332,7 @@ public class CrystalAura extends BaseModule {
         if (blockingPos.isEmpty()) {
             return null;
         }
-        return InteractionTasks.getPlaceSupportingResult(
-                blockingPos.get(), airplaceBase.get(), !mode.get().isLegal());
+        return InteractionTasks.getPlaceSupportingResult(blockingPos.get(), basePlaceOption.get());
     }
 
     private boolean canPlaceBlockingBlockAtHit(CrystalPlan plan, ItemStack stack, BlockHitResult hitResult) {
@@ -1420,9 +1432,9 @@ public class CrystalAura extends BaseModule {
                 zeroTick ? 64 : 1,
                 InteractionHand.MAIN_HAND,
                 ghostHand.get(),
-                airplaceBase.get(),
+                basePlaceOption.get(),
                 placeMode,
-                swingHand.get());
+                swingHand.get().swing());
         queue.enqueueAll(requests);
         blockingQueue = queue;
         blockingPlan = plan;
@@ -1517,7 +1529,10 @@ public class CrystalAura extends BaseModule {
         }
         mc.level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         boolean completed = InteractionTasks.handlePlaceMode(
-                        mode.get(), hitResult, offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, swingHand.get())
+                        mode.get(),
+                        hitResult,
+                        offhand.get() ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
+                        swingHand.get().swing())
                 .isFinished();
         InteractionTasks.finishInteractGhostHand(mode.get(), callback);
         if (completed) {
@@ -1531,8 +1546,7 @@ public class CrystalAura extends BaseModule {
         boolean availableBase = baseState.is(Blocks.OBSIDIAN) || baseState.is(Blocks.BEDROCK);
         if (!availableBase && autoBase.get()) {
             if (baseState.isAir()) {
-                var re = InteractionTasks.getPlaceSupportingResult(
-                        crystalPos.below(), airplaceBase.get(), !mode.get().isLegal());
+                var re = InteractionTasks.getPlaceSupportingResult(crystalPos.below(), basePlaceOption.get());
                 if (InteractUtils.canInteractAndPlace(mc.player, re)
                         && CombatManager.INSTANCE.canBlockPlace(
                                 mc.player, crystalPos.below(), Blocks.OBSIDIAN.defaultBlockState())) {
@@ -1642,7 +1656,7 @@ public class CrystalAura extends BaseModule {
         if (!autoFill.get()) {
             return;
         }
-        if (eatingAbort.get() && mc.player.isUsingItem()) {
+        if (eatingAbort.get().isMultiTask(mc.player)) {
             return;
         }
         if (!canFillPos(pos)) {
@@ -1694,16 +1708,6 @@ public class CrystalAura extends BaseModule {
     private void onRequestCombatService(Event<CombatManager.Service> event) {
         if (enable.get()) {
             event.context().enableExplosiveSearch(true);
-        }
-    }
-
-    public void onPreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) airplaceBase.set(preset.getAirplace(airplaceBase.get()));
-        if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
-        if (!preset.isOptionPreset()) {
-            airplaceBase.set(!preset.hasAC());
         }
     }
 

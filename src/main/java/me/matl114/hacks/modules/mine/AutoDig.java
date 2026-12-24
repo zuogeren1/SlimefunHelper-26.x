@@ -43,6 +43,9 @@ public class AutoDig extends BaseModule {
             .updateListener(enabled -> {
                 if (!enabled) {
                     snapCenter = null;
+                    if (QueueMine.INSTANCE != null) {
+                        QueueMine.INSTANCE.cancelMines(queuedTargets);
+                    }
                     queuedTargets.clear();
                 }
             })

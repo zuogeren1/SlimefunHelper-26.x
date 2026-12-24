@@ -33,6 +33,8 @@ import me.matl114.hacks.utils.config.*;
 import me.matl114.hacks.utils.move.Rotation;
 import me.matl114.hacks.utils.move.goal.*;
 import me.matl114.hooks.impl.baritone.*;
+import me.matl114.hooks.interfaces.baritone.BaritoneFuture;
+import me.matl114.hooks.interfaces.baritone.BaritoneLanding;
 import me.matl114.managers.Tasks;
 import me.matl114.utils.config.ValueAccessor;
 import net.minecraft.client.Minecraft;

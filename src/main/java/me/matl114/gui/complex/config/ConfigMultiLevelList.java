@@ -184,10 +184,11 @@ public class ConfigMultiLevelList extends DynamicListWidget {
                 headerHeight,
                 true);
         SubScreenWidget headerSubScreen = new SubScreenWidget(indent, 0, groupWidth, headerHeight + 2);
+        // add header first: interactive widgets in the header must receive input before the collapse toggle area
+        headerSubScreen.addDrawableChild(header);
         headerSubScreen.addDrawableChild(ExecutableWidget.instance(0, 0, groupWidth, headerHeight + 2)
                 .setElementHandler(new AbstractElement()
                         .withInputHandler(InputHandler.clickRun(() -> expanded.setValue(!expanded.getValue())))));
-        headerSubScreen.addDrawableChild(header);
         headerSubScreen.addDrawableChild(ExecutableWidget.instance(
                         groupWidth - headerHeight, 2, headerHeight, headerHeight)
                 .setRenderHandler(new AbstractElement()

@@ -24,6 +24,7 @@ import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.MineBot;
 import me.matl114.hacks.modules.mine.MineExtra;
 import me.matl114.hacks.utils.EntityUtils;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.Regex;
 import me.matl114.hacks.utils.enums.GhostHandMode;
@@ -228,7 +229,9 @@ public class BatchMiner extends BaseModule {
             .defaultValue(LegalMiningMode.NONE)
             .build();
 
-    public final FlagRef swingHand = flagBuilder(mining.add("swing-hand")).build();
+    public final NBTRef<AnimationOption> swingHand = builder(mining.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.mine(false))
+            .build();
 
     public final FlagRef rotate = flagBuilder(mining.add("rotate")).build();
 
@@ -708,7 +711,7 @@ public class BatchMiner extends BaseModule {
                 false,
                 false,
                 doubleBreak.get(),
-                swingHand.get(),
+                swingHand.get().swing(),
                 rotate.get(),
                 legalMiningMode.get(),
                 GhostHandMode.INV_SWAP);

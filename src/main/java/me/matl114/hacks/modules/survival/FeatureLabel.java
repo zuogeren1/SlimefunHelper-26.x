@@ -32,7 +32,7 @@ import me.matl114.hacks.utils.config.WrapColor;
 import me.matl114.hacks.utils.render.RenderCollectors;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.hacks.utils.world.ChunkStorage;
-import me.matl114.hooks.impl.xaerowaypoints.IXWaypoint;
+import me.matl114.hooks.interfaces.xaerowaypoints.IXWaypoint;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;

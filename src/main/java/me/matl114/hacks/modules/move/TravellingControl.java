@@ -1,12 +1,15 @@
 package me.matl114.hacks.modules.move;
 
-import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.modules.move.TravelManager.ReplenishAction;
 import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.config.NBTTypes;
 import me.matl114.hacks.utils.config.OptionalPrimitive;
@@ -16,6 +19,7 @@ import me.matl114.hacks.utils.move.travel.AbstractMotionTravel;
 import me.matl114.hacks.utils.move.travel.AbstractPitch40Travel;
 import me.matl114.hacks.utils.move.travel.AbstractTravelTask;
 import me.matl114.hacks.utils.move.travel.TravelElytraFireworkGlide;
+import me.matl114.hacks.utils.move.travel.TravelFlightMotion;
 import me.matl114.hacks.utils.move.travel.TravelInfo;
 import me.matl114.hacks.utils.move.travel.TravelMoveVelocity;
 import me.matl114.hacks.utils.move.travel.TravelMoveVoid;
@@ -37,7 +41,9 @@ import me.matl114.utils.commands.params.ArgumentInputStream;
 import me.matl114.utils.commands.params.ArgumentReader;
 import me.matl114.utils.commands.params.SimpleCommandArgs;
 import me.matl114.utils.commands.params.api.CommandExecution;
+import me.matl114.utils.commands.params.api.InputArgument;
 import me.matl114.utils.commands.params.types.ExecutePos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
@@ -118,15 +124,12 @@ public class TravellingControl extends BaseModule {
             .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE))
             .build();
 
-    public FlagRef autoExitWithoutFireworks = flagBuilder(fireworkGlide.add("auto-exit-without-fireworks"))
-            .defaultValue(true)
-            .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE))
-            .build();
-
-    public FlagRef replenishWithoutFireworks = flagBuilder(fireworkGlide.add("replenish-without-fireworks"))
+    public EnumRef<ReplenishAction> replenishAction = builder(
+                    fireworkGlide.add("replenish-action"), ReplenishAction.class)
+            .defaultValue(ReplenishAction.NONE)
             .updateListener(value -> {
                 TravelInfo info = currentOwnInfo();
-                if (info != null) info.setAllowReplenish(value);
+                if (info != null) info.setReplenishAction(value);
             })
             .show(() -> controlType
                     .get()
@@ -262,7 +265,8 @@ public class TravellingControl extends BaseModule {
         MOV_VOID,
         MOV_VOID_2,
         PEARL,
-        TEST;
+        TEST,
+        FLIGHT_MOTION;
 
         @Override
         public String getConfigEnumType() {
@@ -272,6 +276,7 @@ public class TravellingControl extends BaseModule {
         public TravelTask createTask() {
             return switch (this) {
                 case ELYTRASKY -> new TravelMoveVelocity();
+                case FLIGHT_MOTION -> new TravelFlightMotion();
                 case ELYTRA_PITCH40 -> new TravelPitch40();
                 case ELYTRA_PITCH40_OPTIMIZED -> new TravelPitch40Optimized();
                 case ELYTRA_FIREWORK_GLIDE -> new TravelElytraFireworkGlide();
@@ -290,9 +295,9 @@ public class TravellingControl extends BaseModule {
         return info != null && info == submittedInfo ? info : null;
     }
 
-    private TravelInfo createTravelInfo(Type type, Optional<Vec3> target) {
+    private TravelInfo createTravelInfo(Type type, TravelInfo.Destination target) {
         return new TravelInfo(type::createTask, target)
-                .setAllowReplenish(replenishWithoutFireworks.get())
+                .setReplenishAction(replenishAction.get())
                 .setLog(pitch40SafeEnd.get())
                 .setOutputStats(log.get())
                 .liveParam(AbstractTravelTask.MIN_HEIGHT, minHeight::get)
@@ -355,6 +360,42 @@ public class TravellingControl extends BaseModule {
                             .post(e -> e.executor(this::onTravelTo))
                             .complete()
                             .subBuilder(SubCommand.taskBuilder())
+                            .name("queue")
+                            .helper("message.command.travel.travel.queue.help")
+                            .arg(SimpleCommandArgs.argumentBuilder(MovTasks.TpaAndPosArgumentType::new)
+                                    .name("target")
+                                    .build())
+                            .post(e -> e.executor(new CommandContext() {
+                                @Override
+                                public boolean execute(
+                                        CommandExecution var1,
+                                        ArgumentInputStream streamArgs,
+                                        ArgumentReader argsReader) {
+                                    return onTravelQueue(var1, streamArgs, argsReader);
+                                }
+
+                                @Override
+                                public List<String> supplyTab(
+                                        CommandExecution var1,
+                                        ArgumentInputStream streamArgs,
+                                        ArgumentReader argsReader) {
+                                    return tabTravelQueue(var1, argsReader);
+                                }
+                            }))
+                            .complete()
+                            .subBuilder(SubCommand.taskBuilder())
+                            .name("rot")
+                            .helper("message.command.travel.travel.rot.help")
+                            .arg(SimpleCommandArgs.argumentBuilder()
+                                    .name("yaw")
+                                    .floatValue()
+                                    .tabSupplier(() -> mc.player == null
+                                            ? Stream.empty()
+                                            : Stream.of("%.1f".formatted(Mth.wrapDegrees(mc.player.getYRot()))))
+                                    .build())
+                            .post(e -> e.executor(CommandContext.execute(this::onTravelRot)))
+                            .complete()
+                            .subBuilder(SubCommand.taskBuilder())
                             .name("auto")
                             .helper("message.command.travel.travel.auto.help")
                             .post(e -> e.executor(CommandContext.execute(this::onTravelAuto)))
@@ -382,14 +423,78 @@ public class TravellingControl extends BaseModule {
     }
 
     public void onTravel(Player var1, Vec3 parsedCoord) {
+        if (parsedCoord == null) {
+            onTravel(null);
+        } else {
+            onTravel(TravelInfo.Destination.single(parsedCoord));
+        }
+    }
+
+    /** Cancels the current travel and replenish flow, then starts one to {@code destination} unless it is null. */
+    private void onTravel(@Nullable TravelInfo.Destination destination) {
         checkSelf();
         if (TravelManager.INSTANCE.isTravelling()) {
             logI18NSub("Travel", "message.module.travelling-control.start-new-task.cancel-current");
             onTravelCancel();
         }
         TravelManager.INSTANCE.cancelReplenishFlow();
-        if (parsedCoord == null) return;
-        travelMode(Optional.of(parsedCoord));
+        if (destination == null) return;
+        travelMode(destination);
+    }
+
+    /** {@code travel travel rot <yaw>}: flies along the fixed {@code yaw} until cancelled. */
+    public void onTravelRot(CommandExecution var1, ArgumentInputStream streamArgs) {
+        float yaw = streamArgs.nextFloat();
+        if (!Float.isFinite(yaw)) return;
+        onTravel(TravelInfo.Destination.rotation(yaw));
+    }
+
+    /** {@code travel travel queue <pos> [pos...]}: flies through every point in order. */
+    public boolean onTravelQueue(CommandExecution var1, ArgumentInputStream streamArgs, ArgumentReader argsReader) {
+        ExecutePos first = streamArgs.nextArg();
+        if (first == null) return true;
+        List<Vec3> points = new ArrayList<>();
+        points.add(toVec3d(first.getPosition(var1)));
+        // the extra points follow the declared argument
+        MovTasks.TpaAndPosArgumentType posType = new MovTasks.TpaAndPosArgumentType("target");
+        List<InputArgument<?>> parsed = new ArrayList<>();
+        while (argsReader.hasNext()) {
+            int start = argsReader.cursor();
+            InputArgument<?> argument = posType.consume(var1, parsed, argsReader);
+            if (argument == null || argsReader.cursor() == start || !(argument.result() instanceof ExecutePos pos)) {
+                // not a coordinate: stop, keeping the points parsed so far
+                break;
+            }
+            parsed.add(argument);
+            points.add(toVec3d(pos.getPosition(var1)));
+        }
+        onTravel(TravelInfo.Destination.queue(points));
+        return true;
+    }
+
+    // completes the extra coordinate being typed, as the declared argument completes the first
+    private List<String> tabTravelQueue(CommandExecution var1, ArgumentReader argsReader) {
+        ArgumentReader reader = new ArgumentReader(argsReader);
+        MovTasks.TpaAndPosArgumentType posType = new MovTasks.TpaAndPosArgumentType("target");
+        List<InputArgument<?>> parsed = new ArrayList<>();
+        int lastStart = reader.cursor();
+        while (reader.hasNext()) {
+            lastStart = reader.cursor();
+            InputArgument<?> argument = posType.consume(var1, parsed, reader);
+            if (argument == null || reader.cursor() == lastStart || argument.result() == null) break;
+            parsed.add(argument);
+        }
+        String[] rest = reader.getArgsInRange(lastStart, reader.getLength());
+        if (rest.length == 0) return List.of();
+        ArgumentReader restReader = new ArgumentReader(rest);
+        return new SimpleCommandArgs(posType)
+                .parseInputStream(var1, restReader)
+                .getTabComplete(var1)
+                .toList();
+    }
+
+    private static Vec3 toVec3d(Vector3d vector3d) {
+        return new Vec3(vector3d.x, vector3d.y, vector3d.z);
     }
 
     public void toggleTravelAuto() {
@@ -398,7 +503,7 @@ public class TravellingControl extends BaseModule {
         if (!TravelManager.INSTANCE.isTravelling()) {
             if (TravelManager.INSTANCE.cancelReplenishFlow()) return;
             logI18NSub("Travel", "message.module.travelling-control.start-new-task.start-auto");
-            travelMode(Optional.empty());
+            travelMode(TravelInfo.Destination.none());
         } else {
             logI18NSub("Travel", "message.module.travelling-control.start-new-task.cancel-current");
             onTravelCancel();
@@ -408,13 +513,13 @@ public class TravellingControl extends BaseModule {
     public void onTravelAuto(CommandExecution var1) {
         checkSelf();
         if (!TravelManager.INSTANCE.isTravelling()) {
-            travelMode(Optional.empty());
+            travelMode(TravelInfo.Destination.none());
         } else {
             logI18NSub("Travel", "message.module.travelling-control.start-new-task.cancel-current");
         }
     }
 
-    public void travelMode(Optional<Vec3> traget) {
+    public void travelMode(TravelInfo.Destination traget) {
         Type type = controlType.get();
         logI18NSub(
                 "Travel",

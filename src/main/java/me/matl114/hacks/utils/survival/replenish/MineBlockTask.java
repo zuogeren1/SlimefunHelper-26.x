@@ -24,7 +24,6 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import static me.matl114.hacks.utils.survival.ReplenishManager.goalNear;
-import static me.matl114.hacks.utils.survival.ReplenishManager.withinRange;
 
 /**
  * Mines positions one by one with {@code MineExtra.tickUpdateMiningProgress} and its own {@link GhostHandMode#HOT_BAR_ONLY}
@@ -158,14 +157,16 @@ public class MineBlockTask implements Task {
         if (!QueueMine.INSTANCE.isEmpty()) return;
         LegalMiningMode mode =
                 QueueMine.INSTANCE == null ? LegalMiningMode.NONE : QueueMine.INSTANCE.legalMiningMode.get();
-        if (!MineExtra.INSTANCE.handleMineMode(pos, mode)) return;
+        if (!MineExtra.INSTANCE.canHandleMineMode(pos, mode)) return;
         Optional<GhostHandMode> ghostHand = prepareMining(pos);
         if (ghostHand == null) return;
         if (++ticks >= retryTicks(pos)) {
             ticks = 0;
             PlayerInteractionAccess.of(mc.gameMode).resetCurrentMiningPos();
         }
+        // 提前检查，挖掘成功之后再发送转头
         if (MineExtra.INSTANCE.tickUpdateMiningProgress(pos, true, ghostHand)) {
+            MineExtra.INSTANCE.handleMineMode(pos, mode);
             startAckWait();
         }
     }

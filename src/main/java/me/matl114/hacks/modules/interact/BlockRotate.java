@@ -7,14 +7,14 @@ import me.matl114.accessors.access.PlayerInteractBlockC2SPacketAccess;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.PacketManager;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.move.LegacySnapRotManager;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.move.RotationManager;
+import me.matl114.hacks.utils.*;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.BypassMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
 import me.matl114.hacks.utils.move.Rotation;
@@ -24,6 +24,7 @@ import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.utils.*;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.*;
@@ -107,7 +108,12 @@ public class BlockRotate extends BaseModule {
             .defaultValue(LegalInteractMode.LEGACY_SLIENT_ROT)
             .build();
 
-    public final FlagRef enable4 = flagBuilder(placeCorrect.add("enable")).build();
+    public final NBTRef<PlaceOption> placeOption = builder(litematicaFix.add("enable-air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
+
+    public final FlagRef enablePlaceCorrect =
+            flagBuilder(placeCorrect.addEnable()).build();
 
     public final EnumRef<LegalInteractMode> look2 = builder(placeCorrect.add("rotate-mode"), LegalInteractMode.class)
             .defaultValue(LegalInteractMode.LEGACY_SLIENT_ROT)
@@ -134,19 +140,6 @@ public class BlockRotate extends BaseModule {
         registerListener(
                 Listener.getPacketPoint().getChannel(ServerboundUseItemOnPacket.class),
                 this::onPreSendInteractBlockRotate);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onPresetLoad);
-    }
-
-    public void onPresetLoad(Event<EventContainer<ModulePreset>> e) {
-        ModulePreset preset = e.context.getValue();
-        switch (preset) {
-            case AC_GRIM, AC_GRIM_LEGACY -> bypassMode.set(BypassMode.BYPASS_GRIM);
-            default -> bypassMode.set(BypassMode.NO_BYPASS);
-        }
-        switch (preset) {
-            case AC_GRIM, AC_GRIM_LEGACY -> bypassMode2.set(BypassMode.BYPASS_GRIM);
-            default -> bypassMode2.set(BypassMode.NO_BYPASS);
-        }
     }
 
     public InteractResult handleYawDeceivePlace(
@@ -411,7 +404,10 @@ public class BlockRotate extends BaseModule {
             BlockHitResult packetHitResult = packet.getHitResult();
             //#endif
             var specificHit = InteractionTasks.createSpecificStateHitResult(
-                    packetHitResult.getDirection().getOpposite(), modifyingBlockPos, litematicaState, false, false);
+                    packetHitResult.getDirection().getOpposite(),
+                    modifyingBlockPos,
+                    litematicaState,
+                    placeOption.get());
             if (InteractUtils.canInteractAndPlace(mc.player, specificHit)) {
                 PlayerInteractBlockC2SPacketAccess.of(packet).setBlockHitResult(specificHit.val());
             }
@@ -425,7 +421,7 @@ public class BlockRotate extends BaseModule {
                     litematicaState,
                     PlayerStateManager.INSTANCE.lastServerSidePitch,
                     PlayerStateManager.INSTANCE.lastServerSideYaw);
-            if ((look1.get().isLegal()
+            if ((look1.get() != LegalInteractMode.NONE
                             && !RaycastUtils.canRaycastHit(
                                     mc.player,
                                     PlayerStateManager.INSTANCE.lastPitch,
@@ -454,7 +450,7 @@ public class BlockRotate extends BaseModule {
                         PlayerStateManager.INSTANCE.lastServerSidePitch,
                         PlayerStateManager.INSTANCE.lastServerSideYaw);
             }
-            if ((look1.get().isLegal()
+            if ((look1.get() != LegalInteractMode.NONE
                             && !RaycastUtils.canRaycastHit(
                                     mc.player,
                                     PlayerStateManager.INSTANCE.lastPitch,
@@ -487,8 +483,8 @@ public class BlockRotate extends BaseModule {
     }
 
     public void handleSimpleInteractCorrect(BlockPos interactPos, Event<LegalInteractMode> look) {
-        if (enable4.get()
-                && look2.get().isLegal()
+        if (enablePlaceCorrect.get()
+                && look2.get() != LegalInteractMode.NONE
                 && look.context == null
                 && !RaycastUtils.canRaycastHit(
                         mc.player,

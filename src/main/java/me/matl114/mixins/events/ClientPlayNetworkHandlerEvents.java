@@ -1,5 +1,7 @@
 package me.matl114.mixins.events;
 
+import java.util.List;
+import me.matl114.events.impl.LeaveWorld;
 import me.matl114.hacks.utils.ClientUtils;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -7,7 +9,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -250,6 +251,8 @@ public abstract class ClientPlayNetworkHandlerEvents {
                                     //#endif
                             shift = At.Shift.AFTER))
     private void onPlayerSwitchDimension0(ClientboundRespawnPacket packet, CallbackInfo ci) {
+        // the new world is created but not assigned yet: this.world is still the old one
+        Listener.getWorldLeavePoint().broadcast(LeaveWorld.dimensionChange(this.level));
         worldChangeOnRespawn = true;
     }
 

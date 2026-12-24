@@ -26,7 +26,9 @@ import me.matl114.hacks.modules.move.PlayerInputManager;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.move.RotationManager;
 import me.matl114.hacks.modules.task.ServerFeature;
+import me.matl114.hacks.utils.*;
 import me.matl114.hacks.utils.AttributeUtils;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.NBTTypes;
 import me.matl114.hacks.utils.config.OptionalPrimitive;
 import me.matl114.hacks.utils.config.WrapColor;
@@ -39,6 +41,7 @@ import me.matl114.hacks.utils.render.RenderCollectors;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.utils.collections.IndexEntry;
@@ -164,8 +167,9 @@ public class Attack extends BaseModule {
             .defaultValue(GhostHandMode.INV_SWAP)
             .build();
 
-    public final FlagRef swingHand =
-            builder(attack.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHand = builder(attack.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.interactEntity(true))
+            .build();
 
     public final FlagRef onlyFocus = flagBuilder(attack.add("only-focus")).build();
 
@@ -364,7 +368,7 @@ public class Attack extends BaseModule {
                 elytraSwitch,
                 criticalSprint,
                 maceVClip,
-                swingHand.get(),
+                swingHand.get().swing(),
                 postFix.get(),
                 ghostHand.get());
     }
@@ -1344,7 +1348,6 @@ public class Attack extends BaseModule {
     }
 
     public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        if (event.context().getValue().isOptionPreset()) return;
         ModulePreset preset = event.context().getValue();
         switch (preset) {
             case HACKING, VANILLA -> {

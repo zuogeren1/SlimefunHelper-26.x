@@ -8,23 +8,24 @@ import java.util.stream.IntStream;
 import javax.annotation.Nullable;
 import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.accessors.hacks.PlayerInteractionAccess;
-import me.matl114.events.Event;
 import me.matl114.events.Listener;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.utils.ClientUtils;
 import me.matl114.hacks.utils.WorldUtils;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
 import me.matl114.hacks.utils.config.Regex;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalMiningMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.*;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.EnumRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.utils.collections.IndexEntry;
@@ -122,9 +123,13 @@ public class MineBot extends BaseModule {
 
     public final FlagRef autoSwap = flagBuilder(mineBot.add("auto-swap")).build();
 
-    public final FlagRef swing = flagBuilder(mineBot.add("swing-hand")).build();
+    public final NBTRef<AnimationOption> swing = builder(mineBot.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.mine(false))
+            .build();
 
-    public final FlagRef eatingAbort = flagBuilder(mineBot.add("eating-abort")).build();
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(mineBot.add("eating-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
+            .build();
 
     public final EnumRef<GhostHandMode> ghostHand = builder(mineBot.add("ghost-hand-mode"), GhostHandMode.class)
             .defaultValue(GhostHandMode.INV_SWAP)
@@ -253,7 +258,7 @@ public class MineBot extends BaseModule {
                 toolProtect.get(),
                 autoSwap.get(),
                 doubleBreak.get(),
-                swing.get(),
+                swing.get().swing(),
                 rotate.get(),
                 legalMiningMode.get(),
                 ghostHand.get());
@@ -284,10 +289,6 @@ public class MineBot extends BaseModule {
                                 mc.player.horizontalCollision));
             }
         }
-        if (!MineExtra.INSTANCE.handleMineMode(bp, settings.legalMode())) {
-            return TickMineResult.STOP;
-        }
-
         PlayerInteractionAccess access = PlayerInteractionAccess.of(mc.gameMode);
 
         BlockState mineState = mc.level.getBlockState(bp);
@@ -307,7 +308,11 @@ public class MineBot extends BaseModule {
             bestStack = InventoryUtils.getSelectedItem();
         }
         InvExtra.INSTANCE.swapItemToHand(bestStack.index(), false, settings.ghostHand());
-        MineExtra.INSTANCE.tickUpdateMiningProgress(bp, false);
+        // 提前检查，挖掘成功之后再发送转头
+        if (MineExtra.INSTANCE.canHandleMineMode(bp, settings.legalMode())
+                && MineExtra.INSTANCE.tickUpdateMiningProgress(bp, false)) {
+            MineExtra.INSTANCE.handleMineMode(bp, settings.legalMode());
+        }
         if (settings.swingHand()) {
             ClientUtils.swing(mc.player, InteractionHand.MAIN_HAND);
         }
@@ -315,10 +320,13 @@ public class MineBot extends BaseModule {
         boolean miningComplete = mc.level.getBlockState(bp).isAir();
         boolean cooldownReset = !settings.considerCooldown() || access.getMiningCooldown() == 0;
         if (!miningComplete) {
+            // 双挖：提前检查，发送之后再转头
             if (settings.doubleBreak()
                     && Objects.equals(access.getCurrentMiningPos(), bp)
-                    && access.isFailBreakEmpty()) {
+                    && access.isFailBreakEmpty()
+                    && MineExtra.INSTANCE.canHandleMineMode(bp, settings.legalMode())) {
                 access.sendFailBreakCurrentPos(null);
+                MineExtra.INSTANCE.handleMineMode(bp, settings.legalMode());
             }
             return TickMineResult.STOP;
         }
@@ -363,7 +371,6 @@ public class MineBot extends BaseModule {
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPreGameTick(), this::onTick);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
     }
 
     public static enum MineBotMode implements ConfigEnum {
@@ -408,7 +415,7 @@ public class MineBot extends BaseModule {
             int x = vec.getX();
             int y = vec.getY();
             int z = vec.getZ();
-            if (y >= lowest && y <= highest) {
+            if (y >= lowest && y < highest) {
                 BlockPos newPose = posCenter.offset(x, y, z);
                 if (checkDistanceAndCondition(newPose)) {
                     return newPose;
@@ -500,7 +507,7 @@ public class MineBot extends BaseModule {
             int x = vec.getX();
             int y = vec.getY();
             int z = vec.getZ();
-            if (y >= lowest && y <= highest) {
+            if (y >= lowest && y < highest) {
                 BlockPos newPose = posCenter.offset(x, y, z);
                 if (checkDistanceAndCondition(newPose)) {
                     availablePos.add(newPose);
@@ -509,11 +516,5 @@ public class MineBot extends BaseModule {
         }
         // holy shit, who needs it
         return availablePos.isEmpty() ? null : availablePos.get(rand.nextInt(0, availablePos.size()));
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isSwingMinePreset()) swing.set(preset.getSwingMine(swing.get()));
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
     }
 }

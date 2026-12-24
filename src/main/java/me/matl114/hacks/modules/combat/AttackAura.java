@@ -11,9 +11,11 @@ import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.task.ServerFeature;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.DoubleRef;
+import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.IntRef;
 import me.matl114.managers.config.KeyBindRef;
@@ -90,11 +92,20 @@ public class AttackAura extends BaseModule {
 
     public final ModulePath multitask = attBot.add("multi-task");
 
-    public final FlagRef doNotAttackWhenEat =
-            flagBuilder(multitask.add("stop-attack-when-eat"), true).build();
+    public final EnumRef<MultiTaskMode> eatMultiTask = builder(
+                    multitask.add("stop-attack-when-eat"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
+            .build();
 
-    public final FlagRef doNotAttackWhenSpear =
-            flagBuilder(multitask.add("stop-attack-when-spear"), true).build();
+    public final EnumRef<MultiTaskMode> spearMultiTask = builder(
+                    multitask.add("stop-attack-when-spear"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
+            .build();
+
+    public final EnumRef<MultiTaskMode> useItemMultiTask = builder(
+                    multitask.add("stop-attack-when-use-item"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
+            .build();
 
     public final ModulePath respectCooldown = attBot.add("respect-cooldown");
 
@@ -152,20 +163,31 @@ public class AttackAura extends BaseModule {
 
     private int lastStartGroundJump = 0;
 
+    /** 正在进食时按 {@link #eatMultiTask} 处理；返回 true 表示本次不攻击。 */
     public boolean checkEating() {
-        return doNotAttackWhenEat.get()
-                && mc.player.isUsingItem()
-                && VItem.getInstance().isEatable(mc.player.getUseItem());
+        return mc.player.isUsingItem()
+                && VItem.getInstance().isEatable(mc.player.getActiveItem())
+                && eatMultiTask.get().isMultiTask(mc.player);
     }
 
+    /** 正在使用长矛时按 {@link #spearMultiTask} 处理；返回 true 表示本次不攻击。 */
     public boolean checkSpear() {
-        return doNotAttackWhenSpear.get()
-                && mc.player.isUsingItem()
-                && VItem.getInstance().isSpear(mc.player.getUseItem());
+        return mc.player.isUsingItem()
+                && VItem.getInstance().isSpear(mc.player.getActiveItem())
+                && spearMultiTask.get().isMultiTask(mc.player);
+    }
+
+    /** 正在使用其他物品（非食物、非长矛）时按 {@link #useItemMultiTask} 处理；返回 true 表示本次不攻击。 */
+    public boolean checkUseItem() {
+        if (!mc.player.isUsingItem()) return false;
+        var activeItem = mc.player.getActiveItem();
+        return !VItem.getInstance().isEatable(activeItem)
+                && !VItem.getInstance().isSpear(activeItem)
+                && useItemMultiTask.get().isMultiTask(mc.player);
     }
 
     public boolean checkUsing() {
-        return checkEating() || checkSpear();
+        return checkEating() || checkSpear() || checkUseItem();
     }
 
     public void onJumpEvent() {
@@ -267,7 +289,7 @@ public class AttackAura extends BaseModule {
     }
 
     public void onTick() {
-        if (mc.player == null) return;
+        if (!checkAttack()) return;
         if (enable.get()) {
             Attack attack = CombatTasks.getAttack();
             boolean holdingWeapon = CombatTasks.isHoldingWeapon(mc.player);

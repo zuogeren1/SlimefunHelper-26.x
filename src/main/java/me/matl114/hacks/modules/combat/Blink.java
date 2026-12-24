@@ -13,6 +13,8 @@ import me.matl114.events.PacketManager;
 import me.matl114.events.RenderListener;
 import me.matl114.events.impl.MetadataUpdate;
 import me.matl114.events.impl.Render3D;
+import me.matl114.events.packets.PacketQueue;
+import me.matl114.events.packets.PacketQueueStatus;
 import me.matl114.events.packets.PacketStorage;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
@@ -115,7 +117,8 @@ public class Blink extends BaseModule {
     public void registerAll() {
         super.registerAll();
         registerListener(PacketManager.getPacketQueueOutEvent(), this::onPacketQueue);
-        registerListener(PacketManager.getQueueShutdownEvent(), this::onShutdown);
+        registerListener(PacketManager.getWorldShutdownEvent(), this::onShutdown);
+        registerListener(PacketManager.getQueuePostFlushEvent(PacketQueue.FALLBACK_PRIORITY), this::onLayerFlush);
         registerListener(Listener.getPostTick(), this::onTick);
         registerListener(Listener.getServerLeavePoint(), this::onDisconnect);
         registerListener(Listener.getPacketPoint().getChannel(ClientboundDamageEventPacket.class), this::onPacketHurt);
@@ -132,16 +135,17 @@ public class Blink extends BaseModule {
     public void onEnableModule() {
         super.onEnableModule();
         startTick = Tasks.getTick();
-        startPlayerPos = null;
+        PacketManager.schedule(() -> startPlayerPos = null);
     }
 
-    public EntityMovementStatus<LocalPlayer> startPlayerPos;
+    // 回溯起点：只在 event loop 上写入（主线程创建后经 PacketManager.schedule 写入），主线程读取时先取到局部变量
+    public volatile EntityMovementStatus<LocalPlayer> startPlayerPos;
 
     @Override
     public void onDisableModule() {
         super.onDisableModule();
         flush();
-        startPlayerPos = null;
+        PacketManager.schedule(() -> startPlayerPos = null);
         if (checkNull()) return;
         Debug.chat("[Blink] Disable and flush");
     }
@@ -152,21 +156,30 @@ public class Blink extends BaseModule {
         }
     }
 
+    // Blink 所在的兜底层被 flush（无论是谁触发）：扣下的包已经放行，旧的回溯起点和攻击后跳过挥手的标识都作废。在 event loop
+    // 上不读玩家状态，只清空起点，由 flush 的发起者或下一个 tick 的 onTick 重新记录
+    public void onLayerFlush() {
+        startPlayerPos = null;
+        escapeSwing = false;
+    }
+
     public void flush() {
         lastAutoDumpTick = Tasks.getTick();
-        PacketManager.flushOutBound(Runnables.doNothing());
-        if (mc.player != null) {
-            startPlayerPos = new EntityMovementStatus<>(mc.player);
-        }
+        // 只在主线程上读玩家状态；在 event loop 上触发的 flush 不记录，留给下一个 tick 的 onTick
+        EntityMovementStatus<LocalPlayer> start =
+                mc.isSameThread() && mc.player != null ? new EntityMovementStatus<>(mc.player) : null;
+        // flush 后事件先清空起点，再在这里写入新的起点
+        PacketManager.flushOutBound(() -> startPlayerPos = start);
     }
 
     public void onRender(Event<Render3D> eve) {
         if (enable.get() && render.get()) {
             PoseStack stack = eve.context().stack();
-            if (startPlayerPos != null) {
+            var start = startPlayerPos;
+            if (start != null) {
                 RenderUtils.startDrawVirtual(stack);
                 try {
-                    AABB box = startPlayerPos.entity.dimensions.makeBoundingBox(startPlayerPos.pos);
+                    AABB box = start.entity.dimensions.makeBoundingBox(start.pos);
                     RenderUtils.drawOutlinedBox(stack, box.getMinPosition(), box.getMaxPosition(), Color.MAGENTA);
                 } finally {
                     RenderUtils.stopDrawVirtual(stack);
@@ -180,33 +193,36 @@ public class Blink extends BaseModule {
 
     public void revertMoves() {
         if (checkNull()) return;
-        if (enable.get() && startPlayerPos != null) {
+        var start = startPlayerPos;
+        if (enable.get() && start != null) {
             Debug.chat("[Blink] Start revert");
             try {
                 MutableBoolean afterTeleportExcept = new MutableBoolean(false);
                 lastAutoDumpTick = Tasks.getTick();
-                PacketManager.flushOutBound(
-                        packets -> {
-                            var packet = packets.packetType();
-                            if (packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_POS
-                                    || packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_ROT
-                                    || packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_POS_ROT
-                                    || packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_STATUS_ONLY) {
-                                if (afterTeleportExcept.booleanValue()) {
-                                    return PacketManager.FlushAction.FLUSH;
-                                }
-                                return PacketManager.FlushAction.DROP;
-                            } else if (packet == GamePacketTypes.SERVERBOUND_PLAYER_INPUT) {
-                                return PacketManager.FlushAction.DROP;
-                            } else if (packet == GamePacketTypes.SERVERBOUND_ACCEPT_TELEPORTATION) {
-                                afterTeleportExcept.setTrue();
-                                return PacketManager.FlushAction.FLUSH;
-                            } else return PacketManager.FlushAction.FLUSH;
-                        },
-                        Runnables.doNothing());
+                PacketQueue layer = PacketManager.getFallbackQueue();
+                // 先把内层的包收拢到 Blink 所在的层，再 peek 标记 DROP，最后 flush；三步在同一个 event loop 任务里依次执行
+                PacketManager.flushLower(layer, () -> {
+                    // 传送确认之前的移动包和全部输入包丢弃，其余放行
+                    PacketManager.peekOutbound(layer, packets -> {
+                        var packet = packets.packetType();
+                        if (packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_POS
+                                || packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_ROT
+                                || packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_POS_ROT
+                                || packet == GamePacketTypes.SERVERBOUND_MOVE_PLAYER_STATUS_ONLY) {
+                            if (!afterTeleportExcept.booleanValue()) {
+                                packets.setStatus(PacketQueueStatus.DROP);
+                            }
+                        } else if (packet == GamePacketTypes.SERVERBOUND_PLAYER_INPUT) {
+                            packets.setStatus(PacketQueueStatus.DROP);
+                        } else if (packet == GamePacketTypes.SERVERBOUND_ACCEPT_TELEPORTATION) {
+                            afterTeleportExcept.setTrue();
+                        }
+                    });
+                    PacketManager.flush(layer, Runnables.doNothing());
+                });
             } finally {
                 ClientPlayerEntityAccess.of(mc.player).resyncInput();
-                startPlayerPos.restore();
+                start.restore();
             }
         }
     }
@@ -214,7 +230,11 @@ public class Blink extends BaseModule {
     public void onTick() {
         if (enable.get()) {
             if (mc.player != null && startPlayerPos == null) {
-                startPlayerPos = new EntityMovementStatus<>(mc.player);
+                var start = new EntityMovementStatus<>(mc.player);
+                // 写入前又被记录过（例如 flush 的发起者）就不覆盖
+                PacketManager.schedule(() -> {
+                    if (startPlayerPos == null) startPlayerPos = start;
+                });
             }
             if (mc.player != null && autoFlush.get() && lastAutoDumpTick + autoFlushDelay.get() < Tasks.getTick()) {
                 Debug.chat("[Blink] Auto flush");
@@ -224,11 +244,12 @@ public class Blink extends BaseModule {
                 enable.set(false);
             }
 
-            if (onEnermyNearBehaviour.get() != Action.NONE && startPlayerPos != null) {
+            var start = startPlayerPos;
+            if (onEnermyNearBehaviour.get() != Action.NONE && start != null) {
                 // check if any enermy
                 boolean find = false;
                 List<Entity> et = ImmutableList.copyOf(mc.level.entitiesForRendering());
-                Vec3 oldPos = startPlayerPos.pos;
+                Vec3 oldPos = start.pos;
                 Vec3 predictionPos = oldPos.add(0, mc.player.getEyeHeight(mc.player.getPose()), 0);
                 for (var e : et) {
                     if (e.getBoundingBox().distanceToSqr(predictionPos) < MathUtils.s2(nearRange.get())

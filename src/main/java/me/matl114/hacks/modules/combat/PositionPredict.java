@@ -1,9 +1,7 @@
 package me.matl114.hacks.modules.combat;
 
-import com.google.common.hash.Hashing;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import it.unimi.dsi.fastutil.ints.Int2ObjectArrayMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.awt.*;
@@ -17,6 +15,7 @@ import me.matl114.events.*;
 import me.matl114.events.Event;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.RenderListener;
+import me.matl114.events.packets.PacketQueueStatus;
 import me.matl114.events.packets.PacketStorage;
 import me.matl114.events.packets.PacketStorageRecvImpl;
 import me.matl114.gui.basic.*;
@@ -32,11 +31,10 @@ import me.matl114.hacks.utils.entity.PredictorImpl;
 import me.matl114.hacks.utils.enums.PredictionMode;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
-import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.ChatUtils;
 import me.matl114.utils.CodecUtils;
-import me.matl114.utils.ColorUtils;
 import me.matl114.hacks.utils.RenderUtils;
+import me.matl114.utils.ColorUtils;
 import me.matl114.utils.config.WrapperFactory;
 import me.matl114.utils.config.kv.EnumAttrKeyValue;
 import me.matl114.utils.config.kv.TypeConvertAttrKeyValue;
@@ -101,15 +99,6 @@ public class PositionPredict extends BaseModule {
 
     public final FlagRef debugRender =
             flagBuilder(attack.add("debug-render-prediction")).build();
-    Int2ObjectArrayMap<List<Vec3>> recordedPoints = new Int2ObjectArrayMap<>();
-
-    public final FlagRef placeRecorder = flagBuilder(attBot.add("place-recorder"))
-            .updateListener(s -> this.recordedPoints.clear())
-            .build();
-
-    public final KeyBindRef placeRecorderHotkey = toggleHotkey(
-                    attBot.add("place-recorder-hotkey"), new MultiKeyBind(), attBot.add("place-recorder"))
-            .build();
 
     @Override
     public void registerAll() {
@@ -125,7 +114,8 @@ public class PositionPredict extends BaseModule {
     static final Int2ObjectMap<PredictorImpl> asyncLoadedPlayerPositionTrackers = new Int2ObjectOpenHashMap<>();
 
     public static void onInBoundPacket(Event<PacketStorage.Recv> event) {
-        if (event.<Boolean>getArgs(1) && event.context instanceof PacketStorageRecvImpl impl) {
+        if (event.context.getStatus() == PacketQueueStatus.FLUSH
+                && event.context instanceof PacketStorageRecvImpl impl) {
             onPacket(impl.packet());
         }
     }
@@ -272,29 +262,6 @@ public class PositionPredict extends BaseModule {
                                 Color.MAGENTA.getRGB());
                     }
                 }));
-                for (var re : recordedPoints.int2ObjectEntrySet()) {
-                    var lst = re.getValue();
-                    int hash = ColorUtils.withAlphaInt(
-                            Hashing.sha256().hashInt(re.getIntKey()).hashCode(), 255);
-                    VRender.getInstance().createLinesLayer(((operation, vertexConsumer) -> {
-                        for (Vec3 box : lst) {
-                            box = box.add(camera);
-                            operation.drawOutlinedBox(
-                                    event.context.stack(),
-                                    vertexConsumer,
-                                    box.add(-0.2, -0.2, -0.2),
-                                    box.add(0.2, 0.2, 0.2),
-                                    hash);
-                        }
-                    }));
-                    VRender.getInstance().createLineStripLayer(((operation, vertexConsumer) -> {
-                        operation.drawLines(
-                                event.context.stack(),
-                                vertexConsumer,
-                                lst.stream().map(s -> s.add(camera)).toList(),
-                                hash);
-                    }));
-                }
             } finally {
                 RenderUtils.stopDrawVirtual(event.context.stack());
             }

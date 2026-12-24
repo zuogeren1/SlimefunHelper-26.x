@@ -12,10 +12,24 @@ import de.florianmichael.viafabricplus.protocoltranslator.ProtocolTranslator;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import lombok.Getter;
+import me.matl114.events.annotations.Cancelable;
+import me.matl114.events.channels.EventChannel;
+import me.matl114.hooks.interfaces.viaversion.ViaPacketSend;
 import me.matl114.versioned.SupportVersion;
 
 public abstract class ViaFabricPlusHooks implements IHooks {
     public static ViaFabricPlusHooks instance;
+
+    /**
+     * Via 构造的 PLAY 阶段 C2S 包，在发送调用处、进入出站队列之前派发（见 PacketWrapperSendEvents）。cancel 表示不发送这个包。
+     *
+     * <p>在调用发送的线程上派发：ViaFabricPlus 的 mixin 和本 mod 通过 {@link ViaPacketWrapper} 发的包在主线程；Via 在协议转换中
+     * 补发的包（例如转换某个原版包时附带发出的包）在 netty 线程，因为它们本来就产生于 netty 管线中。
+     */
+    @Getter
+    @Cancelable
+    private static final EventChannel<ViaPacketSend> viaPacketSendPoint = new EventChannel<>();
 
     public static ViaFabricPlusHooks getInstance() {
         if (instance == null) {

@@ -8,6 +8,7 @@ import me.matl114.events.Event;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.PlayerInputUtils;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 public class LegalMovementManager {
@@ -15,6 +16,9 @@ public class LegalMovementManager {
     List<MovementModifier> currentTickEnableHacks = new ArrayList<>();
     public EntityMovementStatus<LocalPlayer> playerStatus;
     public EntityMovementStatus<LocalPlayer> playerPostHackStatus;
+    // 玩家的根载具（player.getRootVehicle()）在本 tick 实体更新之前的状态，和 playerStatus 同时记录；不在载具上时根载具就是
+    // 玩家自己，此时 entity == playerStatus.entity
+    public EntityMovementStatus<Entity> vehicleStatus;
     public Deque<Pair<Float, Float>> importantRotationStatePreserve;
 
     @Getter
@@ -27,8 +31,46 @@ public class LegalMovementManager {
         moveFix = true;
     }
 
+    /** 把玩家（在载具上时还有根载具）的位置立刻复原回本 tick 实体更新之前。 */
     public void resetPos() {
         playerStatus.restorePos();
+        if (isRidingVehicle()) {
+            vehicleStatus.restorePos();
+        }
+    }
+
+    @Getter
+    boolean resetVelocity = false;
+
+    /** 把玩家（在载具上时还有根载具）的动量立刻复原回本 tick 实体更新之前。 */
+    public void resetVelocity() {
+        playerStatus.restoreVelocity();
+        if (isRidingVehicle()) {
+            vehicleStatus.restoreVelocity();
+        }
+    }
+
+    /**
+     * 标记在本 tick 所有实体 tick 完之后（{@link #postTickEntities}，各模块 postTick 之后）再复原一次玩家和载具的动量，撤销之后
+     * 其他实体 tick 过程中对动量的修改（碰撞、推动等）。
+     */
+    public void markForResetVelocity() {
+        resetVelocity = true;
+    }
+
+    // 本 tick 实体更新之前玩家是否在载具上（根载具不是玩家自己）。客户端在 tick 中途不会上下载具：上载具只由服务端的
+    // EntityPassengersSet 包触发，下载具（sneak）只在服务端判定，包都在 tick 之间处理
+    private boolean isRidingVehicle() {
+        return vehicleStatus != null && vehicleStatus.entity != playerStatus.entity;
+    }
+
+    /**
+     * 本 tick 世界实体更新之前调用：记录玩家和根载具的状态，playerStatus / vehicleStatus 只在这里更新。载具先于乘客 tick，其他实体也可能先于玩家 tick，在这里记录才能
+     * 回溯到它们之前。
+     */
+    public void prePlayerUpdate(LocalPlayer player) {
+        this.playerStatus = new EntityMovementStatus<>(player);
+        this.vehicleStatus = new EntityMovementStatus<>(player.getRootVehicle());
     }
 
     public void markForResetRot() {
@@ -96,10 +138,10 @@ public class LegalMovementManager {
     }
 
     public void preProgress(LocalPlayer args) {
-        this.playerStatus = new EntityMovementStatus<>(args);
         this.currentTickEnableHacks = new ArrayList<>();
         this.importantRotationStatePreserve = null;
         this.resetRot = false;
+        this.resetVelocity = false;
         this.moveFix = false;
         // start new tick, removing contents and replace with new
         Event<LegalMovementManager> movementManagerEvent = new Event<>(this, false, false);
@@ -209,6 +251,9 @@ public class LegalMovementManager {
                 iter.remove();
                 this.hacks.remove(hack);
             }
+        }
+        if (resetVelocity) {
+            resetVelocity();
         }
         if (resetRot) {
             playerStatus.restoreRotation();

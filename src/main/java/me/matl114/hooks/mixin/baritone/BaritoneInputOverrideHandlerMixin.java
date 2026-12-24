@@ -55,14 +55,14 @@ public abstract class BaritoneInputOverrideHandlerMixin {
             remap = false)
     //#if MC >= 260300
     //$$ private boolean onStopSwingHand1(LocalPlayer instance, InteractionHand hand, SwingAnimation animation, boolean sendToSwingingEntity) {
-    //$$     if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.noSwing.get()) {
+    //$$     if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
     //$$         return false;
     //$$     }
     //$$     return true;
     //$$ }
     //#else
     private boolean onStopSwingHand1(LocalPlayer instance, InteractionHand hand) {
-        if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.noSwing.get()) {
+        if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
             return false;
         }
         return true;
@@ -86,14 +86,14 @@ public abstract class BaritoneInputOverrideHandlerMixin {
             remap = false)
     //#if MC >= 260300
     //$$ private boolean onStopSwingHand2(LocalPlayer instance, InteractionHand hand, SwingAnimation animation, boolean sendToSwingingEntity) {
-    //$$     if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.noSwing.get()) {
+    //$$     if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
     //$$         return false;
     //$$     }
     //$$     return true;
     //$$ }
     //#else
     private boolean onStopSwingHand2(LocalPlayer instance, InteractionHand hand) {
-        if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.noSwing.get()) {
+        if (BaritoneFix.INSTANCE.applyMineSettingsToBaritone.get() && MineExtra.INSTANCE.isVanillaBreakNoSwing()) {
             return false;
         }
         return true;

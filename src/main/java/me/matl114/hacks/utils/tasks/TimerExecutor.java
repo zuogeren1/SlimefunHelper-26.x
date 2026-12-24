@@ -55,4 +55,8 @@ public class TimerExecutor {
     public void mark(int extra) {
         lastActionTime = Tasks.getTick() + extra;
     }
+
+    public void reset() {
+        lastActionTime = 0;
+    }
 }

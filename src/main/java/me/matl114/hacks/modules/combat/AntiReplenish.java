@@ -7,14 +7,12 @@ import me.matl114.accessors.interfaces.MetadataHolder;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.BlockUpdate;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.Interact;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
@@ -23,9 +21,11 @@ import me.matl114.hacks.modules.mine.QueueMine;
 import me.matl114.hacks.modules.move.MovExtra;
 import me.matl114.hacks.utils.config.NBTTypes;
 import me.matl114.hacks.utils.config.OptionalPrimitive;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.EnumRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.hacks.utils.InteractUtils;
 import me.matl114.utils.InventoryUtils;
@@ -84,8 +84,8 @@ public class AntiReplenish extends BaseModule {
 
     public final FlagRef autoMine = flagBuilder(root.add("auto-mine")).build();
 
-    public final FlagRef eatingAbort = builder(root.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(root.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
     public final NBTRef<OptionalPrimitive<Double>> dropPitch = builder(
@@ -100,12 +100,6 @@ public class AntiReplenish extends BaseModule {
         registerListener(Listener.getPreHandleInputEvents(), this::onPreHandleEvent);
         registerListener(Listener.getBlockUpdateListener(), this::onBlockUpdate);
         registerListener(Listener.getWorldSwitchPoint(), this::onSwitchWorld);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
-    }
-
-    public void onModulePreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
     }
 
     @Override
@@ -125,14 +119,14 @@ public class AntiReplenish extends BaseModule {
     TimerExecutor timerExecutor = new TimerExecutor();
 
     public void onPreHandleEvent() {
-        if (enable.get()) {
+        if (enable.get() && checkUse()) {
             cachedStolenPoses.removeIf(s -> !(mc.level.getBlockState(s).getBlock() instanceof ShulkerBoxBlock));
             if (onlyWhenEnemyNearby.get()
                     && TargetSelector.INSTANCE.getAttackableEntities(enemyDistance.get()).stream()
                             .noneMatch(Player.class::isInstance)) {
                 return;
             }
-            if (eatingAbort.get() && mc.player.isUsingItem()) return;
+            if (eatingAbort.get().isMultiTask(mc.player)) return;
             if (pendingWaitingScreen && !zeroTick.get()) {
                 return;
             }

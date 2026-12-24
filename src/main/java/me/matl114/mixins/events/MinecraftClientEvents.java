@@ -1,5 +1,6 @@
 package me.matl114.mixins.events;
 
+import me.matl114.events.impl.LeaveWorld;
 import me.matl114.hacks.utils.ClientUtils;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -80,12 +81,14 @@ public abstract class MinecraftClientEvents {
             Screen disconnectionScreen, boolean transferring, boolean stopSounds, CallbackInfo ci) {
         // origin exit
         // ensure that player is exiting from PLAY stage , we inject before the unloadWorld
+        Listener.getWorldLeavePoint().broadcast(LeaveWorld.disconnect(Minecraft.getInstance().level));
         Listener.getServerLeavePoint().handleValue(new Event<>(null, false, false, true));
         Listener.getServerDisconnectPoint().handleValue(new Event<>(null, false, false, transferring));
     }
 
     @Inject(method = "clearClientLevel", at = @At("HEAD"))
     public void onServerReconfiguration(Screen reconfigurationScreen, CallbackInfo ci) {
+        Listener.getWorldLeavePoint().broadcast(LeaveWorld.reconfiguration(Minecraft.getInstance().level));
         Listener.getServerLeavePoint().handleValue(new Event<>(null, false, false, false));
     }
 
@@ -529,6 +532,19 @@ public abstract class MinecraftClientEvents {
                                 Minecraft.getInstance().getWindow().getGuiScaledHeight()),
                         false,
                         false));
+    }
+
+    @Inject(
+            method = "tick",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/multiplayer/ClientLevel;tickEntities()V",
+                            shift = At.Shift.BEFORE))
+    private void onPrePlayerUpdate(CallbackInfo ci) {
+        if (this.player != null) {
+            ClientPlayerEntityAccess.of(this.player).getLegalMovementManager().prePlayerUpdate(this.player);
+        }
     }
 
     @Inject(

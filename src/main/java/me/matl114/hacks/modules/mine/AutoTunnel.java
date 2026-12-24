@@ -68,6 +68,9 @@ public class AutoTunnel extends BaseModule {
     @Override
     public void onDisableModule() {
         super.onDisableModule();
+        if (QueueMine.INSTANCE != null) {
+            QueueMine.INSTANCE.cancelMines(queuedTargets);
+        }
         queuedTargets.clear();
     }
 

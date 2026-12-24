@@ -1,6 +1,8 @@
 package me.matl114.managers.config;
 
 import com.google.common.base.Preconditions;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -89,7 +91,7 @@ public class ConfigSettingBuilderImpl<T> implements ConfigRefBuilder<T> {
             // validate default value
             Preconditions.checkArgument(
                     va.test(this.defaultValue.orElse(null)),
-                    "config default value validation failure: {0}",
+                    "config default value validation failure: %s",
                     String.join(".", this.path));
             // validate current value
             if (!va.test(getRef().getValue())) {
@@ -101,11 +103,19 @@ public class ConfigSettingBuilderImpl<T> implements ConfigRefBuilder<T> {
     }
 
     public ConfigSettingBuilderImpl<T> listValidator(Predicate<String> va) {
-        if (getRef() instanceof ListRef lsR) {
-            lsR.addElementValidator(va);
-        } else {
-            throw new UnsupportedOperationException("Not a list");
-        }
+        // deferred like the other options, so it works before defaultValue is called
+        addPost(() -> {
+            if (getRef() instanceof ListRef lsR) {
+                lsR.addElementValidator(va);
+                // drop invalid elements already in the list, like validator resets an invalid value
+                List<String> current = lsR.get();
+                if (!current.stream().allMatch(va)) {
+                    lsR.set(new ArrayList<>(current.stream().filter(va).toList()));
+                }
+            } else {
+                throw new UnsupportedOperationException("Not a list");
+            }
+        });
         return this;
     }
 

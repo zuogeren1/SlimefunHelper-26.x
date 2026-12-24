@@ -112,11 +112,6 @@ public class RenderOptimize extends BaseModule {
                     BuiltInRegistries.BLOCK_ENTITY_TYPE))
             .build();
 
-    public final NBTRef<EntrySet<ParticleType<?>>> cullingTypes3 = builder(
-                    renderOptimize.add("optimize-culling-block-entity-types"), EntrySet.<ParticleType<?>>parameter())
-            .defaultValue(new EntrySet<>(new Regex("^(.*)$"), BuiltInRegistries.PARTICLE_TYPE))
-            .build();
-
     public final DoubleRef cullingRadius = builder(renderOptimize.add("optimize-culling-radius"), DoubleRef.TYPE)
             .defaultValue(64.0D)
             .validator(Configs.doubleRange(0.0D, 360.0D))

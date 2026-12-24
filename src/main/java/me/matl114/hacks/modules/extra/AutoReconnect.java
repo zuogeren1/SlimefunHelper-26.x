@@ -38,6 +38,8 @@ public class AutoReconnect extends BaseModule {
     }
 
     int counter = 0;
+    // id of the latest reconnect task; older tasks stop when it changes
+    int taskGeneration = 0;
 
     @Override
     public void registerAll() {
@@ -51,8 +53,9 @@ public class AutoReconnect extends BaseModule {
 
     public void onServerConnect(Event<ServerAddress> event) {
         lastServer = event.getArgs(0);
-        // reset all reconnect tasks
-        counter = -999;
+        // stop all reconnect tasks
+        ++taskGeneration;
+        counter = 0;
     }
 
     ServerData lastServer;
@@ -87,18 +90,22 @@ public class AutoReconnect extends BaseModule {
     public void onServerDisconnectScreenSetup(Event<DisconnectedScreen> event) {
         if (enable.get()) {
             var disconnected = event.context;
+            int generation = ++taskGeneration;
             counter = delay.get() * 20;
             Tasks.scheduleRepeated(
                     () -> {
+                        if (generation != taskGeneration) {
+                            // replaced by a newer task, or a connection has started
+                            return true;
+                        }
                         if (counter > 0) {
                             counter--;
                             return false;
                         }
                         if (enable.get() && ClientUtils.getScreen(mc) instanceof DisconnectedScreen) {
                             reconect(disconnected.parent);
-                            return true;
                         }
-                        return ClientUtils.getScreen(mc) != null;
+                        return true;
                     },
                     1,
                     1);

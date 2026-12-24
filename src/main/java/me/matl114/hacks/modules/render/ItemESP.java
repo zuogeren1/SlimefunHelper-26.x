@@ -87,8 +87,6 @@ public class ItemESP extends BaseModule {
             .updateListener(s -> launchDelayUpdateTask())
             .build();
 
-    public FlagRef drawName = flagBuilder(itemEsp.add("draw-name")).build();
-
     public NBTRef<TracingOption> option = builder(itemEsp.add("options"), TracingOption.class)
             .defaultValue(new TracingOption(true, false))
             .build();

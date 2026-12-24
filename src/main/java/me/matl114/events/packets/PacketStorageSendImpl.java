@@ -5,8 +5,31 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketType;
 import org.jetbrains.annotations.Nullable;
 
-public record PacketStorageSendImpl(Packet<?> packet, long timestampMS, BiConsumer<Packet<?>, Boolean> callback)
-        implements PacketStorage.Send {
+public class PacketStorageSendImpl implements PacketStorage.Send {
+    private final Packet<?> packet;
+    private final long timestampMS;
+    private final BiConsumer<Packet<?>, Boolean> callback;
+    private PacketQueueStatus status = PacketQueueStatus.FLUSH;
+
+    public PacketStorageSendImpl(Packet<?> packet, long timestampMS, BiConsumer<Packet<?>, Boolean> callback) {
+        this.packet = packet;
+        this.timestampMS = timestampMS;
+        this.callback = callback;
+    }
+
+    public Packet<?> packet() {
+        return packet;
+    }
+
+    @Override
+    public long timestampMS() {
+        return timestampMS;
+    }
+
+    public BiConsumer<Packet<?>, Boolean> callback() {
+        return callback;
+    }
+
     @Nullable
     @Override
     public PacketType<?> packetType() {
@@ -14,7 +37,22 @@ public record PacketStorageSendImpl(Packet<?> packet, long timestampMS, BiConsum
     }
 
     @Override
+    public PacketQueueStatus getStatus() {
+        return status;
+    }
+
+    @Override
+    public void setStatus(PacketQueueStatus status) {
+        this.status = status;
+    }
+
+    @Override
     public void send(boolean forceFlush) {
         callback.accept(packet, forceFlush);
+    }
+
+    @Override
+    public String toString() {
+        return "PacketStorageSendImpl{packet=" + packet + ", timestampMS=" + timestampMS + ", status=" + status + "}";
     }
 }

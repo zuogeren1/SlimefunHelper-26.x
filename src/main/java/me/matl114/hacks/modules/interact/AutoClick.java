@@ -51,7 +51,7 @@ public class AutoClick extends BaseModule {
     boolean workRight;
 
     public void onPreInputEvent() {
-        if (enable.get()) {
+        if (enable.get() && checkUse()) {
             if (cooldown.run(cd.get())) {
                 if (onlyWhenKeyPause.get()) {
                     if (enableLeft.get() && mc.options.keyAttack.isDown()) {

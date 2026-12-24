@@ -119,7 +119,9 @@ public interface PlayerInteractionAccess {
      */
     public boolean isFailBreakEmpty();
 
-    public int getCurrentMiningTicks();
+    default int getCurrentMiningTicks() {
+        return MineExtra.INSTANCE.getMiningTime();
+    }
     /**
      * 假设使用给定工具，预测当前主挖掘位的理论进度。
      *
@@ -132,28 +134,23 @@ public interface PlayerInteractionAccess {
      * 理论上已经累计了多少进度。它服务于切工具收益估算，而不是本地动画显示。
      */
     default float predictCurrentMiningProgressWithTool(ItemStack tool) {
-        return predictCurrentMiningProgressWithTool(tool, 0);
+        return predictCurrentMiningProgressWithTool(tool, getCurrentMiningTicks());
     }
 
-    default float predictCurrentMiningProgressWithTool(ItemStack tool, int startTick) {
-        return predictCurrentMiningProgressWithTool(tool, startTick, ServerFeature.INSTANCE.attributeSwap.get());
+    default float predictCurrentMiningProgressWithTool(ItemStack tool, int times) {
+        return predictCurrentMiningProgressWithTool(tool, times, ServerFeature.INSTANCE.attributeSwap.get());
     }
 
-    default float predictCurrentMiningProgressWithTool(ItemStack tool, int extraTicks, boolean attributeSwap) {
-        BlockPos currentBreakingPos = getCurrentMiningPos();
-        BlockState block = Minecraft.getInstance().level.getBlockState(currentBreakingPos);
+    default float predictCurrentMiningProgressWithTool(ItemStack tool, int times, boolean attributeSwap) {
+        BlockPos destroyBlockPos = getCurrentMiningPos();
+        var client = Minecraft.getInstance();
+        BlockState block = client.level.getBlockState(destroyBlockPos);
         if (block.isAir()) {
             return -1.0F;
         }
         float speed = WorldUtils.calcBlockBreakingDelta(
-                block,
-                Minecraft.getInstance().level,
-                currentBreakingPos,
-                Minecraft.getInstance().player,
-                tool,
-                attributeSwap);
-        int ticksSinceLastStart = getCurrentMiningTicks() + extraTicks;
-        return speed * ticksSinceLastStart;
+                block, client.level, destroyBlockPos, client.player, tool, attributeSwap);
+        return speed * times;
     }
 
     public int getFailBreakMiningTicks();

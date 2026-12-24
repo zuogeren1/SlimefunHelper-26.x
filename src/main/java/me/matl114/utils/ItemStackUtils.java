@@ -1,5 +1,8 @@
 package me.matl114.utils;
 
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import static net.minecraft.core.component.DataComponents.*;
 
 import com.google.common.collect.ImmutableMap;
@@ -467,6 +470,19 @@ public class ItemStackUtils {
                 stack, STORED_ENCHANTMENTS, Objects.equals(enchantments, ItemEnchantments.EMPTY) ? null : enchantments);
     }
 
+    /** Returns the level of an enchantment in the patched ordinary enchantments. */
+    public static int getEnchantmentLevel(ItemStack stack, ResourceKey<Enchantment> enchantment) {
+        return getEnchantmentLevel(getItemEnchant(stack), enchantment);
+    }
+
+    /** Sets one ordinary enchantment level while preserving the others; non-positive levels remove it. */
+    public static void setEnchantmentLevel(ItemStack stack, ResourceKey<Enchantment> enchantment, int level) {
+        var ench = getItemEnchant(stack);
+        var builder = new ItemEnchantments.Mutable(ench);
+        builder.set(RegistryUtils.getRegistryEntry(registry(), enchantment), level);
+        setEnchantment(stack, builder.toImmutable());
+    }
+
     /** Returns a copy retaining all component patches, including damage and enchantments. */
     public static ItemStack getCleanedItem(ItemStack stack) {
         return getCleanedItem(stack, true);
@@ -621,9 +637,26 @@ public class ItemStackUtils {
         }
     }
 
-    /** Compares only the tool component and efficiency level; it does not check item type or other components. */
+    /** 参与挖掘速度计算的属性。 */
+    private static final List<Holder<Attribute>> MINING_ATTRIBUTES = List.of(
+            Attributes.MINING_EFFICIENCY,
+            Attributes.BLOCK_BREAK_SPEED,
+            Attributes.SUBMERGED_MINING_SPEED);
+
+    /** 参与挖掘速度计算的附魔。 */
+    private static final List<ResourceKey<Enchantment>> MINING_ENCHANTMENTS =
+            List.of(Enchantments.EFFICIENCY, Enchantments.AQUA_AFFINITY);
+
+    /**
+     * Compares everything on the stacks that affects mining speed when held: the tool component, the levels of
+     * mining enchantments, and the main-hand bonuses to mining attributes. Item type, damage and other
+     * components are ignored.
+     */
     public static boolean matchItemMiningAbility(ItemStack stack1, ItemStack stack2) {
-        return Objects.equals(stack1.get(TOOL), stack2.get(TOOL)) && matchEfficiency(stack1, stack2);
+        return stack1 == stack2
+                || Objects.equals(stack1.get(TOOL), stack2.get(TOOL))
+                        && matchMiningEnchantments(stack1, stack2)
+                        && matchMiningAttributes(stack1, stack2);
     }
 
     /** Compares item type and component patches, ignoring custom data except PublicBukkitValues; stack count is ignored. */
@@ -658,15 +691,68 @@ public class ItemStackUtils {
         }
     }
 
-    private static boolean matchEfficiency(ItemStack stack1, ItemStack stack2) {
-        ItemEnchantments ench1 = stack1.get(ENCHANTMENTS);
-        ItemEnchantments ench2 = stack2.get(ENCHANTMENTS);
-        if (ench1 == null || ench2 == null) {
-            return ench1 == ench2;
-        } else {
-            Holder<Enchantment> efficient = RegistryUtils.getRegistryEntry(registry(), Enchantments.EFFICIENCY);
-            return efficient == null || (ench1.getLevel(efficient) == ench2.getLevel(efficient));
+    private static boolean matchMiningEnchantments(ItemStack stack1, ItemStack stack2) {
+        // 空手没有附魔组件，按没有附魔处理
+        ItemEnchantments ench1 = stack1.getOrDefault(ENCHANTMENTS, ItemEnchantments.EMPTY);
+        ItemEnchantments ench2 = stack2.getOrDefault(ENCHANTMENTS, ItemEnchantments.EMPTY);
+        if (ench1.equals(ench2)) {
+            return true;
         }
+        for (ResourceKey<Enchantment> key : MINING_ENCHANTMENTS) {
+            Holder<Enchantment> entry = RegistryUtils.getRegistryEntry(registry(), key);
+            if (entry != null && ench1.getLevel(entry) != ench2.getLevel(entry)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchMiningAttributes(ItemStack stack1, ItemStack stack2) {
+        var modifiers1 = getMiningModifiers(stack1);
+        var modifiers2 = getMiningModifiers(stack2);
+        if (modifiers1.equals(modifiers2)) {
+            return true;
+        }
+        // 修饰符不同但总增幅相同时，挖掘能力仍然一致
+        for (Holder<Attribute> attribute : MINING_ATTRIBUTES) {
+            double[] bonus1 = sumModifiers(modifiers1.getOrDefault(attribute, Map.of()));
+            double[] bonus2 = sumModifiers(modifiers2.getOrDefault(attribute, Map.of()));
+            for (int i = 0; i < bonus1.length; i++) {
+                if (Math.abs(bonus1[i] - bonus2[i]) > 1.0E-6) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** 主手持有该物品时对挖掘属性的修饰符（含附魔提供的），同一属性下相同 id 只保留最后一个，与实际应用时一致。 */
+    private static Map<Holder<Attribute>, Map<Identifier, AttributeModifier>> getMiningModifiers(
+            ItemStack stack) {
+        Map<Holder<Attribute>, Map<Identifier, AttributeModifier>> modifiers = new HashMap<>();
+        if (!stack.isEmpty()) {
+            stack.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+                if (MINING_ATTRIBUTES.contains(attribute)) {
+                    modifiers.computeIfAbsent(attribute, k -> new HashMap<>()).put(modifier.id(), modifier);
+                }
+            });
+        }
+        return modifiers;
+    }
+
+    /** 按运算类型汇总增幅：{加值, 基础倍率, 总倍率}。 */
+    private static double[] sumModifiers(Map<Identifier, AttributeModifier> modifiers) {
+        double add = 0.0D;
+        double multipliedBase = 0.0D;
+        double multipliedTotal = 1.0D;
+        for (AttributeModifier modifier : modifiers.values()) {
+            switch (modifier.operation()) {
+                case ADD_VALUE -> add += modifier.amount();
+                case ADD_MULTIPLIED_BASE -> multipliedBase += modifier.amount();
+                case ADD_MULTIPLIED_TOTAL -> multipliedTotal *= 1.0D + modifier.amount();
+            }
+        }
+        return new double[] {add, multipliedBase, multipliedTotal};
     }
 
     protected static String BUKKIT_NAMESPACE = "PublicBukkitValues";

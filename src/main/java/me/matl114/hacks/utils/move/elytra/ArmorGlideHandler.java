@@ -1,6 +1,5 @@
 package me.matl114.hacks.utils.move.elytra;
 
-import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.accessors.hacks.EntityInternalAccess;
 import me.matl114.events.Event;
 import me.matl114.events.impl.MetadataUpdate;
@@ -15,6 +14,7 @@ import me.matl114.versioned.api.VDataFlag;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 
 public class ArmorGlideHandler implements ElytraHandler {
@@ -308,6 +308,20 @@ public class ArmorGlideHandler implements ElytraHandler {
     }
 
     @Override
+    public void onPostMove(Event<LegalMovementManager> movementManagerEvent, boolean startFallFlyingThisTick) {
+        // using elytra glide
+        if (startFallFlyingThisTick
+                && extra.armorFly.get()
+                && !extra.handControl.get()
+                && armorGlideTransactionSlot == -1) {
+            startArmorFlyTransaction(-1);
+        }
+        if (isCurrentArmorGliding() && extra.poseFix.get()) {
+            mc.player.setPose(Pose.STANDING);
+        }
+    }
+
+    @Override
     public void onPreMove(Event<LegalMovementManager> movementManagerEvent) {
         boolean skipArmorFlyProcessing = this.skipArmorFlyProcessing;
         this.skipArmorFlyProcessing = false;
@@ -350,27 +364,15 @@ public class ArmorGlideHandler implements ElytraHandler {
                         && PlayerStateManager.INSTANCE.lastStartGlidingTick + extra.armorGlideTakeoffIntervalTicks.get()
                                 <= Tasks.getTick()) {
                     pendingDelay3C3UCancel = false;
-                    boolean enable = extra.hasPendingBlinkStartFallFlying();
-                    if (enable) {
-                        extra.startOutboundQueue();
-                    }
+                    // this takeoff runs outside the handler events: let the elytra blink wrap it like a takeoff
+                    ElytraGlideBlinkPreHandler blinkPre = extra.getHandler(ElytraGlideBlinkPreHandler.class);
+                    ElytraGlideBlinkPostHandler blinkPost = extra.getHandler(ElytraGlideBlinkPostHandler.class);
+                    boolean blinkQueued = blinkPre != null && blinkPre.beginExternalTakeOff();
                     if (onSwitchItemArmorFallFlying()) {
                         extra.tryStartFallFlying(false, -1, extra::flushRockets);
-                        if (enable) {
-                            if (extra.blinkAutoSneakResync.get()) {
-                                extra.shutdownTemp();
-                                PlayerInputUtils.of(mc.player)
-                                        .sneak(!PlayerStateManager.INSTANCE.lastInput.sneak())
-                                        .sendPlayerSneakUpdatePacket();
-                                ClientPlayerEntityAccess.of(mc.player).resyncSneak();
-                            }
-                            extra.startOutboundQueue();
-                            extra.setElytraGlideWaitUntilStateResync(false);
-                        }
+                        if (blinkPost != null) blinkPost.endExternalTakeOff(blinkQueued, true);
                     } else {
-                        if (enable) {
-                            extra.flushImmediately();
-                        }
+                        if (blinkPost != null) blinkPost.endExternalTakeOff(blinkQueued, false);
                         extra.clearRockets();
                         EntityInternalAccess.of(mc.player).setDataFlag(VDataFlag.FALL_FLYING_FLAG_INDEX, false);
                         onEndArmorFlyTransaction(false);

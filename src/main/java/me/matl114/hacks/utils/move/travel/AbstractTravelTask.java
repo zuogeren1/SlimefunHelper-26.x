@@ -21,9 +21,6 @@ public abstract class AbstractTravelTask implements TravelTask {
     public static final String MIN_HEIGHT = "min-height";
     public static final String MAX_HEIGHT = "max-height";
 
-    // horizontal distance to the target, squared, under which the travel has arrived
-    private static final double ARRIVAL_DISTANCE_SQ = 900;
-
     @Nullable
     private TravelInfo info;
 
@@ -130,8 +127,7 @@ public abstract class AbstractTravelTask implements TravelTask {
     protected final boolean checkFinish() {
         TravelInfo current = getInfo();
         if (current == null) return true;
-        if (mc.player.position().subtract(current.getCurrentFlyingTarget()).horizontalDistanceSqr()
-                < ARRIVAL_DISTANCE_SQ) {
+        if (current.isArrived()) {
             TravelManager.INSTANCE.finish(current);
             return true;
         }

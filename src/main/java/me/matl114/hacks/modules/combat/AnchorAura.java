@@ -6,22 +6,26 @@ import lombok.NoArgsConstructor;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.impl.BlockBreak;
-import me.matl114.events.impl.EventContainer;
 import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
+import me.matl114.hacks.utils.*;
+import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
+import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.enums.LegalInteractMode;
+import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.*;
+import me.matl114.managers.config.EnumRef;
+import me.matl114.managers.config.NBTRef;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.*;
 import me.matl114.utils.collections.FlagEntry;
@@ -73,8 +77,9 @@ public class AnchorAura extends BaseModule {
             .defaultValue(LegalInteractMode.NONE)
             .build();
 
-    public final FlagRef airplace =
-            builder(root.add("air-place"), Boolean.class).defaultValue(false).build();
+    public final NBTRef<PlaceOption> placeOption = builder(root.add("air-place"), PlaceOption.class)
+            .defaultValue(new PlaceOption(false, false))
+            .build();
 
     public final FlagRef usePredictor = builder(root.add("damage-use-predictor"), Boolean.class)
             .defaultValue(true)
@@ -107,8 +112,8 @@ public class AnchorAura extends BaseModule {
 
     public final FlagRef use0TickSupply = flagBuilder(root.add("zero-tick-use")).build();
 
-    public final FlagRef eatingAbort = builder(root.add("using-item-abort"), Boolean.class)
-            .defaultValue(false)
+    public final EnumRef<MultiTaskMode> eatingAbort = builder(root.add("using-item-abort"), MultiTaskMode.class)
+            .defaultValue(MultiTaskMode.REJECT_MULTITASK)
             .build();
 
     public final DoubleRef selfFinalDamageThreshold = doubleBuilder(root.add("self-final-damage-threshold"))
@@ -127,8 +132,9 @@ public class AnchorAura extends BaseModule {
 
     public final FlagRef logSupply = flagBuilder(root.add("notify-supply")).build();
 
-    public final FlagRef swingHand =
-            builder(root.add("swing-hand"), Boolean.class).defaultValue(true).build();
+    public final NBTRef<AnimationOption> swingHand = builder(root.add("swing-hand"), AnimationOption.class)
+            .defaultValue(AnimationOption.place(true))
+            .build();
 
     public final ModulePath packetMine = root.add("bridge-packet-mine");
 
@@ -184,7 +190,6 @@ public class AnchorAura extends BaseModule {
         registerListener(Listener.getPostHandleInputEvents(), this::onPostInputEvents);
         registerListener(PacketMine.getPacketMineAction(), this::onPacketMine);
         registerListener(PacketMine.getPacketMineAction().getChannel(BlockBreak.Stage.PRE), this::onPrePacketMine);
-        registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onPreset);
     }
 
     public Map<BlockPos, AnchorCache> trackedAnchorPositions = new LinkedHashMap<>();
@@ -350,7 +355,7 @@ public class AnchorAura extends BaseModule {
     int timer = 0;
 
     public void onPostInputEvents() {
-        if (checkNull()) return;
+        if (!checkInteract()) return;
         if (enable.get()) {
             if (!InteractUtils.canRespawnAnchorExplode(mc.level)) {
                 logI18N(
@@ -360,7 +365,7 @@ public class AnchorAura extends BaseModule {
                 return;
             }
             refreshTarget();
-            if (eatingAbort.get() && mc.player.isUsingItem()) {
+            if (eatingAbort.get().isMultiTask(mc.player)) {
                 return;
             }
             ++timer;
@@ -448,7 +453,10 @@ public class AnchorAura extends BaseModule {
                     return interactCount;
                 }
                 boolean completed = InteractionTasks.handlePlaceMode(
-                                mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get())
+                                mode.get(),
+                                hitResult,
+                                InteractionHand.MAIN_HAND,
+                                swingHand.get().swing())
                         .isFinished();
                 interactCount++;
                 level = 1;
@@ -468,7 +476,10 @@ public class AnchorAura extends BaseModule {
                     return interactCount;
                 }
                 boolean completed = InteractionTasks.handlePlaceMode(
-                                mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get())
+                                mode.get(),
+                                hitResult,
+                                InteractionHand.MAIN_HAND,
+                                swingHand.get().swing())
                         .isFinished();
                 interactCount++;
                 level = 0;
@@ -487,9 +498,12 @@ public class AnchorAura extends BaseModule {
                         return interactCount;
                     }
                     mc.level.setBlock(targetPos, Blocks.AIR.defaultBlockState(), 3);
-                    boolean anchorCompleted =
-                            InteractionTasks.handlePlaceMode(mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get())
-                                    .isFinished();
+                    boolean anchorCompleted = InteractionTasks.handlePlaceMode(
+                                    mode.get(),
+                                    hitResult,
+                                    InteractionHand.MAIN_HAND,
+                                    swingHand.get().swing())
+                            .isFinished();
                     interactCount++;
                     InteractionTasks.finishInteractGhostHand(mode.get(), callback2);
                     if (!anchorCompleted) {
@@ -522,8 +536,7 @@ public class AnchorAura extends BaseModule {
             if (!isSuitablePosition(pos)) {
                 continue;
             }
-            FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
-                    pos, airplace.get(), !mode.get().isLegal());
+            FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(pos, placeOption.get());
             if (!InteractUtils.canInteractAndPlace(mc.player, hitResult)) {
                 continue;
             }
@@ -631,8 +644,7 @@ public class AnchorAura extends BaseModule {
     }
 
     public boolean placeAnchor(BlockPos pos) {
-        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
-                pos, airplace.get(), !mode.get().isLegal());
+        FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(pos, placeOption.get());
         if (InteractUtils.canInteractAndPlace(mc.player, hitResult)
                 && InteractExtra.INSTANCE.isWithinInteractRange(
                         mc.player.position(), hitResult.val().getBlockPos())) {
@@ -647,7 +659,8 @@ public class AnchorAura extends BaseModule {
         if (!InteractionTasks.canHandleInteract(mode.get(), hitResult)) return false;
         var runnable = InvExtra.INSTANCE.swapItemToHand(entry.index(), false, ghostHand.get());
         if (runnable == null) return false;
-        boolean finished = InteractionTasks.handlePlaceMode(mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get())
+        boolean finished = InteractionTasks.handlePlaceMode(
+                        mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get().swing())
                 .isFinished();
         InteractionTasks.finishInteractGhostHand(mode.get(), runnable);
         return finished;
@@ -695,7 +708,8 @@ public class AnchorAura extends BaseModule {
         if (runnable == null) {
             return false;
         }
-        boolean completed = InteractionTasks.handlePlaceMode(mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get())
+        boolean completed = InteractionTasks.handlePlaceMode(
+                        mode.get(), hitResult, InteractionHand.MAIN_HAND, swingHand.get().swing())
                 .isFinished();
         InteractionTasks.finishInteractGhostHand(mode.get(), runnable);
         return completed;
@@ -792,7 +806,8 @@ public class AnchorAura extends BaseModule {
         if (enable.get()
                 && packetMineBridge.get()
                 && !targetEntity.isEmpty()
-                && eventPostMine.context().stage() == BlockBreak.Stage.POST) {
+                && eventPostMine.context().stage() == BlockBreak.Stage.POST
+                && !eatingAbort.get().isMultiTask(mc.player)) {
             // bridge
             float floatValue = eventPostMine.context().progress();
             if (floatValue > 0.7f) {
@@ -801,8 +816,8 @@ public class AnchorAura extends BaseModule {
                 Map<Player, Double> damageMap = calculateAnchorDamage(pos, null, false);
 
                 if (isTargetDamageAcceptable(damageMap)) {
-                    FlagEntry<BlockHitResult> hitResult = InteractionTasks.getPlaceSupportingResult(
-                            pos, airplace.get(), !mode.get().isLegal());
+                    FlagEntry<BlockHitResult> hitResult =
+                            InteractionTasks.getPlaceSupportingResult(pos, placeOption.get());
                     if (InteractUtils.canInteractAndPlace(mc.player, hitResult)
                             && InteractExtra.INSTANCE.isWithinInteractRange(
                                     mc.player.position(), hitResult.val().getBlockPos())) {
@@ -837,16 +852,6 @@ public class AnchorAura extends BaseModule {
             return selfCompare;
         }
         return Integer.compare(first.powerLevel, second.powerLevel);
-    }
-
-    public void onPreset(Event<EventContainer<ModulePreset>> event) {
-        ModulePreset preset = event.context.getValue();
-        if (preset.isAirplacePreset()) airplace.set(preset.getAirplace(airplace.get()));
-        if (preset.isSwingPlacePreset()) swingHand.set(preset.getSwingPlace(swingHand.get()));
-        if (preset.isMultitaskPreset()) eatingAbort.set(preset.getEatingAbort(eatingAbort.get()));
-        if (!preset.isOptionPreset()) {
-            airplace.set(!preset.hasAC());
-        }
     }
 
     @AllArgsConstructor

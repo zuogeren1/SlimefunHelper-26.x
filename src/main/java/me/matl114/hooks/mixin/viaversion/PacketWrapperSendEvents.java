@@ -7,8 +7,10 @@ import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
 import me.matl114.events.Event;
 import me.matl114.events.PacketManager;
-import me.matl114.events.packets.PacketStorage;
+import me.matl114.hooks.ViaFabricPlusHooks;
 import me.matl114.hooks.impl.viaversion.PacketWrapperSendStorageImpl;
+import me.matl114.hooks.impl.viaversion.ViaPacketSendImpl;
+import me.matl114.hooks.interfaces.viaversion.ViaPacketSend;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,39 +29,27 @@ public abstract class PacketWrapperSendEvents implements PacketWrapper {
             Class<?> protocol, boolean skipCurrentPipeline, boolean currentThread, Operation<Void> operation) {
         if (user() != null && user().getChannel() != null) {
             if (this.getPacketType() != null && this.getPacketType().state() == State.PLAY) {
-                if (currentThread) {
-                    // on thread
-                    PacketWrapperSendStorageImpl storageImpl = new PacketWrapperSendStorageImpl(
-                            System.currentTimeMillis(),
-                            this,
-                            this.user().getChannel(),
-                            (bl) -> operation.call(protocol, skipCurrentPipeline, true));
-                    Event<PacketStorage.Send> event = new Event<>(storageImpl, true, false);
-                    PacketManager.getPacketQueueOutEvent().handleValue(event);
-                    if (event.isCancelled()) {
-                        PacketManager.handleQueueOut(storageImpl);
-                        return;
-                    }
-                    operation.call(protocol, skipCurrentPipeline, true);
-                    return;
-                } else {
-                    // switch to thread then call event, do not call event on origin thread
-                    user().getChannel().eventLoop().execute(() -> {
-                        PacketWrapperSendStorageImpl storageImpl = new PacketWrapperSendStorageImpl(
-                                System.currentTimeMillis(),
-                                this,
-                                this.user().getChannel(),
-                                (bl) -> operation.call(protocol, skipCurrentPipeline, true));
-                        Event<PacketStorage.Send> event = new Event<>(storageImpl, true, false);
-                        PacketManager.getPacketQueueOutEvent().handleValue(event);
-                        if (event.isCancelled()) {
-                            PacketManager.handleQueueOut(storageImpl);
-                            return;
-                        }
-                        operation.call(protocol, skipCurrentPipeline, true);
-                    });
-                    return;
+                if (this.isCancelled()) return;
+                if (!ViaFabricPlusHooks.getViaPacketSendPoint().isEmpty()) {
+                    Event<ViaPacketSend> sendEvent =
+                            new Event<>(new ViaPacketSendImpl(this, protocol, skipCurrentPipeline), true);
+                    ViaFabricPlusHooks.getViaPacketSendPoint().handleValue(sendEvent);
+                    if (sendEvent.isCancelled()) return;
                 }
+                long timestamp = System.currentTimeMillis();
+                PacketWrapperSendStorageImpl storageImpl = new PacketWrapperSendStorageImpl(
+                        timestamp,
+                        this,
+                        this.user().getChannel(),
+                        (bl) -> operation.call(protocol, skipCurrentPipeline, true));
+                // queue only in event loop, through the same entry as native packets
+                Runnable task = () -> PacketManager.queueNew(storageImpl);
+                if (user().getChannel().eventLoop().inEventLoop()) {
+                    task.run();
+                } else {
+                    user().getChannel().eventLoop().execute(task);
+                }
+                return;
             }
             operation.call(protocol, skipCurrentPipeline, currentThread);
         }
