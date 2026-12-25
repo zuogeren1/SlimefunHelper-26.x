@@ -410,7 +410,10 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                             minecraft.level,
                             pos,
                             WorldUtils.getPlayerBlockBreakingSpeedWithCanMineMultiply(
-                                    minecraft.player, instance, bestTool.val(), false))
+                                    minecraft.player,
+                                    instance,
+                                    bestTool.val(),
+                                    ServerFeature.INSTANCE.attributeSwap.get()))
                     >= 1.0;
             if (MineExtra.INSTANCE.ghostHandSwapWhenStart.get() || instantBreak) {
                 GhostHandMode preferred = useGhostHand.get();
@@ -535,7 +538,7 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                         ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, pos, direction, sequence);
             });
             if (fastBreakGhostHand != null) {
-                fastBreakGhostHand.run();
+                MineExtra.INSTANCE.finishMineGhostHand(fastBreakGhostHand);
             }
             mineExtra.onPostStopMiningFastBreak(pos, speed, this.destroyProgress);
             applyPostStopState(!mineExtra.optimizeOneBlock.get());
@@ -718,7 +721,14 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
             applyPostStopState(!mineExtra.optimizeOneBlock.get());
             return true;
         }
-        return false;
+        int startBreakTick = mineExtra.getMiningStartTick();
+        if (!commitFailBreak(destroyBlockPos, startBreakTick)) {
+            return false;
+        }
+        sendBreakPacket(destroyBlockPos, direction, true);
+        mineExtra.onPostStopMiningFastBreak(destroyBlockPos, speed, destroyProgress);
+        applyPostStopState(false);
+        return true;
     }
 
     @Inject(
