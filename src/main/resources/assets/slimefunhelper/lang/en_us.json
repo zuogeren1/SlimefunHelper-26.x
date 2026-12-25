@@ -3468,6 +3468,7 @@
 	"module-meta.velocity-bypass-mode.none": "无",
 	"module-meta.velocity-bypass-mode.grim_legacy_ground": "Grim",
 	"module-meta.velocity-bypass-mode.grim_new_ground": "Test",
+	"module-meta.velocity-bypass-mode.freeze": "Freeze",
 	"module-meta.critical-mode.packet": "Packet",
 	"module-meta.critical-mode.freeze": "Freeze",
 	"module-meta.critical-mode.grim_ground_simulation": "Grim平地",
