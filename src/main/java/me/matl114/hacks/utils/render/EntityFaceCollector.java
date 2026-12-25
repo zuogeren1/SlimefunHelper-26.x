@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import me.matl114.utils.collections.IndexEntry;
 import me.matl114.versioned.api.VDrawContext;
-import me.matl114.versioned.impl.Render_v1_21_11;
+import me.matl114.versioned.impl.RenderImpl;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.resources.Identifier;
@@ -67,7 +67,7 @@ public final class EntityFaceCollector extends EntityModelCollector {
     @Override
     protected void renderCollected(PoseStack matrices) {
         if (quads.isEmpty()) return;
-        SubmitNodeCollector collector = Render_v1_21_11.getCollector();
+        SubmitNodeCollector collector = RenderImpl.getCollector();
         // 不在世界提交上下文（GUI / 2D 通道）时没有可提交的目标。
         if (collector == null) return;
 

@@ -6,7 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.List;
 import me.matl114.versioned.accessors.GuiRenderStateLayerAccess;
 import me.matl114.versioned.accessors.GuiRendererStateAccess;
-import me.matl114.versioned.impl.DrawContext_v1_21_11;
+import me.matl114.versioned.impl.DrawContextImpl;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -57,7 +57,7 @@ public abstract class GuiRenderStateMixin implements GuiRendererStateAccess {
 
     @Unique
     public void setLayerToDepth() {
-        int depth = DrawContext_v1_21_11.getCurrentDepthLevel();
+        int depth = DrawContextImpl.getCurrentDepthLevel();
         int size = this.strata.size();
         int idx = -1;
         for (int i = 0; i < size; i++) {
@@ -85,7 +85,7 @@ public abstract class GuiRenderStateMixin implements GuiRendererStateAccess {
     @Inject(method = "navigateToAboveHighestElementWithIntersectingBounds", at = @At("HEAD"))
     private void findAndGoToLayerIntersecting(CallbackInfo ci) {
         if (hasDepth) {
-            int depth = DrawContext_v1_21_11.getCurrentDepthLevel();
+            int depth = DrawContextImpl.getCurrentDepthLevel();
             if (depth != GuiRenderStateLayerAccess.of(this.current).getDepth()) {
                 setLayerToDepth();
             }
@@ -100,7 +100,7 @@ public abstract class GuiRenderStateMixin implements GuiRendererStateAccess {
             return original.call(instance);
         } else {
             // put the fucking correct depth
-            int depth = DrawContext_v1_21_11.getCurrentDepthLevel();
+            int depth = DrawContextImpl.getCurrentDepthLevel();
             int size = instance.size();
             for (int i = size - 1; i >= 0; --i) {
                 GuiRenderStateLayerAccess layer = (GuiRenderStateLayerAccess) this.strata.get(i);

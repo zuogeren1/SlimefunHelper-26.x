@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import me.matl114.events.Event;
 import me.matl114.events.RenderListener;
 import me.matl114.hacks.utils.render.MaskPostRenderer;
-import me.matl114.versioned.impl.DrawContext3d_v1_21_11;
+import me.matl114.versioned.impl.DrawContext3dImpl;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.DeltaTracker;
@@ -60,7 +60,7 @@ public abstract class GameRendererEvents {
     //$$                         shift = At.Shift.BEFORE))
     //$$ private void onFrameEnd(CallbackInfo ci) {
     //$$     MaskPostRenderer.flush();
-    //$$     DrawContext3d_v1_21_11.flush(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
+    //$$     DrawContext3dImpl.flush(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
     //$$ }
     //#elseif MC >= 260200
     @Inject(
@@ -72,7 +72,7 @@ public abstract class GameRendererEvents {
                             shift = At.Shift.BEFORE))
     private void onFrameEnd(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
         MaskPostRenderer.flush();
-        DrawContext3d_v1_21_11.flush(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
+        DrawContext3dImpl.flush(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
     }
     //#else
     //$$ @Inject(
@@ -85,7 +85,7 @@ public abstract class GameRendererEvents {
     //$$                         shift = At.Shift.BEFORE))
     //$$ private void onFrameEnd(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
     //$$     MaskPostRenderer.flush();
-    //$$     DrawContext3d_v1_21_11.flush(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
+    //$$     DrawContext3dImpl.flush(this.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
     //$$ }
     //#endif
 }

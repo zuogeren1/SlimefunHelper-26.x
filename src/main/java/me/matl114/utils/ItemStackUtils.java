@@ -19,7 +19,7 @@ import javax.annotation.Nonnull;
 import me.matl114.bukkit.BukkitItemStackUtils;
 import me.matl114.versioned.api.VHideFlag;
 import me.matl114.versioned.api.VItem;
-import me.matl114.versioned.impl.TooltipHideFlag_v1_21_11;
+import me.matl114.versioned.impl.TooltipHideFlagImpl;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientRegistryLayer;
@@ -66,7 +66,7 @@ public class ItemStackUtils {
 
     /** Returns the hide-flag values for the current Minecraft version. */
     public static VHideFlag[] getHideFlags() {
-        return TooltipHideFlag_v1_21_11.values();
+        return TooltipHideFlagImpl.values();
     }
 
     /** Creates a predicate that checks whether the stack explicitly overrides the component. */

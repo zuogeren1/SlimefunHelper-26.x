@@ -248,7 +248,7 @@ public final class CapturingSubmitNodeCollector implements SubmitNodeCollector {
      * 把四边形逐顶点喂进捕获式 buffer：位置乘 pose，uv 用 quad 自带的图集坐标。
      *
      * <p>贴图按 quad 的 sprite 取图集：物品的各层可能分别落在 items / blocks 图集上，按面取才不会串图；
-     * 图集 id 配合 atlas 空间 uv 与本仓库 {@code DrawContext_v1_21_11#drawGuiTextureQuad} 的用法一致。
+     * 图集 id 配合 atlas 空间 uv 与本仓库 {@code DrawContextImpl#drawGuiTextureQuad} 的用法一致。
      *
      * <p>不按 {@code outlineColor} 过滤：{@code SubmitNodeCollection#submitItem} 只会在这一次调用里
      * 把同一份 quads 再塞进 outline 阶段，并不是第二次提交；滤掉的话发光实体手上的物品会整块消失。
@@ -544,7 +544,7 @@ public final class CapturingSubmitNodeCollector implements SubmitNodeCollector {
 //$$      * uv 用 quad 自带的图集坐标。
 //$$      *
 //$$      * <p>贴图按 quad 的 sprite 取图集：物品的各层可能分别落在 items / blocks 图集上，按面取才不会串图；
-//$$      * 图集 id 配合 atlas 空间 uv 与本仓库 {@code DrawContext_v1_21_11#drawGuiTextureQuad} 的用法一致。
+//$$      * 图集 id 配合 atlas 空间 uv 与本仓库 {@code DrawContextImpl#drawGuiTextureQuad} 的用法一致。
 //$$      *
 //$$      * <p>不按 {@code outlineColor} 过滤：{@code SubmitNodeCollection#submitItem} 只会在这一次调用里
 //$$      * 把同一份 quads 再塞进 outline 阶段，并不是第二次提交；滤掉的话发光实体手上的物品会整块消失。

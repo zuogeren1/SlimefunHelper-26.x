@@ -40,11 +40,11 @@ import org.joml.Matrix3x2fc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
-public class DrawContext_v1_21_11 implements VDrawContext {
+public class DrawContextImpl implements VDrawContext {
     private final GuiGraphicsExtractor drawContext;
     private final MatrixStack matrixStack;
 
-    public DrawContext_v1_21_11(GuiGraphicsExtractor context) {
+    public DrawContextImpl(GuiGraphicsExtractor context) {
         this.drawContext = context;
         this.matrixStack = MatrixStack.of(context);
     }
@@ -453,7 +453,7 @@ public class DrawContext_v1_21_11 implements VDrawContext {
         }
         try {
             this.drawContext.guiRenderState.addGuiElement(new ColoredLine2DGuiElementRenderState(
-                    Render_v1_21_11.DEBUG_LINES,
+                    RenderImpl.DEBUG_LINES,
                     TextureSetup.noTexture(),
                     new Matrix3x2f(this.drawContext.pose()),
                     x1,

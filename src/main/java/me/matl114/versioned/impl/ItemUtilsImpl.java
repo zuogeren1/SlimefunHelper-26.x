@@ -44,7 +44,7 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.Weapon;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
-public class ItemUtils_v1_21_11 implements VItem {
+public class ItemUtilsImpl implements VItem {
     @Override
     public boolean canGlide(ItemStack stack) {
         return stack.has(DataComponents.GLIDER);

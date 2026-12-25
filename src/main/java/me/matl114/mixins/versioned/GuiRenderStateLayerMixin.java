@@ -1,7 +1,7 @@
 package me.matl114.mixins.versioned;
 
 import me.matl114.versioned.accessors.GuiRenderStateLayerAccess;
-import me.matl114.versioned.impl.DrawContext_v1_21_11;
+import me.matl114.versioned.impl.DrawContextImpl;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -15,7 +15,7 @@ public abstract class GuiRenderStateLayerMixin implements GuiRenderStateLayerAcc
     // 26.2: GuiRenderState$Node 的构造器带一个 Node 参数，@Inject 的 handler 必须一并声明
     @Inject(method = "<init>", at = @At(value = "RETURN"))
     private void onInit(GuiRenderState.Node node, CallbackInfo ci) {
-        this.depthLevel = DrawContext_v1_21_11.getCurrentDepthLevel();
+        this.depthLevel = DrawContextImpl.getCurrentDepthLevel();
     }
 
     @Unique

@@ -70,7 +70,7 @@ import net.minecraft.client.renderer.StagedVertexBuffer;
  * <p>Limitations: {@code PictureInPictureRenderState} is ignored and screen-space scissor rectangles are not applied
  * because a screen scissor cannot describe a rotated rectangle in world space.
  */
-public final class DrawContext3d_v1_21_11 implements VDrawContext3d {
+public final class DrawContext3dImpl implements VDrawContext3d {
     private record PendingPlane(
             GuiRenderState state, Matrix4f planeMatrix, Matrix4f viewMatrix, Matrix4f projectionMatrix) {}
 
@@ -86,7 +86,7 @@ public final class DrawContext3d_v1_21_11 implements VDrawContext3d {
     private final GuiGraphicsExtractor extractor;
     private final Matrix4f planeMatrix;
 
-    public DrawContext3d_v1_21_11(PoseStack matrices) {
+    public DrawContext3dImpl(PoseStack matrices) {
         Minecraft client = Minecraft.getInstance();
         this.extractor = new GuiGraphicsExtractor(client, this.state, 0, 0);
         // Tooltips are positioned against the window size, so the plane origin is recorded at the window center.

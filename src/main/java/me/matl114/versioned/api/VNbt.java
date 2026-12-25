@@ -3,12 +3,12 @@ package me.matl114.versioned.api;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.Dynamic;
-import me.matl114.versioned.impl.Nbt_v1_21_11;
+import me.matl114.versioned.impl.NbtImpl;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 
 public interface VNbt {
-    VNbt INSTANCE = new Nbt_v1_21_11();
+    VNbt INSTANCE = new NbtImpl();
 
     public static VNbt getInstance() {
         return INSTANCE;

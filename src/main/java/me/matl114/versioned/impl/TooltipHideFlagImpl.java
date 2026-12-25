@@ -10,7 +10,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.TooltipDisplay;
 
-public enum TooltipHideFlag_v1_21_11 implements VHideFlag {
+public enum TooltipHideFlagImpl implements VHideFlag {
     HIDE_ALL("全部", null),
     HIDE_ADDITIONAL("额外", LORE),
     HIDE_ENCHANT("附魔", ENCHANTMENTS),
@@ -26,7 +26,7 @@ public enum TooltipHideFlag_v1_21_11 implements VHideFlag {
     @Nullable
     DataComponentType type;
 
-    TooltipHideFlag_v1_21_11(String displayName, DataComponentType<?> type) {
+    TooltipHideFlagImpl(String displayName, DataComponentType<?> type) {
         this.name = displayName;
         this.type = type;
     }

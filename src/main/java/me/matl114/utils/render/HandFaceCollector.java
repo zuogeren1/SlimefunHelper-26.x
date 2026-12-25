@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
 import java.util.List;
 import me.matl114.utils.Debug;
-import me.matl114.versioned.impl.Render_v1_21_11;
+import me.matl114.versioned.impl.RenderImpl;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.model.geom.ModelPart;
@@ -144,7 +144,7 @@ public final class HandFaceCollector {
     }
 
     private static void submitShell(SubmitNodeCollector target, PoseStack poseStack, List<Vec3[]> faces, int color) {
-        target.submitCustomGeometry(poseStack, Render_v1_21_11.QUADS_NO_CULL, (pose, buffer) -> {
+        target.submitCustomGeometry(poseStack, RenderImpl.QUADS_NO_CULL, (pose, buffer) -> {
             for (Vec3[] face : faces) {
                 for (Vec3 vertex : face) {
                     buffer.addVertex(pose, (float) vertex.x, (float) vertex.y, (float) vertex.z)
@@ -155,7 +155,7 @@ public final class HandFaceCollector {
     }
 
     private static void submitBoundary(SubmitNodeCollector target, PoseStack poseStack, List<Vec3[]> faces, int color) {
-        target.submitCustomGeometry(poseStack, Render_v1_21_11.LINES, (pose, buffer) -> {
+        target.submitCustomGeometry(poseStack, RenderImpl.LINES, (pose, buffer) -> {
             for (Vec3[] face : faces) {
                 for (int index = 0; index < 4; index++) {
                     submitEdge(pose, buffer, face[index], face[(index + 1) & 3], color);

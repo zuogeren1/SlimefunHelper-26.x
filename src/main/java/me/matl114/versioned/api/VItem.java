@@ -9,7 +9,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import java.util.Map;
 import java.util.Optional;
 import javax.annotation.Nonnull;
-import me.matl114.versioned.impl.ItemUtils_v1_21_11;
+import me.matl114.versioned.impl.ItemUtilsImpl;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
@@ -24,7 +24,7 @@ import net.minecraft.world.item.component.CustomModelData;
 import org.jetbrains.annotations.Nullable;
 
 public interface VItem {
-    public static final VItem INSTANCE = new ItemUtils_v1_21_11();
+    public static final VItem INSTANCE = new ItemUtilsImpl();
 
     public static VItem getInstance() {
         return INSTANCE;

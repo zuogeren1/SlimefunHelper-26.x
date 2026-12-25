@@ -30,7 +30,7 @@ import me.matl114.utils.ColorUtils;
 import me.matl114.hacks.utils.RenderUtils;
 import me.matl114.utils.render.RenderCollector;
 import me.matl114.versioned.api.VDrawContext;
-import me.matl114.versioned.impl.Render_v1_21_11;
+import me.matl114.versioned.impl.RenderImpl;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -51,7 +51,7 @@ import me.matl114.hacks.utils.render.EntityFaceCollector;
  * <p>画法分三条通道，各管一种观感：
  *
  * <ul>
- *   <li>线框盒与追踪线走 {@link Render_v1_21_11#ESP_TRACE_LINES}：没有深度测试，盒子与线都能穿过方块。
+ *   <li>线框盒与追踪线走 {@link RenderImpl#ESP_TRACE_LINES}：没有深度测试，盒子与线都能穿过方块。
  *       线宽是屏幕像素（{@code rendertype_lines} 的顶点着色器按 {@code Normal} 展开），不随距离变化。</li>
  *   <li>高亮填充走 {@code EntityFaceCollector#render2D}：把实体模型面按贴图 alpha 镂空画进掩膜，
  *       再全屏合成一层很淡的同色罩（alpha {@value #FILL_ALPHA}）。实体本体照常可见，只有它被染了色。</li>
@@ -238,7 +238,7 @@ public class EntityESP extends BaseModule {
 
         List<Target> snapshot = targets;
         if (snapshot.isEmpty()) return;
-        SubmitNodeCollector collector = Render_v1_21_11.getCollector();
+        SubmitNodeCollector collector = RenderImpl.getCollector();
         if (collector == null) return;
 
         List<Segment> segments = collectSegments(snapshot, event.context().partialTicks());
@@ -331,7 +331,7 @@ public class EntityESP extends BaseModule {
     private static void submitSegments(
             SubmitNodeCollector collector, PoseStack stack, List<Segment> segments, float lineWidth) {
         Vec3 cameraPos = RenderUtils.getCameraPos();
-        collector.submitCustomGeometry(stack, Render_v1_21_11.ESP_TRACE_LINES, (pose, buffer) -> {
+        collector.submitCustomGeometry(stack, RenderImpl.ESP_TRACE_LINES, (pose, buffer) -> {
             for (Segment segment : segments) {
                 emitSegment(buffer, pose, segment, cameraPos, lineWidth);
             }

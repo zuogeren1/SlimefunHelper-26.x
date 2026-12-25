@@ -8,7 +8,7 @@ import lombok.With;
 import me.matl114.utils.render.ColorQuad;
 import me.matl114.utils.render.Quad;
 import me.matl114.utils.render.UV;
-import me.matl114.versioned.impl.Render_v1_21_11;
+import me.matl114.versioned.impl.RenderImpl;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -22,7 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 public interface VRender {
-    public static final VRender INSTANCE = new Render_v1_21_11();
+    public static final VRender INSTANCE = new RenderImpl();
 
     public static VRender getInstance() {
         return INSTANCE;

@@ -6,7 +6,7 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.TagValueOutput;
 
-public class Entity_v1_21_11 implements VEntity {
+public class EntityImpl implements VEntity {
     @Override
     public CompoundTag serializeNBT(Entity entity) {
         var writeView = TagValueOutput.createWithoutContext(ProblemReporter.DISCARDING);

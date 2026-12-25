@@ -1,11 +1,11 @@
 package me.matl114.versioned.api;
 
-import me.matl114.versioned.impl.Entity_v1_21_11;
+import me.matl114.versioned.impl.EntityImpl;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 
 public interface VEntity {
-    public static final VEntity INSTANCE = new Entity_v1_21_11();
+    public static final VEntity INSTANCE = new EntityImpl();
 
     public static VEntity getInstance() {
         return INSTANCE;

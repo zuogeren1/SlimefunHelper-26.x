@@ -8,7 +8,7 @@ import net.minecraft.nbt.StringTagVisitor;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 
-public class Nbt_v1_21_11 implements VNbt {
+public class NbtImpl implements VNbt {
     @Override
     public String writeNbt(Tag element) {
         StringTagVisitor writer = new StringTagVisitor();
