@@ -232,6 +232,8 @@ public interface PlayerInteractionAccess {
 
     public void setMiningCooldown(int vla);
 
+    default void syncDestroyingItem() {}
+
     // 实际实现统一由 ClientPlayerInteractionManagerEvents 注入到 MultiPlayerGameMode，避免双 Mixin 重复 @Unique 被丢弃
     default InteractionResult simulateInteractBlock(InteractionHand hand, BlockHitResult hitResult) {
         return ClientPlayerInteractionManagerAccess.of((MultiPlayerGameMode) this)

@@ -845,6 +845,14 @@ public abstract class ClientPlayerInteractionManagerMixin implements PlayerInter
                 : original;
     }
 
+    @Override
+    @Unique
+    public void syncDestroyingItem() {
+        if (this.isDestroying && this.minecraft.player != null) {
+            this.destroyingItem = this.minecraft.player.getMainHandItem();
+        }
+    }
+
     @Inject(method = "sameDestroyTarget", at = @At("HEAD"), cancellable = true)
     public void onCurrentlyBreaking(BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
         // completely ignore the damage change

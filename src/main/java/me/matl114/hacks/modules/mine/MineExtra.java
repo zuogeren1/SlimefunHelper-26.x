@@ -745,7 +745,7 @@ public class MineExtra extends BaseModule {
     private void onTickGrimGhostHand() {
         if (pendingGrimGhostHand != null) {
             if (!grimAttributeSwapSimulation.get()) {
-                pendingGrimGhostHand.callback.run();
+                runGrimGhostHandCallback(pendingGrimGhostHand.callback, true);
                 pendingGrimGhostHand = null;
                 return;
             }
@@ -764,7 +764,7 @@ public class MineExtra extends BaseModule {
             BlockState miningState = mc.level.getBlockState(
                     PlayerInteractionAccess.of(mc.gameMode).getCurrentMiningPos());
             if (miningState.getBlock() != state.getBlock()) {
-                pendingGrimGhostHand.callback.run();
+                runGrimGhostHandCallback(pendingGrimGhostHand.callback, false);
                 pendingGrimGhostHand = null;
                 return;
             }
@@ -775,7 +775,7 @@ public class MineExtra extends BaseModule {
             double level3 = getStartMiningServerViewMaxSpeed();
             // meaningless when maxSpeed >= 1.0
             if (level3 >= 1.0) {
-                pendingGrimGhostHand.callback.run();
+                runGrimGhostHandCallback(pendingGrimGhostHand.callback, true);
                 pendingGrimGhostHand = null;
                 return;
             }
@@ -785,7 +785,7 @@ public class MineExtra extends BaseModule {
                 InvExtra.INSTANCE.pushNextTickGhostHandCallback(() -> {
                     if (pendingGrimGhostHand == currentInstance) {
                         pendingGrimGhostHand = null;
-                        currentInstance.callback.run();
+                        runGrimGhostHandCallback(currentInstance.callback, true);
                     }
                 });
                 // force update and send pos
@@ -843,6 +843,16 @@ public class MineExtra extends BaseModule {
                         PlayerInteractionAccess.of(mc.gameMode).getCurrentMiningPos(), pos);
     }
 
+    /** Restores the hand tool and re-syncs destroyingItem so sameDestroyTarget does not loop ABORT/START. */
+    private void runGrimGhostHandCallback(Runnable callback, boolean syncTargetItem) {
+        if (callback != null) {
+            callback.run();
+        }
+        if (syncTargetItem && mc.gameMode != null && mc.player != null) {
+            PlayerInteractionAccess.of(mc.gameMode).syncDestroyingItem();
+        }
+    }
+
     /** 与模式无关的 START 处理，只由当前模式的控制器调用一次。 */
     private void consumeStartBreakGhostHand(ServerboundPlayerActionPacket packet) {
         if (instaBreakGhostHand != null
@@ -852,8 +862,14 @@ public class MineExtra extends BaseModule {
                 && Objects.equals(packet.getPos(), instaBreakGhostHand.getSecond())) {
             if (instaBreakGhostHand.getFirst() != null) {
                 Runnable first = instaBreakGhostHand.getFirst();
+                BlockPos targetPos = packet.getPos();
                 // no need to delay because instant mine do not delay
-                PacketManager.schedulePostScheduleCallback(packet, first);
+                PacketManager.schedulePostScheduleCallback(packet, () -> {
+                    first.run();
+                    if (mc.gameMode != null && mc.player != null && isCurrentMiningPos(targetPos)) {
+                        PlayerInteractionAccess.of(mc.gameMode).syncDestroyingItem();
+                    }
+                });
             }
             instaBreakGhostHand = null;
         }
