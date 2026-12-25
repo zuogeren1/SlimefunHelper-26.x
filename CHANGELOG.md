@@ -1,3 +1,14 @@
+# 📦 UPDATE 1.2.3.1
+
+- 🛠️ 同步上游 1.2.3.1（细节与完整改动以上游更新说明为准）
+  - 🛠️ 重写核心发包管理（`PacketManager`）与转头约束求解器（`RotationManager`），新增 `ViaPacket` 事件与网络连接生命周期事件
+  - 🛠️ 重写 **AutoBreed** 自动繁殖（支持手动与自动模式）并增强 **MineExtra**、**PacketMine**、**QueueMine** 挖掘引擎与高版本鬼手切换模式
+  - ✨ **ChestHistory** 新增「指向预览（`point-review`）」3D 容器面板，**NameTag** 支持 3D 世界平面绘制（适配 Minecraft 26.1.2 / 26.2 / 26.3 渲染管线）
+  - 🛠️ 改进 **AutoTrap**、**AutoSlab**、**AutoPlate**、**TravellingControl**（新增 `FLIGHT_MOTION` 模式）、**ElytraJump**、**FireworkExtra**、**EntityLog** 与 **ConfigPreset** 配置预设
+  - 🛠️ 拆分第三方模组兼容层（Xaero / Baritone / ViaVersion）接口与实现，补齐中英文语言资源条目（汉化资源包增至 555 条）
+- 🐛 修复 **MineExtra** 开启「鬼手挖掘 + 起挖换手」后换回原物品触发 `ABORT / START` 无限循环的问题
+- 🐛 补齐 `Velocity` 冻结模式（`module-meta.velocity-bypass-mode.freeze`）缺失的显示词条
+
 # 📦 UPDATE 1.2.2.6-fix1
 
 - 🐛 修复 Minecraft 26.3 下启用种子矿物透视（`SeedOre`）时因 `WorldGenerationContext` 读取空生成器海平面触发空指针而启用失败的问题
