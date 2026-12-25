@@ -29,7 +29,12 @@ public abstract class InGameHudEvents {
     private Minecraft minecraft;
 
     @Inject(method = "extractRenderState", at = @At("RETURN"))
+    //#if MC >= 260400
+    //$$ private void renderPlayerList(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //$$     DeltaTracker tickCounter = context.deltaTracker();
+    //#else
     private void renderPlayerList(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+    //#endif
         VDrawContext vdraw = VDrawContext.of(context);
         context.nextStratum();
         vdraw.pushMatrix();

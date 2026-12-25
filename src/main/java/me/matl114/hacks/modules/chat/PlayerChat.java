@@ -185,7 +185,11 @@ public class PlayerChat extends BaseModule {
             }
         }
         newBuilder.withStyle(Style.EMPTY);
+        //#if MC >= 260400
+        //$$ text.visitUnbounded(
+        //#else
         text.visit(
+        //#endif
                 ((style, asString) -> {
                     newBuilder.accept(style, asString);
                     return Optional.empty();

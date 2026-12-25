@@ -49,8 +49,16 @@ public class ValueSyncTextFieldWidget<T> extends EditBox {
     }
 
     @Override
+    //#if MC >= 260400
+    //$$ public void extractWidgetRenderState(GuiGraphicsExtractor context) {
+    //#else
     public void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+    //#endif
         checkAttrKeyValueUpdate();
+        //#if MC >= 260400
+        //$$ super.extractWidgetRenderState(context);
+        //#else
         super.extractWidgetRenderState(context, mouseX, mouseY, deltaTicks);
+        //#endif
     }
 }

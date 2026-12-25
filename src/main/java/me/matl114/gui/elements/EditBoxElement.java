@@ -23,7 +23,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.MultilineTextField;
 import net.minecraft.client.gui.components.Whence;
 import net.minecraft.client.input.KeyEvent;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#else
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.Mth;
@@ -206,7 +210,11 @@ public class EditBoxElement extends AbstractElement implements InputElement {
     }
 
     private void clampScroll(DrawableWidget widget) {
+        //#if MC >= 260400
+        //$$ scrollY = Math.clamp(scrollY, 0, getMaxScroll(widget));
+        //#else
         scrollY = Mth.clamp(scrollY, 0, getMaxScroll(widget));
+        //#endif
     }
 
     private int getMaxScroll(DrawableWidget widget) {
@@ -220,10 +228,18 @@ public class EditBoxElement extends AbstractElement implements InputElement {
         int margin = drawsBackground ? MARGIN : 0;
         double localX = (mouseX - widget.x()) / scale;
         double localY = (mouseY - widget.y()) / scale;
+        //#if MC >= 260400
+        //$$ int lineIndex = Math.clamp(
+        //#else
         int lineIndex = Mth.clamp(
+        //#endif
                 Mth.floor((localY - margin + scrollY) / LINE_HEIGHT), 0, editBox.getLineCount() - 1);
         Line line = getLines(editBox.value()).get(lineIndex);
+        //#if MC >= 260400
+        //$$ int innerX = Math.clamp(Mth.floor(localX) - margin, 0, editorWidth);
+        //#else
         int innerX = Mth.clamp(Mth.floor(localX) - margin, 0, editorWidth);
+        //#endif
         int cursor = line.beginIndex()
                 + TextRenderers.get()
                         .trimToWidth(editBox.value().substring(line.beginIndex(), line.endIndex()), innerX)
@@ -308,8 +324,13 @@ public class EditBoxElement extends AbstractElement implements InputElement {
                             int x1 = margin + drawer.getWidth(text.substring(line.beginIndex(), start));
                             int x2 = margin + drawer.getWidth(text.substring(line.beginIndex(), end));
                             GuiGraphicsExtractor g = context.pushMatrix();
+                            //#if MC >= 260400
+                            //$$ g.fill(GuiPipeline.INVERT, x1, y, x2, y + LINE_HEIGHT, -1);
+                            //$$ g.fill(GuiPipeline.TEXT_HIGHLIGHT, x1, y, x2, y + LINE_HEIGHT, -16776961);
+                            //#else
                             g.fill(RenderPipelines.GUI_INVERT, x1, y, x2, y + LINE_HEIGHT, -1);
                             g.fill(RenderPipelines.GUI_TEXT_HIGHLIGHT, x1, y, x2, y + LINE_HEIGHT, -16776961);
+                            //#endif
                             context.popMatrix();
                         }
                         if (blink && cursor >= line.beginIndex() && cursor <= line.endIndex()) {
@@ -386,7 +407,11 @@ public class EditBoxElement extends AbstractElement implements InputElement {
         ensureEditor(widget);
         if (isPress && focused && keyCode == KeyCode.getKeyCodeFromBinding(Minecraft.getInstance().options.keyInventory))
             return true;
+        //#if MC >= 260400
+        //$$ if (isPress && focused && editBox.keyPressed(new KeyEvent(keyCode, scanCode, modifiers, false))) return true;
+        //#else
         if (isPress && focused && editBox.keyPressed(new KeyEvent(keyCode, scanCode, modifiers))) return true;
+        //#endif
         return super.onKey(widget, keyCode, scanCode, modifiers, isPress);
     }
 

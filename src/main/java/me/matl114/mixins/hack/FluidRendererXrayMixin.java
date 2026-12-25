@@ -1,5 +1,8 @@
 package me.matl114.mixins.hack;
 
+//#if MC >= 260400
+//$$ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+//#endif
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -24,10 +27,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Xray 的流体渲染部分：按流体跳过整次着色、把 alpha 写进顶点色、改走半透明层、补回被挡的侧面。
  *
- * <p>26.x 的 {@code FluidRenderer} 不再自带 {@code VertexConsumer}，而是通过
- * {@code FluidRenderer.Output#getBuilder(ChunkSectionLayer)} 现取，层由 {@code FluidModel#layer()} 决定；
- * 因此「让流体变成半透明」必须同时做两件事：在这里把取层的参数换成 {@code TRANSLUCENT}，
- * 再在顶点色里写入 alpha。只改顶点色而不换层的话，alpha 会被写进不透明管线，画面不会变透明。
+ * <p>26.x 的 {@code FluidRenderer} 不再自带 {@code VertexConsumer}，层由 {@code FluidModel#layer()} 决定：
+ * 旧版把层交给 {@code FluidRenderer.Output#getBuilder(ChunkSectionLayer)} 现取 builder，
+ * 26.4.1 起改为把带色 quad 交给 {@code FluidRenderer.Output#put}。因此「让流体变成半透明」必须同时做两件事：
+ * 在这里把取层结果换成 {@code TRANSLUCENT}，再把 alpha 写进顶点/quad 颜色。
+ * 只改颜色而不换层的话，alpha 会被写进不透明管线，画面不会变透明。
  *
  * <p>状态用 {@link ThreadLocal} 而非字段保存：区块重建在多个工作线程上并发进行，
  * {@code tesselate} 内部的调用链同线程，线程局部量正好够用且不会互相串。
@@ -76,6 +80,19 @@ public abstract class FluidRendererXrayMixin {
         slimefunhelper$clearContext();
     }
 
+    //#if MC >= 260400
+    //$$ @ModifyExpressionValue(
+    //$$         method = "tesselate",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/renderer/block/FluidModel;layer()Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;"))
+    //$$ private ChunkSectionLayer slimefunhelper$makeFluidLayerTranslucent(ChunkSectionLayer original) {
+    //$$     int alpha = slimefunhelper$xrayAlpha.get();
+    //$$     return alpha > 0 && alpha < 255 ? ChunkSectionLayer.TRANSLUCENT : original;
+    //$$ }
+    //#else
     @WrapOperation(
             method = "tesselate",
             at =
@@ -90,7 +107,24 @@ public abstract class FluidRendererXrayMixin {
                 ? original.call(output, ChunkSectionLayer.TRANSLUCENT)
                 : original.call(output, layer);
     }
+    //#endif
 
+    //#if MC >= 260400
+    //$$ @ModifyArg(
+    //$$         method = "addFace",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/renderer/block/FluidRenderer$Output;put(Lnet/minecraft/client/renderer/chunk/ChunkSectionLayer;FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;III)V"),
+    //$$         index = 5)
+    //$$ private int slimefunhelper$xrayQuadColor(int original) {
+    //$$     int alpha = slimefunhelper$xrayAlpha.get();
+    //$$     // Output.put 的 tintColor（index 5）是 ARGB 颜色，alpha 在最高 8 位；
+    //$$     // 其余位是流体染色，不能动。
+    //$$     return alpha > 0 && alpha < 255 ? (original & 0x00FFFFFF) | (alpha << 24) : original;
+    //$$ }
+    //#else
     @ModifyArg(
             method = "vertex",
             at =
@@ -105,6 +139,7 @@ public abstract class FluidRendererXrayMixin {
         // 其余位是流体染色，不能动。
         return alpha > 0 && alpha < 255 ? (original & 0x00FFFFFF) | (alpha << 24) : original;
     }
+    //#endif
 
     @ModifyReturnValue(method = "shouldRenderFace", at = @At("RETURN"))
     private static boolean slimefunhelper$showFluidSides(

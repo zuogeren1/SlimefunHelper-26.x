@@ -25,6 +25,9 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
+//#if MC >= 260400
+//$$ import net.minecraft.world.item.component.TypedEntityData;
+//#endif
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -172,7 +175,11 @@ public class RegistryUtils {
             map = HashBiMap.create();
             for (Item item : BuiltInRegistries.ITEM) {
                 if (item instanceof SpawnEggItem egg) {
+                    //#if MC >= 260400
+                    //$$ map.put(item, TypedEntityData.getType(new ItemStack(item)));
+                    //#else
                     map.put(item, egg.getType(new ItemStack(item)));
+                    //#endif
                 }
             }
             ITEM2SPAWN_ENTITY = map;

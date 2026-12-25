@@ -21,7 +21,7 @@ public abstract class EnchantmentLevelFixMixin {
                             target = "Lit/unimi/dsi/fastutil/objects/Object2IntMap$Entry;getIntValue()I",
                             remap = false))
     public int init(Object2IntMap.Entry instance, Operation<Integer> original) {
-        return Mth.clamp(instance.getIntValue(), 0, 255);
+        return Math.clamp(instance.getIntValue(), 0, 255);
     }
 
     @ModifyArg(

@@ -10,6 +10,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.narration.NarrationTrigger;
+//#endif
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -182,10 +185,17 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
     @Override
     public void updateNarration(NarrationElementOutput builder) {}
 
+//#if MC >= 260400
+//$$ @Override
+//$$ public NarrationPriority narrationPriority(NarrationTrigger narrationTrigger) {
+//$$     return this.isFocused() ? NarratableEntry.NarrationPriority.FOCUSED : NarratableEntry.NarrationPriority.NONE;
+//$$ }
+//#else
     @Override
     public NarrationPriority narrationPriority() {
         return this.isFocused() ? NarratableEntry.NarrationPriority.FOCUSED : NarratableEntry.NarrationPriority.NONE;
     }
+//#endif
     // implement our shit interface for dragging
     @Override
     public void releaseDrag(Screen screen, double mouseX, double mouseY) {

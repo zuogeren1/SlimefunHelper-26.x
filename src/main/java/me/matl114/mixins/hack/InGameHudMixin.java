@@ -43,11 +43,24 @@ public abstract class InGameHudMixin {
     @Unique
     private boolean tmpValue2;
 
+    // 26.4.1 的玩家列表提取移到 PlayerTabOverlay.extractRenderState，Hud 只剩调用点，因此在调用前翻转状态。
+    //#if MC >= 260400
+    //$$ @Inject(
+    //$$         method = "extractRenderState",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+    //$$                         shift = At.Shift.BEFORE))
+    //$$ private void rejectWurstHud(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //#else
     @Inject(
             at = @At("HEAD"),
             method =
                     "extractTabList(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V")
     private void rejectWurstHud(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+    //#endif
         if (RenderExtra.INSTANCE.noWurstHud.get()) {
             this.tmpValue3 = true;
 //#if MC >= 260200
@@ -69,6 +82,18 @@ public abstract class InGameHudMixin {
         }
     }
 
+    // 26.4.1 的 getScoreboard 调用随玩家列表提取移进 PlayerTabOverlay.extractRenderState，Hud 侧只能在调用该提取前后恢复状态。
+    //#if MC >= 260400
+    //$$ @Inject(
+    //$$         method = "extractRenderState",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+    //$$                         shift = At.Shift.AFTER))
+    //$$ private void resetHudData(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //#else
     @Inject(
             method = "extractTabList",
             at =
@@ -78,6 +103,7 @@ public abstract class InGameHudMixin {
                                     "Lnet/minecraft/client/multiplayer/ClientLevel;getScoreboard()Lnet/minecraft/world/scores/Scoreboard;",
                             shift = At.Shift.AFTER))
     private void resetHudData(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+    //#endif
         if (tmpValue3) {
             tmpValue3 = false;
 //#if MC >= 260200

@@ -6,6 +6,9 @@ import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.narration.NarratableEntry;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.narration.NarrationTrigger;
+//#endif
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -66,7 +69,12 @@ public class ContentDelegateWidget<W extends GuiEventListener & Renderable & Nar
             } else {
                 var drawContext = context.pushMatrix();
                 try {
+//#if MC >= 260400
+//$$                     // 26.4 的提取器自带鼠标坐标，委托对象按提取器状态判定悬停
+//$$                     this.getDelegate().extractRenderState(drawContext);
+//#else
                     this.getDelegate().extractRenderState(drawContext, translatedMouseX, translatedMouseY, delta);
+//#endif
                 } finally {
                     context.popMatrix();
                 }
@@ -215,16 +223,28 @@ public class ContentDelegateWidget<W extends GuiEventListener & Renderable & Nar
         if (this.getDelegate() instanceof DrawableWidget drawable) {
             return drawable.onKeyPressed(keyCode, scanCode, modifiers);
         } else
+//#if MC >= 260400
+//$$             // 回调签名不携带 repeat，合成事件以非重复事件转发
+//$$             return this.getDelegate() != null
+//$$                     && this.getDelegate().keyPressed(new KeyEvent(keyCode, scanCode, modifiers, false));
+//#else
             return this.getDelegate() != null
                     && this.getDelegate().keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
+//#endif
     }
 
     public boolean onKeyReleased(int keyCode, int scanCode, int modifiers) {
         if (this.getDelegate() instanceof DrawableWidget drawable) {
             return drawable.onKeyReleased(keyCode, scanCode, modifiers);
         } else
+//#if MC >= 260400
+//$$             // 回调签名不携带 repeat，合成事件以非重复事件转发
+//$$             return this.getDelegate() != null
+//$$                     && this.getDelegate().keyReleased(new KeyEvent(keyCode, scanCode, modifiers, false));
+//#else
             return this.getDelegate() != null
                     && this.getDelegate().keyReleased(new KeyEvent(keyCode, scanCode, modifiers));
+//#endif
     }
 
     @Override
@@ -251,11 +271,20 @@ public class ContentDelegateWidget<W extends GuiEventListener & Renderable & Nar
         if (this.getDelegate() != null) this.getDelegate().setFocused(focused);
     }
 
+//#if MC >= 260400
+//$$     @Override
+//$$     public NarrationPriority narrationPriority(NarrationTrigger narrationTrigger) {
+//$$         return this.getDelegate() == null
+//$$                 ? NarrationPriority.NONE
+//$$                 : this.getDelegate().narrationPriority(narrationTrigger);
+//$$     }
+//#else
     public NarrationPriority narrationPriority() {
         return this.getDelegate() == null
                 ? NarrationPriority.NONE
                 : this.getDelegate().narrationPriority();
     }
+//#endif
 
     @Override
     public boolean isDragging() {

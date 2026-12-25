@@ -63,8 +63,8 @@ public abstract class GuiScreenEvents implements GuiScreenAccess {
     }
 
     /**
-     * 在 {@code this.screen = screen} 赋值之后触发（Gui.setScreen 中对该字段的第 3 次访问），
-     * 此时 {@code this.screen} 已是新屏幕、但尚未 {@code added()/init()}。
+     * 在 {@code this.screen = screen} 赋值之后触发，此时 {@code this.screen} 已是新屏幕、但尚未 {@code added()/init()}。
+     * Mixin 的 FIELD ordinal 按字节码中对该字段的读写访问顺序从 0 计数；各版本赋值前的读取次数不同，见下方分支。
      */
     @Inject(
             method = "setScreen",
@@ -76,12 +76,17 @@ public abstract class GuiScreenEvents implements GuiScreenAccess {
                             //#else
                             //$$ target = "Lnet/minecraft/client/Minecraft;screen:Lnet/minecraft/client/gui/screens/Screen;",
                             //#endif
+                            //#if MC >= 260400
+                            //$$ // 26.4.1 的 setScreen 只在入口读一次 this.screen，putfield 写入是第 2 次访问（0 基 ordinal = 1）
+                            //$$ ordinal = 1,
+                            //#else
                             //#if MC >= 260300
                             //$$ // 26.3 的 setScreen 在赋值前还读了三次 this.screen（clearFocus/removed），
                             //$$ // 写入是第 4 次访问，所以这里要 ordinal = 3 才是「赋值之后」。
                             //$$ ordinal = 3,
                             //#else
                             ordinal = 2,
+                            //#endif
                             //#endif
                             shift = At.Shift.AFTER),
             cancellable = true)

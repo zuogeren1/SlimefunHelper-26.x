@@ -47,7 +47,11 @@ public enum TooltipHideFlagImpl implements VHideFlag {
         var component = ItemStackUtils.getInPatch(stack, TOOLTIP_DISPLAY);
         if (component == null) component = TooltipDisplay.DEFAULT;
         if (this.type == null) {
+            //#if MC >= 260400
+            //$$ component = new TooltipDisplay(component.splitLines(), hide, component.hiddenComponents());
+            //#else
             component = new TooltipDisplay(hide, component.hiddenComponents());
+            //#endif
         } else {
             component = component.withHidden(this.type, hide);
         }

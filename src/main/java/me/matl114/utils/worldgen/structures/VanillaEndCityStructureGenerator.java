@@ -45,14 +45,16 @@ final class VanillaEndCityStructureGenerator {
         Holder<NoiseGeneratorSettings> settings = registries
                 .lookupOrThrow(Registries.NOISE_SETTINGS)
                 .getOrThrow(NoiseGeneratorSettings.END);
+        NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(biomeSource, settings);
+        LevelHeightAccessor heightLimit = LevelHeightAccessor.create(-64, 384);
         RandomState randomState =
-                //#if MC >= 260300
+                //#if MC >= 260400
+                //$$ RandomState.createForGenerator(registries.lookupOrThrow(Registries.NOISE), seed, generator, heightLimit);
+                //#elseif MC >= 260300
                 //$$ RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, settings.value());
                 //#else
                 RandomState.create(settings.value(), registries.lookupOrThrow(Registries.NOISE), seed);
                 //#endif
-        NoiseBasedChunkGenerator generator = new NoiseBasedChunkGenerator(biomeSource, settings);
-        LevelHeightAccessor heightLimit = LevelHeightAccessor.create(-64, 384);
         ChunkPos chunk = new ChunkPos(Math.toIntExact(candidate.chunkX()), Math.toIntExact(candidate.chunkZ()));
         StructureStart start = structure.generate(
                 structureHolder,
@@ -67,7 +69,9 @@ final class VanillaEndCityStructureGenerator {
                 DefaultStructureTemplateResources.templates(),
                 seed,
                 chunk,
+                //#if MC < 260400
                 0,
+                //#endif
                 heightLimit,
                 biome -> BiomeValidity.contains(structure.biomes(), biome));
         if (start == null || start.getPieces().isEmpty()) {

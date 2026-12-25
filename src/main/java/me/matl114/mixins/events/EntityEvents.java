@@ -61,9 +61,14 @@ public abstract class EntityEvents<T extends Entity> implements EntityAccess<T> 
     @Shadow
     protected abstract boolean getSharedFlag(int index);
 
+    //#if MC >= 260400
+    //$$ @Shadow
+    //$$ protected abstract void checkFallDamage(boolean onGround, BlockState state, BlockPos landedPosition);
+    //#else
     @Shadow
     protected abstract void checkFallDamage(
             double heightDifference, boolean onGround, BlockState state, BlockPos landedPosition);
+    //#endif
 
     @Shadow
     public abstract InteractionResult interact(Player player, InteractionHand hand, Vec3 location);

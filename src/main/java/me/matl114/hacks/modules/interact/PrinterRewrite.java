@@ -297,7 +297,11 @@ public class PrinterRewrite extends BaseModule {
                                 && clientState != state
                                 && ((clientState.isAir()
                                                 && (state.liquid()
+                                                        //#if MC >= 260400
+                                                        //$$ || state.getFluidState().isSourceOfType(Fluids.WATER)))
+                                                        //#else
                                                         || state.getFluidState().getType() == Fluids.WATER))
+                                                        //#endif
                                         || (clientState.getBlock() == state.getBlock()
                                                 && clientState.getFluidState() != state.getFluidState()))
                                 && !desyncWaitBlocks.contains(checkPos)
@@ -306,11 +310,21 @@ public class PrinterRewrite extends BaseModule {
                             FluidState fluidState = clientState.getFluidState();
                             FluidState targetState = state.getFluidState();
                             // place only source to empty state
-                            if ((fluidState.getType() == Fluids.EMPTY
-                                            || fluidState.getType() == Fluids.FLOWING_WATER
-                                            || fluidState.getType() == Fluids.FLOWING_LAVA)
-                                    && (targetState.getType() == Fluids.LAVA
-                                            || targetState.getType() == Fluids.WATER)) {
+                            //#if MC >= 260400
+                            //$$ // 26.4.1 的源/流动由 FluidState 的 SOURCE 属性区分，Fluids.WATER/LAVA 同时涵盖源与流动状态。
+                            //$$ boolean fluidReplaceable = fluidState.getType() == Fluids.EMPTY
+                            //$$         || ((fluidState.getType() == Fluids.WATER || fluidState.getType() == Fluids.LAVA)
+                            //$$                 && !fluidState.isSource());
+                            //$$ boolean targetIsSource = targetState.isSourceOfType(Fluids.WATER)
+                            //$$         || targetState.isSourceOfType(Fluids.LAVA);
+                            //#else
+                            boolean fluidReplaceable = fluidState.getType() == Fluids.EMPTY
+                                    || fluidState.getType() == Fluids.FLOWING_WATER
+                                    || fluidState.getType() == Fluids.FLOWING_LAVA;
+                            boolean targetIsSource = targetState.getType() == Fluids.LAVA
+                                    || targetState.getType() == Fluids.WATER;
+                            //#endif
+                            if (fluidReplaceable && targetIsSource) {
                                 if (doLiquidPlace(checkPos, state)) {
                                     placeCount += 1;
                                     if (placeCount >= multiply) {
@@ -481,10 +495,17 @@ public class PrinterRewrite extends BaseModule {
 
     public boolean doLiquidPlace(BlockPos pos, BlockState targetState) {
         FluidState fluidState = targetState.getFluidState();
+        //#if MC >= 260400
+        //$$ boolean isSourceWater = fluidState.isSourceOfType(Fluids.WATER);
+        //$$ boolean isSourceLava = fluidState.isSourceOfType(Fluids.LAVA);
+        //#else
+        boolean isSourceWater = fluidState.getType() == Fluids.WATER;
+        boolean isSourceLava = fluidState.getType() == Fluids.LAVA;
+        //#endif
         // fill source
         BlockState clientState = mc.level.getBlockState(pos);
         if (useIce.get()
-                && fluidState.getType() == Fluids.WATER
+                && isSourceWater
                 && (clientState.isAir() || clientState.liquid() || clientState.canBeReplaced())) {
             var actionManager = SequencedActionManager.INSTANCE;
             int previousSequence = actionManager.lastBlockPlace == null ? -1 : actionManager.lastBlockPlace.index();
@@ -503,11 +524,11 @@ public class PrinterRewrite extends BaseModule {
                 return true;
             }
         }
-        if (fluidState.getType() == Fluids.WATER || fluidState.getType() == Fluids.LAVA) {
+        if (isSourceWater || isSourceLava) {
             int item = supplyLiquid(fluidState.getType());
             if (item == -1) {
                 putCanNotPlace(pos);
-                if (fluidState.getType() == Fluids.WATER) {
+                if (isSourceWater) {
                     drainWater = true;
                 }
                 return false;

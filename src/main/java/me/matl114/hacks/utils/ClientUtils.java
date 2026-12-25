@@ -34,14 +34,35 @@ public class ClientUtils {
     }
 
     public static List<String> getServerCommands() {
+        //#if MC >= 260400
+        //$$ // 26.4.1 has no public root getter; an empty parse still returns the SuggestionBox tree's root node.
+        //$$ var root = mc.getConnection()
+        //$$         .commandSuggestions()
+        //$$         .parse("", mc.getConnection().getSuggestionsProvider())
+        //$$         .parseResults()
+        //$$         .getContext()
+        //$$         .getRootNode();
+        //$$ return root.getChildren().stream().map(node -> node.getName()).toList();
+        //#else
         return mc.getConnection().getCommands().getRoot().getChildren().stream()
                 .map(CommandNode::getName)
                 .toList();
+        //#endif
     }
 
     public static CompletableFuture<List<String>> getServerCommandTabResult(String command) {
         StringReader ojReader = new StringReader(command);
         ojReader.skip();
+        //#if MC >= 260400
+        //$$ // SuggestionBox.parse binds the parse context required by the serializable argument wrappers.
+        //$$ var result = mc.getConnection()
+        //$$         .commandSuggestions()
+        //$$         .parse(ojReader, mc.getConnection().getSuggestionsProvider());
+        //$$ return result.computeSuggestions().thenApply(suggestions -> suggestions.getList().stream()
+        //$$         .map(Suggestion::getText)
+        //$$         .sorted()
+        //$$         .toList());
+        //#else
         var dispatcher = mc.getConnection().getCommands();
         var parseResult = dispatcher.parse(ojReader, mc.getConnection().getSuggestionsProvider());
         return mc.getConnection()
@@ -53,6 +74,7 @@ public class ClientUtils {
                             .sorted()
                             .toList();
                 }));
+        //#endif
     }
 
     // ==================== 版本差异封装 ====================

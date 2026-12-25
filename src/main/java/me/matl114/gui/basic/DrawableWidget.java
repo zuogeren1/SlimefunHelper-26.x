@@ -13,6 +13,9 @@ import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.narration.NarrationTrigger;
+//#endif
 import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
@@ -133,12 +136,22 @@ public abstract class DrawableWidget
      * @param mouseY
      * @param delta
      */
+//#if MC >= 260400
+//$$     // 26.4 的提取阶段只传入提取器，鼠标坐标与部分刻从提取器读取
+//$$     @Override
+//$$     public final void extractRenderState(GuiGraphicsExtractor context) {
+//$$         VDrawContext vd = VDrawContext.of(context);
+//$$         render0(vd, context.mouseX(), context.mouseY(), context.partialTicks(), false);
+//$$         vd.tryDraw();
+//$$     }
+//#else
     @Override
     public final void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         VDrawContext vd = VDrawContext.of(context);
         render0(vd, mouseX, mouseY, delta, false);
         vd.tryDraw();
     }
+//#endif
 
     public boolean canSelect() {
         return renderHandler != null && renderHandler.canBeSelected(this);
@@ -346,11 +359,20 @@ public abstract class DrawableWidget
 
     public final void visitWidgets(Consumer<AbstractWidget> consumer) {}
 
+//#if MC >= 260400
+//$$     @Override
+//$$     public NarratableEntry.NarrationPriority narrationPriority(NarrationTrigger narrationTrigger) {
+//$$         return this.currentMouseHighlighting
+//$$                 ? NarratableEntry.NarrationPriority.HOVERED
+//$$                 : NarratableEntry.NarrationPriority.NONE;
+//$$     }
+//#else
     public NarratableEntry.NarrationPriority narrationPriority() {
         return this.currentMouseHighlighting
                 ? NarratableEntry.NarrationPriority.HOVERED
                 : NarratableEntry.NarrationPriority.NONE;
     }
+//#endif
 
     public final void updateNarration(NarrationElementOutput builder) {}
 

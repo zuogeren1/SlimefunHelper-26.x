@@ -45,7 +45,11 @@ public class SlidingInputElement<T> extends TextFieldElement {
         try {
             T current = this.value.get();
             Double currentPercentage = this.sliderFactory.get(current);
+            //#if MC >= 260400
+            //$$ return Math.clamp(currentPercentage == null ? 0.0 : currentPercentage, 0.0, 1.0);
+            //#else
             return Mth.clamp(currentPercentage == null ? 0.0 : currentPercentage, 0.0, 1.0);
+            //#endif
         } catch (Throwable ignored) {
             return 0.0;
         }
@@ -58,7 +62,11 @@ public class SlidingInputElement<T> extends TextFieldElement {
         syncWidgetState(element);
         double localX = translateMouseX(element, mouseX);
         double trackWidth = Math.max(1.0, element.getTextureWidth() - 2.0);
+        //#if MC >= 260400
+        //$$ double selected = Math.clamp((localX - 1.0) / trackWidth, 0.0, 1.0);
+        //#else
         double selected = Mth.clamp((localX - 1.0) / trackWidth, 0.0, 1.0);
+        //#endif
         try {
             T next = this.sliderFactory.create(selected);
             this.value.accept(next);
@@ -71,7 +79,11 @@ public class SlidingInputElement<T> extends TextFieldElement {
     @Override
     protected void renderInputBackgroundOverlay(DrawableWidget element, VDrawContext context, int mouseX, int mouseY) {
         int trackWidth = Math.max(0, element.getTextureWidth() - 2);
+        //#if MC >= 260400
+        //$$ int progress = Math.clamp(Mth.floor(trackWidth * getPercentage()) + 2, 0, trackWidth);
+        //#else
         int progress = Mth.clamp(Mth.floor(trackWidth * getPercentage()) + 2, 0, trackWidth);
+        //#endif
         if (progress > 0) {
             context.fill(
                     1, 1, 1 + progress, Math.max(1, element.getTextureHeight() - 1), this.sliderColor.getColorInt());

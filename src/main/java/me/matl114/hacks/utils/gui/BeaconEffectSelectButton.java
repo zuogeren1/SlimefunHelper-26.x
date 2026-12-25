@@ -9,7 +9,11 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.InputWithModifiers;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#else
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -65,15 +69,27 @@ public class BeaconEffectSelectButton extends AbstractButton {
     }
 
     @Override
+    //#if MC >= 260400
+    //$$ protected void extractContents(GuiGraphicsExtractor context) {
+    //#else
     protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+    //#endif
         Identifier identifier;
+        //#if MC >= 260400
+        //$$ if (this.isHighlighted()) {
+        //#else
         if (this.isHoveredOrFocused()) {
+        //#endif
             identifier = BUTTON_HIGHLIGHTED_TEXTURE;
         } else {
             identifier = BUTTON_TEXTURE;
         }
 
+        //#if MC >= 260400
+        //$$ context.blitSprite(GuiPipeline.TEXTURED, identifier, this.getX(), this.getY(), this.width, this.height);
+        //#else
         context.blitSprite(RenderPipelines.GUI_TEXTURED, identifier, this.getX(), this.getY(), this.width, this.height);
+        //#endif
         this.renderExtra(context);
     }
 
@@ -81,10 +97,19 @@ public class BeaconEffectSelectButton extends AbstractButton {
 
     protected void renderExtra(GuiGraphicsExtractor context) {
         if (this.currentSprite != null) {
+            //#if MC >= 260400
+            //$$ context.blitSprite(
+            //$$         GuiPipeline.TEXTURED, this.currentSprite, this.getX() + 2, this.getY() + 2, 18, 18);
+            //#else
             context.blitSprite(
                     RenderPipelines.GUI_TEXTURED, this.currentSprite, this.getX() + 2, this.getY() + 2, 18, 18);
+            //#endif
         } else {
+            //#if MC >= 260400
+            //$$ context.blitSprite(GuiPipeline.TEXTURED, NO_PATH, this.getX() + 2, this.getY() + 2, 18, 18);
+            //#else
             context.blitSprite(RenderPipelines.GUI_TEXTURED, NO_PATH, this.getX() + 2, this.getY() + 2, 18, 18);
+            //#endif
         }
     }
 

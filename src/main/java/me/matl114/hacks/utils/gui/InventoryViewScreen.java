@@ -63,9 +63,22 @@ public class InventoryViewScreen extends GenericBackGroundScreen {
         return this;
     }
 
+    private static Slot createSlot(Container inventory, int index) {
+        //#if MC >= 260400
+        //$$ if (inventory instanceof Inventory) {
+        //$$     if (index < Inventory.getSelectionSize()) return new Slot(inventory, index, 0, 0, Slot.Section.HOTBAR);
+        //$$     if (index < Inventory.INVENTORY_SIZE) return new Slot(inventory, index, 0, 0, Slot.Section.INVENTORY);
+        //$$     return new Slot(inventory, index, 0, 0, Slot.Section.EQUIPMENT);
+        //$$ }
+        //$$ return new Slot(inventory, index, 0, 0, Slot.Section.CONTAINER);
+        //#else
+        return new Slot(inventory, index, 0, 0);
+        //#endif
+    }
+
     private static List<Slot> streamInventoryToSlot(Container inventory, int size) {
         return IntStream.range(0, size)
-                .mapToObj((i) -> new Slot(inventory, i, 0, 0))
+                .mapToObj((i) -> createSlot(inventory, i))
                 .toList();
     }
 

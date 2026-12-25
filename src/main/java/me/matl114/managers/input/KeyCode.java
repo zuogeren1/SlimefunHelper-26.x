@@ -172,6 +172,17 @@ public class KeyCode {
         //#endif
     }
 
+    //#if MC >= 260400
+    //$$ /**
+    //$$  * MouseHandler 只保留最后按下的那个键，多键同按时读不到其余键；SDL 的按键位图按 1 基键号排列，
+    //$$  * 第 n 号键对应第 n-1 位（1=左 2=中 3=右 4..8=侧键），可直接反映当前所有按住的鼠标键。
+    //$$  */
+    //$$ public static boolean isMouseButtonDown(int button) {
+    //$$     return button >= 1
+    //$$             && button <= 32
+    //$$             && (org.lwjgl.sdl.SDLMouse.SDL_GetMouseState(null, null) & (1 << (button - 1))) != 0;
+    //$$ }
+    //#else
     /**
      * 两版都没有轮询任意鼠标键的公开接口：1~3 号键读 MouseHandler 记的三个标准键状态，
      * 其余键只能用 MouseHandler 记录的“当前按下的那个键”兜底（同时按多个键时只认最后一个）。
@@ -190,6 +201,7 @@ public class KeyCode {
         MouseButtonInfo active = mouse.activeButton;
         return active != null && active.button() == button;
     }
+    //#endif
 
     /**
      * KeyEvent 的第二个数字字段：26.2 是扫描码，26.3 是键码。

@@ -232,11 +232,22 @@ public class CustomResources extends BaseModule {
 
             Sound assetSound = new AssetSound(resourceId, streamed);
             this.sound = assetSound;
+            //#if MC >= 260400
+            //$$ this.soundSet = new WeighedSoundEvents(null);
+            //#else
             this.soundSet = new WeighedSoundEvents(resourceId, null);
+            //#endif
             this.soundSet.addSound(assetSound);
         }
 
-        //#if MC >= 260300
+        //#if MC >= 260400
+        //$$ @Override
+        //$$ public boolean resolveAndSelectSound(SoundManager soundManager) {
+        //$$     this.soundEvent = soundSet;
+        //$$     this.sound = soundSet.getSound(random);
+        //$$     return true;
+        //$$ }
+        //#elseif MC >= 260300
         //$$ @Override
         //$$ public WeighedSoundEvents getOrResolve(SoundManager soundManager) {
         //$$     this.soundEvent = soundSet;

@@ -124,8 +124,13 @@ public class Velocity extends BaseModule {
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundBlockUpdatePacket.class),
                 this::onBlockUpdate);
+        //#if MC >= 260400
+        //$$ registerListener(
+        //$$         Listener.getPacketPreHandlePoint().getChannel(ClientboundAddEntityMotionPacket.class), this::onExplosionMotionPre);
+        //#else
         registerListener(
                 Listener.getPacketPreHandlePoint().getChannel(ClientboundExplodePacket.class), this::onExplosionPre);
+        //#endif
         registerListener(Listener.getPlayerFluidVelocityPoint(), this::onElytraLiquidPush);
     }
 
@@ -163,6 +168,17 @@ public class Velocity extends BaseModule {
         // Debug.chat("Cancel vc", lastCancelledVelocity.length());
     }
 
+    //#if MC >= 260400
+    //$$ public void onExplosionMotionPre(Event<ClientboundAddEntityMotionPacket> eventExplosion) {
+    //$$     // 26.4.1 的 Explode 包不再携带 playerKnockback，爆炸击退由服务端单独发 AddEntityMotion 包。
+    //$$     if (enable.get()
+    //$$             && explosions.get()
+    //$$             && mc.player != null
+    //$$             && eventExplosion.context.id() == mc.player.getId()) {
+    //$$         canCancel += 1;
+    //$$     }
+    //$$ }
+    //#else
     public void onExplosionPre(Event<ClientboundExplodePacket> eventExplosion) {
         if (enable.get()
                 && explosions.get()
@@ -171,6 +187,7 @@ public class Velocity extends BaseModule {
             canCancel += 1;
         }
     }
+    //#endif
 
     public void onVelocity(Event<Vec3> event) {
         if (checkNull()) return;

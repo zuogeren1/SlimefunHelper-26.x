@@ -119,7 +119,7 @@ public class SlimefunDispensorSuggestBookWidget extends SubScreenWidget {
 
     public void setPage(int p) {
         int oldPage = this.page;
-        this.page = Mth.clamp(p, 1, maxPage);
+        this.page = Math.clamp(p, 1, maxPage);
         if (this.page != oldPage) {
             resetPage();
         }
@@ -351,7 +351,7 @@ public class SlimefunDispensorSuggestBookWidget extends SubScreenWidget {
         if (filterItems != null && !filterItems.isEmpty()) {
             int size = filterItems.size();
             maxPage = (size - 1) / maxElementInPage + 1;
-            this.page = Mth.clamp(this.page, 1, maxPage);
+            this.page = Math.clamp(this.page, 1, maxPage);
             int startIndex = (this.page - 1) * maxElementInPage;
             for (int i = startIndex; i < startIndex + maxElementInPage; ++i) {
                 if (i < size) {

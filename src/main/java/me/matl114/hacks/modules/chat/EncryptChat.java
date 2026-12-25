@@ -320,7 +320,11 @@ public class EncryptChat extends BaseModule {
         MutableInt counter = new MutableInt(0);
         ChatUtils.TextBuilder builder = ChatUtils.builder();
         builder.withStyle(Style.EMPTY);
+        //#if MC >= 260400
+        //$$ origin.visitUnbounded(
+        //#else
         origin.visit(
+        //#endif
                 ((style, asString) -> {
                     int len = asString.length();
                     if (counter.intValue() + len > result.start()) {

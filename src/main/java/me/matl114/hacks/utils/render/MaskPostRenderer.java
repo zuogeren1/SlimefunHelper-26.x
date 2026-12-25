@@ -3,6 +3,10 @@ package me.matl114.hacks.utils.render;
 //#if MC >= 260300
 //$$ import com.mojang.renderpearl.api.pipeline.BlendFunction;
 //$$ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+//#endif
+//#if MC >= 260400
+//$$ import com.mojang.blaze3d.pipeline.RenderPipeline;
+//#elseif MC >= 260300
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 //#else
 import com.mojang.blaze3d.pipeline.BlendFunction;
@@ -18,7 +22,10 @@ import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.systems.RenderPass;
 //#endif
 import com.mojang.blaze3d.systems.RenderSystem;
+//#if MC >= 260400
+//#else
 import com.mojang.blaze3d.systems.ScissorState;
+//#endif
 //#if MC >= 260300
 //$$ import com.mojang.renderpearl.api.textures.FilterMode;
 //#else
@@ -37,7 +44,13 @@ import me.matl114.events.RenderListener;
 import me.matl114.utils.Debug;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+//#if MC >= 260400
+//$$ import net.minecraft.client.renderer.RenderPassLayouts;
+//#endif
+//#if MC >= 260400
+//#else
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 //#if MC >= 260300
 //#else
 import net.minecraft.client.renderer.rendertype.OutputTarget;
@@ -190,10 +203,14 @@ public final class MaskPostRenderer {
 //$$        RenderSystem.getDevice().createCommandEncoder().clearColorTexture(target.getColorTexture(), 0);
 //#endif
 
-        // GUI 的裁剪框可能还开着；掩膜要盖住整个屏幕，先把全局 scissor 关掉、画完再恢复
+        // GUI 的裁剪框可能还开着；掩膜要盖住整个屏幕，先把全局 scissor 关掉、画完再恢复。
+        // 26.4 的裁剪状态归 RenderPass 所有，新建的 pass 默认覆盖整张目标，无需保存/恢复。
+//#if MC >= 260400
+//#else
         ScissorState scissor = RenderSystem.getScissorStateForRenderTypeDraws();
         boolean scissorWasEnabled = scissor.enabled();
         RenderSystem.disableScissorForRenderTypeDraws();
+//#endif
 
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         RenderSystem.backupProjectionMatrix();
@@ -205,10 +222,13 @@ public final class MaskPostRenderer {
         } finally {
             modelView.popMatrix();
             RenderSystem.restoreProjectionMatrix();
+//#if MC >= 260400
+//#else
             if (scissorWasEnabled) {
                 RenderSystem.enableScissorForRenderTypeDraws(
                         scissor.x(), scissor.y(), scissor.width(), scissor.height());
             }
+//#endif
         }
 
         if (ARGB.alpha(pending.faceColor()) > 0) composite(FACE, pending.faceColor());
@@ -234,7 +254,11 @@ public final class MaskPostRenderer {
     private static RenderType layer(Identifier texture) {
         return LAYERS.computeIfAbsent(texture, id -> RenderType.create(
                 "slimefunhelper:model_mask/" + id,
+//#if MC >= 260400
+//$$                RenderSetup.nonOitBuilder(CAPTURE)
+//#else
                 RenderSetup.builder(CAPTURE)
+//#endif
                         .withTexture("Sampler0", id)
                         //#if MC >= 260300
                         //#else
@@ -248,6 +272,21 @@ public final class MaskPostRenderer {
     private static RenderTarget outputTarget() {
         return target;
     }
+//#endif
+
+//#if MC >= 260400
+//$$    /** 掩膜目标只有一张 RGBA8 颜色附件，与 COLOR_ONLY 布局匹配。 */
+//$$    private static RenderPass createMaskPass() {
+//$$        return RenderSystem.getDevice()
+//$$                .createCommandEncoder()
+//$$                .createRenderPass(() -> "Model mask", RenderPassLayouts.COLOR_ONLY, target.getColorTextureView());
+//$$    }
+//#elseif MC >= 260300
+//$$    private static RenderPass createMaskPass() {
+//$$        return RenderSystem.getDevice()
+//$$                .createCommandEncoder()
+//$$                .createRenderPass(() -> "Model mask", target.getColorTextureView(), Optional.empty());
+//$$    }
 //#endif
 
 //#if MC >= 260300
@@ -280,9 +319,7 @@ public final class MaskPostRenderer {
 //$$            prepared.put(texture, layer(texture).prepare());
 //$$        }
 //$$        // 输出目标只在这一张 pass 上声明：同一个掩膜、同一批 draw，逐层各开一张 pass 会把开销翻倍
-//$$        try (RenderPass pass = RenderSystem.getDevice()
-//$$                .createCommandEncoder()
-//$$                .createRenderPass(() -> "Model mask", target.getColorTextureView(), Optional.empty())) {
+//$$        try (RenderPass pass = createMaskPass()) {
 //$$            for (Map.Entry<Identifier, StagedVertexBuffer.Draw> entry : draws.entrySet()) {
 //$$                StagedVertexBuffer.ExecuteInfo info = captureBuffer.getExecuteInfo(entry.getValue());
 //$$                if (info == null) continue;
@@ -376,7 +413,9 @@ public final class MaskPostRenderer {
                         new Matrix4f());
 
         try (RenderPass pass = createCompositePass(mainTarget)) {
-            //#if MC >= 260300
+            //#if MC >= 260400
+            //$$            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
+            //#elseif MC >= 260300
             //$$            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
             //#else
             pass.setPipeline(pipeline);
@@ -398,15 +437,24 @@ public final class MaskPostRenderer {
         }
     }
 
-//#if MC >= 260200
+//#if MC >= 260400
+//$$    private static RenderPass createCompositePass(RenderTarget mainTarget) {
+//$$        return RenderSystem.getDevice()
+//$$                .createCommandEncoder()
+//$$                .createRenderPass(
+//$$                        () -> "ESP model mask", RenderPassLayouts.COLOR_ONLY, mainTarget.getColorTextureView());
+//$$    }
+//#elseif MC >= 260200
     private static RenderPass createCompositePass(RenderTarget mainTarget) {
         return RenderSystem.getDevice()
                 .createCommandEncoder()
                 .createRenderPass(() -> "ESP model mask", mainTarget.getColorTextureView(), Optional.empty());
     }
+//#endif
 
+//#if MC >= 260200
     private static void drawFullscreen(RenderPass pass) {
-        // screenquad 顶点着色器按 gl_VertexID 生成三角形，不需要顶点缓冲
+        // 全屏三角形由顶点着色器按顶点序号生成，不需要顶点缓冲
         pass.draw(3, 1, 0, 0);
     }
 
@@ -451,11 +499,34 @@ public final class MaskPostRenderer {
 //$$                .withPrimitiveTopology(PrimitiveTopology.QUADS)
 //$$                .withCull(false)
 //$$                .withDepthStencilState(Optional.empty())
-//$$                // 26.3 的 pipeline 不再默认补一个颜色目标；掩膜目标是单色 RGBA8，必须显式声明
+//$$                // 26.3 起的管线不再默认补一个颜色目标；掩膜目标是单色 RGBA8，必须显式声明
 //$$                .withColorTargetState(ColorTargetState.DEFAULT)
 //$$                .build();
 //$$    }
-//$$
+//#endif
+
+//#if MC >= 260400
+//$$    /**
+//$$     * 合成管线：全屏三角形 + 单张输入贴图。
+//$$     *
+//$$     * <p>26.4 起没有可继承拓扑与绑组的 POST_PROCESSING_SNIPPET，所有状态都要显式声明。
+//$$     * 顶点着色器是 {@code core/screentriangle}（输出 {@code texCoord}），片段着色器只引用
+//$$     * DynamicTransforms 的 ColorModulator 与 InSampler；Globals/Projection 未在着色器中声明，无需绑定。
+//$$     * 混合用 TRANSLUCENT，掩膜没有覆盖到的像素在片元里 discard，不受混合影响。
+//$$     */
+//$$    private static RenderPipeline buildCompositePipeline(String path, String fragment) {
+//$$        return RenderPipeline.builder()
+//$$                .withLocation(Identifier.tryParse("slimefunhelper:" + path))
+//$$                .withVertexShader("core/screentriangle")
+//$$                .withFragmentShader(Identifier.tryParse("slimefunhelper:" + fragment))
+//$$                .withShaderDefine("SLF_SHADER_263")
+//$$                .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+//$$                .withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
+//$$                .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+//$$                .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+//$$                .build();
+//$$    }
+//#elseif MC >= 260300
 //$$    /**
 //$$     * 合成管线：全屏三角形 + 单张输入贴图。
 //$$     *

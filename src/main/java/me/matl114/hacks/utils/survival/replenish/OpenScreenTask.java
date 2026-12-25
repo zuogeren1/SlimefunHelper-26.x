@@ -12,6 +12,9 @@ import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.utils.interact.ContainerPlaceManager;
 import me.matl114.hacks.utils.survival.ReplenishManager;
 import net.minecraft.core.BlockPos;
+//#if MC >= 260400
+//$$ import net.minecraft.world.entity.player.Inventory;
+//#endif
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import static me.matl114.hacks.utils.survival.ReplenishManager.goalNear;
@@ -163,7 +166,18 @@ public class OpenScreenTask implements Task {
                             return fail();
                         }
                         usingManager.requestPlace(
+                                //#if MC >= 260400
+                                //$$ new Slot(
+                                //$$         mc.player.getInventory(),
+                                //$$         slot,
+                                //$$         0,
+                                //$$         0,
+                                //$$         slot < Inventory.getSelectionSize()
+                                //$$                 ? Slot.Section.HOTBAR
+                                //$$                 : Slot.Section.INVENTORY),
+                                //#else
                                 new Slot(mc.player.getInventory(), slot, 0, 0),
+                                //#endif
                                 false,
                                 null,
                                 postPlace,

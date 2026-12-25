@@ -14,6 +14,10 @@ import me.matl114.utils.RegistryUtils;
 import me.matl114.versioned.api.VDrawContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.particle.ParticleResources;
+//#if MC >= 260400
+//$$ import net.minecraft.client.core.registries.ClientRegistries;
+//$$ import net.minecraft.client.particle.ParticleProvider;
+//#endif
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
@@ -158,8 +162,16 @@ public class RegistryDisplays {
             .put(ParticleType.class, IIcon.<ParticleType<?>>renderSprite((v) -> {
                 Identifier id = BuiltInRegistries.PARTICLE_TYPE.getKey(v);
                 ParticleResources manager = Minecraft.getInstance().particleEngine.resourceManager;
+                //#if MC >= 260400
+                //$$ if (id == null) {
+                //$$     return null;
+                //$$ }
+                //$$ ResourceKey<ParticleProvider<?>> key = ResourceKey.create(ClientRegistries.PARTICLE_PROVIDER, id);
+                //$$ var what = ParticleResources.SPRITE_SETS.get(key);
+                //#else
                 var re = manager.spriteSets;
                 var what = re.get(id);
+                //#endif
                 if (what != null) {
                     return what.get(RAND);
                 } else {

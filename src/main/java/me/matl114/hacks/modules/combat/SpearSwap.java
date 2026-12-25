@@ -133,7 +133,7 @@ public class SpearSwap extends BaseModule {
         if (attackSpeed <= 0.0D) return 0.0F;
         float perTick = (float) (1.0D / attackSpeed * 20.0D);
         int strength = Tasks.getTick() - PlayerStateManager.INSTANCE.lastAttackStrengthResetTick;
-        return Mth.clamp(((float) strength + 0.5F) / perTick, 0.0F, 1.0F);
+        return Math.clamp(((float) strength + 0.5F) / perTick, 0.0F, 1.0F);
     }
 
     private IndexEntry<ItemStack> findBestChargingSpear() {

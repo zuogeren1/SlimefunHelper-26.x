@@ -144,14 +144,14 @@ public final class CubiomesOverworldBiomeSampler {
         Heightmap.Types startHeightmap = Heightmap.Types.WORLD_SURFACE_WG;
         int minCornerHeight = Math.min(
                 Math.min(
-                        terrainGenerator.getBaseHeight(
+                        terrainGenerator.getFirstFreeHeight(
                                 startX, startZ, startHeightmap, heightLimitView, randomState),
-                        terrainGenerator.getBaseHeight(
+                        terrainGenerator.getFirstFreeHeight(
                                 startX + variant.sizeX(), startZ, startHeightmap, heightLimitView, randomState)),
                 Math.min(
-                        terrainGenerator.getBaseHeight(
+                        terrainGenerator.getFirstFreeHeight(
                                 startX, startZ + variant.sizeZ(), startHeightmap, heightLimitView, randomState),
-                        terrainGenerator.getBaseHeight(
+                        terrainGenerator.getFirstFreeHeight(
                                 startX + variant.sizeX(),
                                 startZ + variant.sizeZ(),
                                 startHeightmap,
@@ -170,14 +170,14 @@ public final class CubiomesOverworldBiomeSampler {
         int centerX = Math.toIntExact(structure.chunkX() * 16L + 8L);
         int centerZ = Math.toIntExact(structure.chunkZ() * 16L + 8L);
         int centerY =
-                terrainGenerator.getBaseHeight(centerX, centerZ, startHeightmap, heightLimitView, randomState);
+                terrainGenerator.getFirstFreeHeight(centerX, centerZ, startHeightmap, heightLimitView, randomState);
         Holder<Biome> startBiome = biomeAtQuart(centerX >> 2, centerY >> 2, centerZ >> 2);
         return BiomeValidity.contains(desertPyramid.biomes(), startBiome);
     }
 
     /** Samples the same raw noise height that vanilla structure placement queries. */
     public int getHeight(int blockX, int blockZ, Heightmap.Types heightmap) {
-        return terrainGenerator.getBaseHeight(blockX, blockZ, heightmap, heightLimitView, randomState);
+        return terrainGenerator.getFirstFreeHeight(blockX, blockZ, heightmap, heightLimitView, randomState);
     }
 
     /** Checks a vanilla structure processor's protected-block rule against default seeded terrain. */
@@ -188,6 +188,10 @@ public final class CubiomesOverworldBiomeSampler {
         BlockState terrainState = terrainGenerator
                 .getBaseColumn(position.getX(), position.getZ(), heightLimitView, randomState)
                 .getBlock(position.getY());
+        if (terrainState == null) {
+            // A null entry is the solid-density sentinel: the raw default block (stone in the Overworld), which is not protected.
+            return true;
+        }
         Registry<Block> blocks = DefaultWorldgenRegistryManager.registry().lookupOrThrow(Registries.BLOCK);
         Holder<Block> blockHolder =
                 blocks.getResourceKey(terrainState.getBlock()).flatMap(blocks::get).orElse(null);
@@ -256,7 +260,9 @@ public final class CubiomesOverworldBiomeSampler {
         for (int y = height; y > minimumHeight; y--) {
             int matchingCorners = 0;
             for (NoiseColumn column : columns) {
-                if (heightmap.isOpaque().test(column.getBlock(y))) {
+                BlockState columnState = column.getBlock(y);
+                // Solid density is stored as a null sentinel in 26.4.1; it still counts as an opaque raw block.
+                if (columnState == null || heightmap.isOpaque().test(columnState)) {
                     matchingCorners++;
                     if (matchingCorners == 3) {
                         return y;

@@ -14,6 +14,84 @@ package me.matl114.utils.worldgen.terrain;
 //$$ import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 //$$ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 //$$ import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
+//#endif
+//#if MC >= 260400
+//$$ import net.minecraft.world.level.block.Blocks;
+//$$ import net.minecraft.world.level.levelgen.NoiseColumn;
+//#endif
+//#if MC >= 260400
+//$$ final class TerrainNoiseSampler {
+//$$     private static final int CELL_HEIGHT = 8;
+//$$     // NoiseColumn marks solids with null, and 26.4 settings no longer carry a default block;
+//$$     // this sampler serves the overworld generator, whose previous default block was stone.
+//$$     private static final BlockState DEFAULT_BLOCK = Blocks.STONE.defaultBlockState();
+//$$
+//$$     private TerrainNoiseSampler() {}
+//$$
+//$$     static NoiseBlocks sample(
+//$$             RandomState randomState,
+//$$             NoiseGeneratorSettings settings,
+//$$             Aquifer.FluidPicker fluidPicker,
+//$$             int startX,
+//$$             int startZ,
+//$$             int width,
+//$$             int minY,
+//$$             int maxY) {
+//$$         // Whole cells preserve the floating-point accumulation order of vanilla interpolation.
+//$$         int sampleMinY = Math.floorDiv(minY, CELL_HEIGHT) * CELL_HEIGHT;
+//$$         int sampleMaxY = Math.ceilDiv(maxY, CELL_HEIGHT) * CELL_HEIGHT;
+//$$         DensityVolume volume = new DensityVolume(width, sampleMaxY - sampleMinY, width, startX, sampleMinY, startZ);
+//$$         try (NoiseChunk sampler = new NoiseChunk(
+//$$                 randomState,
+//$$                 volume,
+//$$                 ContextMap.EMPTY,
+//$$                 settings.noiseRouter().finalDensity(),
+//$$                 settings.aquifers().orElse(null),
+//$$                 fluidPicker)) {
+//$$             NoiseBlocks.Builder blocks = new NoiseBlocks.Builder(width, minY, maxY);
+//$$             for (int z = 0; z < volume.sizeZ(); z++) {
+//$$                 for (int x = 0; x < volume.sizeX(); x++) {
+//$$                     NoiseColumn column = sampler.prepareColumn(x, z);
+//$$                     for (int y = maxY - 1; y >= minY; y--) {
+//$$                         BlockState state = column.getBlock(y);
+//$$                         blocks.set(x, y, z, state == null ? DEFAULT_BLOCK : state);
+//$$                     }
+//$$                 }
+//$$             }
+//$$             return blocks.build();
+//$$         }
+//$$     }
+//$$
+//$$     static Aquifer aquifer(
+//$$             RandomState randomState,
+//$$             NoiseGeneratorSettings settings,
+//$$             Aquifer.FluidPicker fluidPicker,
+//$$             int startX,
+//$$             int startZ,
+//$$             int width,
+//$$             int minY,
+//$$             int maxY) {
+//$$         if (settings.aquifers().isEmpty()) {
+//$$             return Aquifer.createDisabled(fluidPicker);
+//$$         }
+//$$         // Deferred carving queries must not keep a buffer pool returned by NoiseChunk.close().
+//$$         SamplerContext context = SamplerContext.builder()
+//$$                 .setUserFields(ContextMap.builder().set(Beardifier.CONTEXT_KEY, null).build())
+//$$                 .enableCaches()
+//$$                 .build();
+//$$         return settings.aquifers().orElseThrow().create(
+//$$                 randomState.samplersWithContext(context),
+//$$                 randomState.getOrCreateRandomFactory(Identifier.withDefaultNamespace("aquifer")),
+//$$                 new DensityVolume(width, maxY - minY, width, startX, minY, startZ),
+//$$                 fluidPicker);
+//$$     }
+//$$
+//$$     static double preliminarySurface(RandomState randomState, NoiseGeneratorSettings settings, int x, int z) {
+//$$         return randomState.getSampler(settings.aquifers().orElseThrow().surfaceLevel())
+//$$                 .sampleValue(SamplerContext.EMPTY_UNCACHED, x, 0, z);
+//$$     }
+//$$ }
+//#elseif MC >= 260300
 //$$
 //$$ final class TerrainNoiseSampler {
 //$$     private static final int CELL_HEIGHT = 8;

@@ -236,10 +236,17 @@ public class PlayerStateManager extends BaseModule {
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundSetEntityMotionPacket.class),
                 this::onPostPlayerVelocityUpdate,
                 Integer.MAX_VALUE);
+        //#if MC >= 260400
+        //$$ registerListener(
+        //$$         Listener.getPacketPostHandlePoint().getChannel(ClientboundAddEntityMotionPacket.class),
+        //$$         this::onPostPlayerExplosionMotion,
+        //$$         Integer.MAX_VALUE);
+        //#else
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundExplodePacket.class),
                 this::onPostPlayerExplosion,
                 Integer.MAX_VALUE);
+        //#endif
         registerListener(
                 Listener.getPacketPoint().getChannel(ServerboundPlayerInputPacket.class),
                 this::onPlayerInput,
@@ -779,6 +786,20 @@ public class PlayerStateManager extends BaseModule {
         });
     }
 
+    //#if MC >= 260400
+    //$$ public void onPostPlayerExplosionMotion(Event<ClientboundAddEntityMotionPacket> eventMotion) {
+    //$$     if (checkNull()) return;
+    //$$     var motion = eventMotion.context;
+    //$$     if (motion.id() != mc.player.getId()) return;
+    //$$     Vec3 knockBack = motion.impulse();
+    //$$     // 服务端把爆炸击退改由 AddEntityMotion 包单独同步；post-handle 时它已并入玩家速度，
+    //$$     // 下一次移动从这里出发，语义与旧版 Explode 包携带 playerKnockback 相同。
+    //$$     lastMovementSnapshot.onExplosion(knockBack);
+    //$$     PostManager.INSTANCE.addNextTransactionAction(s -> {
+    //$$         lastKnownClientVelocity = lastKnownClientVelocity.add(knockBack);
+    //$$     });
+    //$$ }
+    //#else
     public void onPostPlayerExplosion(Event<ClientboundExplodePacket> eventBoom) {
         if (checkNull()) return;
         var exp = eventBoom.context;
@@ -791,6 +812,7 @@ public class PlayerStateManager extends BaseModule {
             });
         }
     }
+    //#endif
 
     public void onPlayerInput(Event<ServerboundPlayerInputPacket> eventInput) {
         if (eventInput.isCancelled()) return;
@@ -915,6 +937,20 @@ public class PlayerStateManager extends BaseModule {
 
     public void handleInFluid(Event<Vec3> vec3dEvent) {
         TagKey<Fluid> fluidTag = vec3dEvent.getArgs(0);
+        //#if MC >= 260400
+        //$$ if (fluidTag == null) {
+        //$$     // applyCurrentsTo 把所有 Tracker 的冲量合并后只派发一次不带标签的事件，按当前流体状态还原推送标记。
+        //$$     if (mc.player.isInWater()) {
+        //$$         realInWater = true;
+        //$$         lastWaterPush = true;
+        //$$     }
+        //$$     if (mc.player.isInLava()) {
+        //$$         realInLava = true;
+        //$$         lastLavaPush = true;
+        //$$     }
+        //$$     return;
+        //$$ }
+        //#endif
         if (Objects.equals(FluidTags.WATER, fluidTag)) {
             realInWater = true;
             lastWaterPush = true;
@@ -996,9 +1032,16 @@ public class PlayerStateManager extends BaseModule {
         lastWaterPush = realInWater;
         realInWater = false;
         // fix error fluid state caused by reverting
+        //#if MC >= 260400
+        //$$ // 26.4.1 没有可写的 wasTouchingWater，按当前位置重建 fluidInteraction 的追踪状态。
+        //$$ if (!lastInWater && mc.player.isInWater()) {
+        //$$     mc.player.fluidInteraction.update(mc.player, true);
+        //$$ }
+        //#else
         if (!lastInWater && mc.player.isInWater()) {
             mc.player.wasTouchingWater = false;
         }
+        //#endif
         lastLavaPush = realInLava;
         realInLava = false;
         lastInWall = MovTasks.isCollidingWithEnvironment(mc.player);

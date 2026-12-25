@@ -84,10 +84,15 @@ public abstract class BlockModelRendererXrayMixin {
             Operation<Void> original) {
         int alpha = Xray.INSTANCE == null ? -1 : Xray.currentAlpha();
         if (alpha > 0 && alpha < 255) {
+            //#if MC >= 260400
+            //$$ // 整个四边面共用一份颜色（tint 或 -1），只替换最高 8 位的 alpha，保留 RGB。
+            //$$ instance.setColor((instance.getColor() & 0x00FFFFFF) | (alpha << 24));
+            //#else
             // 四个顶点各自的颜色可能已经被 AO/染色改过，只替换最高 8 位的 alpha，保留 RGB。
             for (int vertex = 0; vertex < 4; vertex++) {
                 instance.setColor(vertex, (instance.getColor(vertex) & 0x00FFFFFF) | (alpha << 24));
             }
+            //#endif
         }
         original.call(output, x, y, z, quad, instance);
     }

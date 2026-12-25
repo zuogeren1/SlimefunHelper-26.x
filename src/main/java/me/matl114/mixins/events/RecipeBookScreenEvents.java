@@ -23,9 +23,15 @@ public abstract class RecipeBookScreenEvents implements RecipeUpdateListener {
             at =
                     @At(
                             value = "INVOKE",
+                            //#if MC >= 260400
+                            //$$ target =
+                            //$$         "Lnet/minecraft/client/gui/screens/inventory/AbstractRecipeBookScreen$RecipeBookToggleButton;<init>(Lnet/minecraft/client/gui/screens/inventory/AbstractRecipeBookScreen;IILnet/minecraft/client/gui/components/Button$OnPress;)V"),
+                            //$$ index = 3)
+                            //#else
                             target =
                                     "Lnet/minecraft/client/gui/components/ImageButton;<init>(IIIILnet/minecraft/client/gui/components/WidgetSprites;Lnet/minecraft/client/gui/components/Button$OnPress;)V"),
-            index = 5)
+                            index = 5)
+                            //#endif
     public Button.OnPress modifyPressAction(Button.OnPress pressAction) {
         return (button -> {
             pressAction.onPress(button);

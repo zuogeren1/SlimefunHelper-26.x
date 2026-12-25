@@ -46,16 +46,26 @@ public abstract class FogRendererMixin {
 
     // 26.2: setupFog 的返回类型由 Vector4f 改成 FogData，且原来 CommandEncoder.mapBuffer 的
     // 调用点已不存在，改为在 RETURN 处直接改返回的 FogData。
+    //#if MC >= 260400
+    //$$ @Inject(
+    //$$         method =
+    //$$                 "setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;Z)Lnet/minecraft/client/renderer/fog/FogData;",
+    //$$         at = @At("RETURN"))
+    //#else
     @Inject(
             method =
                     "setupFog(Lnet/minecraft/client/Camera;ILnet/minecraft/client/DeltaTracker;FLnet/minecraft/client/multiplayer/ClientLevel;)Lnet/minecraft/client/renderer/fog/FogData;",
             at = @At("RETURN"))
+    //#endif
     private void applyFog(
             Camera camera,
             int viewDistance,
             DeltaTracker renderTickCounter,
             float f,
             ClientLevel clientWorld,
+            //#if MC >= 260400
+            //$$ boolean shouldCreateBossFog,
+            //#endif
             CallbackInfoReturnable<FogData> cir) {
         if (NoRender.INSTANCE.noDistanceFogVanilla()) {
             FogData fogData = cir.getReturnValue();

@@ -3,6 +3,9 @@ package me.matl114.gui.basic;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import me.matl114.versioned.api.VDrawContext;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.narration.NarrationTrigger;
+//#endif
 import net.minecraft.client.gui.screens.Screen;
 
 public class DelegateWidget extends DrawableWidget implements Draggable {
@@ -213,9 +216,18 @@ public class DelegateWidget extends DrawableWidget implements Draggable {
         return this.delegate != null && this.delegate.onCharTyped(chr, modifiers);
     }
 
+//#if MC >= 260400
+//$$     @Override
+//$$     public NarrationPriority narrationPriority(NarrationTrigger narrationTrigger) {
+//$$         return this.delegate == null
+//$$                 ? NarrationPriority.NONE
+//$$                 : this.delegate.narrationPriority(narrationTrigger);
+//$$     }
+//#else
     public NarrationPriority narrationPriority() {
         return this.delegate == null ? NarrationPriority.NONE : this.delegate.narrationPriority();
     }
+//#endif
 
     @Override
     public boolean isDragging() {

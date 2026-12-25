@@ -264,7 +264,7 @@ public class AttackAura extends BaseModule {
         }
         double attackSpeed = swapContainer.getValue(Attributes.ATTACK_SPEED);
         float perTick = (float) (1.0 / attackSpeed * 20.0);
-        float progress = (float) Mth.clamp(((float) strength + 0.5) / perTick, 0.0F, 1.0F);
+        float progress = (float) Math.clamp(((float) strength + 0.5) / perTick, 0.0F, 1.0F);
         return progress >= cooldownProgress.get();
     }
 

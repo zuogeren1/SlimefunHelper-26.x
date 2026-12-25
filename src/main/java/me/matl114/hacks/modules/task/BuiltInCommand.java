@@ -146,7 +146,16 @@ public class BuiltInCommand extends BaseModule {
                 Component.translatable("message.command.seed.validate.current-world").withStyle(ChatFormatting.GREEN));
         Debug.chat(Component.translatable("message.command.seed.validate.input-seed", ChatUtils.getDisplayedLong(seed))
                 .withStyle(ChatFormatting.GREEN));
-        long hashed = mc.level.getBiomeManager().biomeZoomSeed;
+        Long hashed = SeedOre.getClientBiomeZoomSeed();
+        if (hashed == null) {
+            Debug.chat(Component.translatable(
+                            "message.command.seed.validate.server-hashed-seed",
+                            Component.literal("N/A").withStyle(ChatFormatting.YELLOW))
+                    .withStyle(ChatFormatting.YELLOW));
+            Debug.chat(Component.literal("[世界种子] 当前客户端不提供服务器世界种子哈希，无法校验，已跳过验证。")
+                    .withStyle(ChatFormatting.YELLOW));
+            return;
+        }
         Debug.chat(Component.translatable(
                 "message.command.seed.validate.server-hashed-seed", ChatUtils.getDisplayedLong(hashed)));
         if (SeedOre.isSeedValid(seed)) {
@@ -554,18 +563,19 @@ public class BuiltInCommand extends BaseModule {
                 onResource0(val, datas);
             }
             case "command" -> {
-                datas = mc.getConnection().getCommands().getRoot().getChildren().stream()
-                        .map(CommandNode::getName)
+                datas = ClientUtils.getServerCommands().stream()
                         .filter(u -> u.contains(filter))
                         .sorted(String::compareTo)
                         .toList();
                 onResource0(val, datas);
             }
             case "seed" -> {
+                Long hashed = SeedOre.getClientBiomeZoomSeed();
+                Component hashedSeed = hashed == null
+                        ? Component.literal("N/A（当前客户端不提供世界种子哈希）").withStyle(ChatFormatting.YELLOW)
+                        : ChatUtils.getDisplayedLong(hashed);
                 datas = List.of(
-                        Component.translatable(
-                                "message.command.sfh.resource.seed.server-hash",
-                                ChatUtils.getDisplayedLong(mc.level.getBiomeManager().biomeZoomSeed)),
+                        Component.translatable("message.command.sfh.resource.seed.server-hash", hashedSeed),
                         Component.translatable(
                                 "message.command.sfh.resource.seed.bound",
                                 WorldTasks.hasSeed()

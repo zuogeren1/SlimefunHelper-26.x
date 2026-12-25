@@ -22,6 +22,9 @@ public abstract class AnvilScreenMixin extends ItemCombinerScreen<AnvilMenu> {
         super(handler, playerInventory, title, texture);
     }
 
+    // 26.4.1 把 AnvilScreen.keyPressed 并回 AbstractContainerScreen，输入归属改由 Screen#isInputCaptured
+    // 依据当前焦点链与 EditBox#capturesInput 现算；无焦点时 EditBox 不再吞键，旧改写已无可挂的调用点。
+    //#if MC < 260400
     @ModifyExpressionValue(
             method = "keyPressed",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/EditBox;canConsumeInput()Z"))
@@ -31,4 +34,5 @@ public abstract class AnvilScreenMixin extends ItemCombinerScreen<AnvilMenu> {
         }
         return original;
     }
+    //#endif
 }

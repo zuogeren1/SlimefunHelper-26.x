@@ -201,7 +201,7 @@ public final class ExplosionUtils {
         if (normalizedDistance >= 1.0D || exposure <= 0.0D) {
             return 0.0D;
         }
-        return (1.0D - normalizedDistance) * Mth.clamp(exposure, 0.0D, 1.0D);
+        return (1.0D - normalizedDistance) * Math.clamp(exposure, 0.0D, 1.0D);
     }
 
     public static double getRawDamage(float power, double impact) {

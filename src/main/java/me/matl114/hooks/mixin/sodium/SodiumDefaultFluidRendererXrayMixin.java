@@ -81,7 +81,12 @@ public abstract class SodiumDefaultFluidRendererXrayMixin {
         if (xray == null) return original;
         BlockState otherState = view.getBlockState(selfPos.relative(facing));
         if (!xray.isBlocked(otherState.getBlock(), null)) return original;
+        //#if MC >= 260400
+        //$$ // 26.4.1 的 Fluid 不再有 isSame(Fluid)，FluidState#is(Fluid) 按共享的流体类型比较，同时涵盖源与流动状态。
+        //$$ return !otherState.getFluidState().is(fluidState.getType());
+        //#else
         return !otherState.getFluidState().getType().isSame(fluidState.getType());
+        //#endif
     }
 
     @ModifyReturnValue(
@@ -97,7 +102,11 @@ public abstract class SodiumDefaultFluidRendererXrayMixin {
         Xray xray = Xray.INSTANCE;
         if (xray == null) return original;
         if (!xray.isBlocked(otherState.getBlock(), null)) return original;
+        //#if MC >= 260400
+        //$$ return !otherState.getFluidState().is(ownState.getFluidState().getType());
+        //#else
         return !otherState.getFluidState().getType().isSame(ownState.getFluidState().getType());
+        //#endif
     }
 
     @ModifyReturnValue(
@@ -119,7 +128,11 @@ public abstract class SodiumDefaultFluidRendererXrayMixin {
         if (xray == null) return original;
         BlockState otherState = level.getBlockState(otherPos);
         if (!xray.isBlocked(otherState.getBlock(), null)) return original;
+        //#if MC >= 260400
+        //$$ return !otherState.getFluidState().is(ownState.getFluidState().getType());
+        //#else
         return !otherState.getFluidState().getType().isSame(ownState.getFluidState().getType());
+        //#endif
     }
 
     @Inject(method = "getUpFaceExposureByNeighbors", at = @At("HEAD"), cancellable = true, require = 0, expect = 0)

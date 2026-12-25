@@ -74,8 +74,18 @@ loom {
 //    without an exclusive lock"
 // （用 files({...}) 惰性包装也一样，因为解析是插件主动发起的）。
 // 改为注册一个独立的 JavaCompile 任务：既保持不进产物，又完全绕开预处理器。
+def versionStubsDir = file('stubs')
 def compileStubs = tasks.register('compileStubs', JavaCompile) {
-	source = rootProject.fileTree('src/stubs/java')
+	if (versionStubsDir.isDirectory()) {
+		def overridePaths = fileTree(versionStubsDir).files.collect {
+			versionStubsDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+		} as Set
+		source = rootProject.fileTree('src/stubs/java') {
+			exclude overridePaths
+		} + fileTree(versionStubsDir)
+	} else {
+		source = rootProject.fileTree('src/stubs/java')
+	}
 	classpath = files({ configurations.runtimeClasspath })
 	destinationDirectory = layout.buildDirectory.dir('classes/java/stubs')
 	options.release = 25
@@ -115,7 +125,9 @@ dependencies {
 	// 只有它真的在类路径上，才能验证 ElytraBehaviour / ElytraProcess 等 hook 的注入是否成立。
 	// 每个 MC 版本对应不同的 baritone 构建，用 versions/<mc版本>/gradle.properties 里的 baritone_jar 指定。
 	compileOnly files(rootProject.file(project.baritone_jar))
-	localRuntime files(rootProject.file(project.baritone_jar))
+	if ((project.findProperty('baritone_runtime') ?: 'true').toString().toBoolean()) {
+		localRuntime files(rootProject.file(project.baritone_jar))
+	}
 
 	compileOnly "meteordevelopment:meteor-client:${project.meteor_version}"
 
@@ -165,10 +177,12 @@ tasks.named('assemble') { dependsOn tasks.named('shadowJar') }
 // 「引用脚本对象」并直接让 processResources 失败（第二次 runClient 才会炸，因为第一次是存条目）。
 def jarVersion = project.mod_version
 def jarMinecraftVersion = project.minecraft_version
+def jarMinecraftDependency = (project.findProperty("minecraft_dependency") ?: jarMinecraftVersion).toString()
 
 processResources {
 	inputs.property "version", jarVersion
 	inputs.property "minecraft_version", jarMinecraftVersion
+	inputs.property "minecraft_dependency", jarMinecraftDependency
 
 	// access widener 每版本一份放在 versions/<mc版本>/ 下（Loom 编译期用 loom.accessWidenerPath 读它），
 	// 这里再把它放进 jar 根目录 —— fabric.mod.json 的 accessWidener 字段指的就是这个名字，
@@ -178,7 +192,8 @@ processResources {
 	filesMatching("fabric.mod.json") {
 		expand(
 				"version": jarVersion,
-				"minecraft_version": jarMinecraftVersion
+				"minecraft_version": jarMinecraftVersion,
+				"minecraft_dependency": jarMinecraftDependency
 		)
 	}
 

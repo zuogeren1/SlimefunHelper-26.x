@@ -57,12 +57,16 @@ public final class CubiomesNetherBiomeSampler {
             throw new IllegalStateException("Vanilla Nether worldgen entries are unavailable");
         }
         BiomeSource biomeSource = MultiNoiseBiomeSource.createFromPreset(biomeParameters);
+        //#if MC >= 260400
+        //$$ RandomState randomState = RandomState.createForTesting(
+        //$$         registries.lookupOrThrow(Registries.NOISE), seed, generatorSettings.value());
+        //#elseif MC >= 260300
+        //$$ RandomState randomState = RandomState.create(
+        //$$         registries.lookupOrThrow(Registries.NOISE), seed, generatorSettings.value());
+        //#else
         RandomState randomState = RandomState.create(
-                //#if MC >= 260300
-                //$$ registries.lookupOrThrow(Registries.NOISE), seed, generatorSettings.value());
-                //#else
                 generatorSettings.value(), registries.lookupOrThrow(Registries.NOISE), seed);
-                //#endif
+        //#endif
         return new CubiomesNetherBiomeSampler(
                 biomeSource,
                 //#if MC >= 260300
@@ -135,7 +139,9 @@ public final class CubiomesNetherBiomeSampler {
         for (int candidateY = y; candidateY > minimumY; candidateY--) {
             int opaqueCorners = 0;
             for (NoiseColumn column : columns) {
-                if (Heightmap.Types.WORLD_SURFACE_WG.isOpaque().test(column.getBlock(candidateY))
+                BlockState columnState = column.getBlock(candidateY);
+                // Solid density uses a null sentinel in 26.4.1; it is still opaque for the world surface heightmap.
+                if ((columnState == null || Heightmap.Types.WORLD_SURFACE_WG.isOpaque().test(columnState))
                         && ++opaqueCorners == 3) {
                     return candidateY;
                 }
@@ -152,6 +158,10 @@ public final class CubiomesNetherBiomeSampler {
         BlockState terrainState = terrainGenerator
                 .getBaseColumn(position.getX(), position.getZ(), heightLimitView, randomState)
                 .getBlock(position.getY());
+        if (terrainState == null) {
+            // A null entry is the solid-density sentinel: the raw default block (netherrack in the Nether), which is not protected.
+            return true;
+        }
         Registry<Block> blocks = DefaultWorldgenRegistryManager.registry().lookupOrThrow(Registries.BLOCK);
         Holder<Block> blockHolder =
                 blocks.getResourceKey(terrainState.getBlock()).flatMap(blocks::get).orElse(null);

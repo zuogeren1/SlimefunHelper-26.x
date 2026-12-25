@@ -357,12 +357,17 @@ public class FileTreeWidget extends SubScreenWidget {
 
     private boolean isInsideRenameInput(RenameEdit edit) {
         Minecraft client = Minecraft.getInstance();
+//#if MC >= 260400
+//$$         double mouseX = client.mouseHandler.getScaledXPos(client.getWindow());
+//$$         double mouseY = client.mouseHandler.getScaledYPos(client.getWindow());
+//#else
         double mouseX = client.mouseHandler.xpos()
                 * client.getWindow().getGuiScaledWidth()
                 / client.getWindow().getWidth();
         double mouseY = client.mouseHandler.ypos()
                 * client.getWindow().getGuiScaledHeight()
                 / client.getWindow().getHeight();
+//#endif
         if (inverseTreeTransform == null || edit.entry().delegate().inverseTransform == null) return false;
         Vector3f treePoint = inverseTreeTransform.transformPosition((float) mouseX, (float) mouseY, 0, new Vector3f());
         if (treePoint.x < scroll.x()

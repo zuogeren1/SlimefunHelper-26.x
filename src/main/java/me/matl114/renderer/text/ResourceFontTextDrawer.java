@@ -175,7 +175,11 @@ public class ResourceFontTextDrawer extends VanillaTextDrawer {
     /** 把整段富文本换成"本门面的字体 + 原文其余样式"。 */
     public FormattedText withFont(FormattedText text) {
         List<FormattedText> parts = new ArrayList<>();
+        //#if MC >= 260400
+        //$$ text.visitUnbounded(
+        //#else
         text.visit(
+        //#endif
                 (style, string) -> {
                     parts.add(FormattedText.of(string, withFont(style)));
                     return Optional.empty();

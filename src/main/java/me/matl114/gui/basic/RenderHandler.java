@@ -328,7 +328,7 @@ public interface RenderHandler {
             context.drawText(textRenderer, text, startX - (int) g, j, color, false);
             context.disableScissor();
         } else {
-            l = Mth.clamp(centerX, startX + i / 2, endX - i / 2);
+            l = Math.clamp(centerX, startX + i / 2, endX - i / 2);
             context.drawCenteredTextWithShadow(textRenderer, text, l, j, color);
         }
     }

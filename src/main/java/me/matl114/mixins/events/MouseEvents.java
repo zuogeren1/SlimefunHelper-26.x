@@ -42,11 +42,20 @@ public abstract class MouseEvents {
     @Shadow
     private double accumulatedDY;
 
+    //#if MC >= 260400
+    //$$ // 26.4.1 移除了 xpos()/ypos() 访问器，原始屏幕坐标只保存在同名字段里
+    //$$ @Shadow
+    //$$ private double xpos;
+    //$$
+    //$$ @Shadow
+    //$$ private double ypos;
+    //#else
     @Shadow
     public abstract double xpos();
 
     @Shadow
     public abstract double ypos();
+    //#endif
     //    @Inject(method = "onCursorPos",
     //            at = @At(value = "FIELD", target = "Lnet/minecraft/client/Mouse;hasResolutionChanged:Z", ordinal = 0))
     //    private void onMouseMove(long handle, double xpos, double ypos, CallbackInfo ci)
@@ -162,12 +171,21 @@ public abstract class MouseEvents {
         // handle screen is null case, we should also send Events
         if (ClientUtils.getScreen() == null
                 && ClientUtils.getOverlay() == null) {
+            //#if MC >= 260400
+            //$$ double f = this.xpos
+            //$$         * (double) this.minecraft.getWindow().getGuiScaledWidth()
+            //$$         / (double) this.minecraft.getWindow().getScreenWidth();
+            //$$ double g = this.ypos
+            //$$         * (double) this.minecraft.getWindow().getGuiScaledHeight()
+            //$$         / (double) this.minecraft.getWindow().getScreenHeight();
+            //#else
             double f = xpos()
                     * (double) this.minecraft.getWindow().getGuiScaledWidth()
                     / (double) this.minecraft.getWindow().getScreenWidth();
             double g = ypos()
                     * (double) this.minecraft.getWindow().getGuiScaledHeight()
                     / (double) this.minecraft.getWindow().getScreenHeight();
+            //#endif
             Event<MouseMoveAction> event =
                     new Event<>(new MouseMoveAction((MouseHandler) (Object) this, f, g), true, false);
             Listener.getMouseMove().handleValue(event);

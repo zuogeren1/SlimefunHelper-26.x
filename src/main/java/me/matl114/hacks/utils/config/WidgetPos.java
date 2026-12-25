@@ -90,8 +90,8 @@ public class WidgetPos implements NBTParsable<WidgetPos> {
                             double mulWidth = (el.x * 100) / width;
                             double mulHeight = (el.y * 100) / height;
                             Vec2 percentage2 = new Vec2(
-                                    Mth.clamp(Math.round(mulWidth) / 100.0D, 0, 1),
-                                    Mth.clamp(Math.round(mulHeight) / 100.0D, 0, 1));
+                                    Math.clamp(Math.round(mulWidth) / 100.0D, 0, 1),
+                                    Math.clamp(Math.round(mulHeight) / 100.0D, 0, 1));
                             percentageSel.accept(percentage2);
                         }));
                 TypeConvertAttrKeyValue<WidgetPos, Vec2> absoluteSel = new TypeConvertAttrKeyValue<>(

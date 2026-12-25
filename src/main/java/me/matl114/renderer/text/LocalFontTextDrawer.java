@@ -189,7 +189,11 @@ public final class LocalFontTextDrawer extends ResourceFontTextDrawer implements
     public FormattedText withFont(FormattedText text) {
         if (!isAvailable()) return text;
         List<FormattedText> parts = new ArrayList<>();
+        //#if MC >= 260400
+        //$$ text.visitUnbounded(
+        //#else
         text.visit(
+        //#endif
                 (style, string) -> {
                     splitByLocalGlyph(style, string, parts);
                     return Optional.empty();

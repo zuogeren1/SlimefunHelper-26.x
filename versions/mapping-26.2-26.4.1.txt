@@ -1,0 +1,6 @@
+net.minecraft.world.entity.monster.EnderMan net.minecraft.world.entity.monster.Enderman
+net.minecraft.world.level.NoiseColumn net.minecraft.world.level.levelgen.NoiseColumn
+net.minecraft.world.item.PlaceOnWaterBlockItem net.minecraft.world.item.PlaceOnFluidBlockItem
+net.minecraft.client.renderer.RenderPipelines net.minecraft.client.renderer.pipeline.RenderPipelines
+net.minecraft.client.multiplayer.ClientSuggestionProvider net.minecraft.client.multiplayer.ClientSuggestionContext
+net.minecraft.commands.SharedSuggestionProvider net.minecraft.commands.suggestions.SuggestionContext

@@ -27,12 +27,13 @@ import net.minecraft.world.level.levelgen.RandomState;
 //$$ import net.minecraft.world.level.biome.Biome;
 //$$ import net.minecraft.world.level.biome.BiomeResolver;
 //$$ import net.minecraft.world.level.block.Blocks;
+//$$ import net.minecraft.world.level.chunk.CarverOutput;
 //$$ import net.minecraft.world.level.chunk.CarvingMask;
 //$$ import net.minecraft.world.level.dimension.DimensionType;
 //$$ import net.minecraft.world.level.levelgen.Aquifer;
 //$$ import net.minecraft.world.level.levelgen.LegacyRandomSource;
 //$$ import net.minecraft.world.level.levelgen.NoiseSettings;
-//$$ import net.minecraft.world.level.levelgen.WorldGenerationContext;
+//$$ import net.minecraft.world.level.levelgen.VerticalAnchor;
 //$$ import net.minecraft.world.level.levelgen.WorldgenRandom;
 //$$ import net.minecraft.world.level.levelgen.carver.WorldCarver;
 //$$ import org.jetbrains.annotations.Nullable;
@@ -104,10 +105,10 @@ public final class OverworldTerrainContext {
 //$$         }
 //$$         this.settings = generatorSettings;
 //$$         this.biomeSource = MultiNoiseBiomeSource.createFromPreset(biomeParameters);
-//$$         this.randomState = RandomState.create(
-//$$                 registries.lookupOrThrow(Registries.NOISE), seed, generatorSettings.value());
 //$$         this.generator = new NoiseBasedChunkGenerator(biomeSource, generatorSettings);
 //$$         this.heightLimitView = LevelHeightAccessor.create(BOTTOM_Y, HEIGHT);
+//$$         this.randomState = createRandomState(
+//$$                 registries, seed, generator, generatorSettings.value(), heightLimitView);
 //$$         this.fluidLevelSampler = createFluidLevelSampler(generatorSettings.value());
 //$$     }
 //$$
@@ -182,34 +183,7 @@ public final class OverworldTerrainContext {
 //$$     }
 //$$
 //$$     public BitSet carveLayer(ChunkPos pos) {
-//$$         WorldGenerationContext context = new WorldGenerationContext(generator, heightLimitView);
-//$$         CarvingMask mask = new CarvingMask(
-//$$                 context.getMinGenY() + 1, context.getMinGenY() + context.getGenDepth() - 1 - 7);
-//$$         BiomeResolver biomeResolver = biomeSource.createUncachedResolver(randomState);
-//$$         WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
-//$$         for (int dx = -8; dx <= 8; dx++) {
-//$$             for (int dz = -8; dz <= 8; dz++) {
-//$$                 ChunkPos source = new ChunkPos(pos.x() + dx, pos.z() + dz);
-//$$                 Holder<Biome> biome = biomeResolver.getNoiseBiome(
-//$$                         QuartPos.fromBlock(source.getMinBlockX()), 0, QuartPos.fromBlock(source.getMinBlockZ()));
-//$$                 int index = 0;
-//$$                 for (Holder<WorldCarver> holder : generator.getBiomeGenerationSettings(biome).getCarvers()) {
-//$$                     WorldCarver carver = holder.value();
-//$$                     random.setLargeFeatureSeed(seed + index, source.x(), source.z());
-//$$                     if (carver.isStartChunk(random)) {
-//$$                         carver.carve(context, random, pos, source, mask);
-//$$                     }
-//$$                     index++;
-//$$                 }
-//$$             }
-//$$         }
-//$$         BitSet carved = new BitSet(HEIGHT * 16 * 16);
-//$$         mask.visit((localX, localZ, bottomY, topY) -> {
-//$$             for (int y = bottomY; y <= topY; y++) {
-//$$                 carved.set(((y - BOTTOM_Y) * 16 + localZ) * 16 + localX);
-//$$             }
-//$$         });
-//$$         return carved;
+//$$         return carveLayerImpl(pos);
 //$$     }
 //$$
 //$$     public boolean carverReplaceable(BlockState state) {
@@ -597,5 +571,99 @@ public final class OverworldTerrainContext {
     public LevelHeightAccessor heightLimitView() {
         return heightLimitView;
     }
+//#endif
+//#if MC >= 260400
+//$$ private static RandomState createRandomState(
+//$$         RegistryAccess registries,
+//$$         long seed,
+//$$         NoiseBasedChunkGenerator generator,
+//$$         NoiseGeneratorSettings settings,
+//$$         LevelHeightAccessor heightAccessor) {
+//$$     return RandomState.createForGenerator(
+//$$             registries.lookupOrThrow(Registries.NOISE), seed, generator, heightAccessor);
+//$$ }
+//$$
+//$$ private BitSet carveLayerImpl(ChunkPos pos) {
+//$$     VerticalAnchor.Context context = VerticalAnchor.Context.from(generator, heightLimitView);
+//$$     int maskMinY = context.minY() + 1;
+//$$     int maskMaxY = context.maxY() - 7;
+//$$     BitSet carved = new BitSet(HEIGHT * 16 * 16);
+//$$     CarverOutput mask = new CarverOutput() {
+//$$         @Override
+//$$         public void carve(int localX, int y, int localZ) {
+//$$             carved.set(((y - BOTTOM_Y) * 16 + localZ) * 16 + localX);
+//$$         }
+//$$
+//$$         @Override
+//$$         public int minY() {
+//$$             return maskMinY;
+//$$         }
+//$$
+//$$         @Override
+//$$         public int maxY() {
+//$$             return maskMaxY;
+//$$         }
+//$$     };
+//$$     var biomeResolver = biomeSource.createUncachedResolver(randomState);
+//$$     WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+//$$     for (int dx = -8; dx <= 8; dx++) {
+//$$         for (int dz = -8; dz <= 8; dz++) {
+//$$             ChunkPos source = new ChunkPos(pos.x() + dx, pos.z() + dz);
+//$$             Holder<Biome> biome = biomeResolver.getNoiseBiome(
+//$$                     QuartPos.fromBlock(source.getMinBlockX()), 0, QuartPos.fromBlock(source.getMinBlockZ()));
+//$$             int index = 0;
+//$$             for (Holder<WorldCarver> holder : generator.getBiomeGenerationSettings(biome).getCarvers()) {
+//$$                 WorldCarver carver = holder.value();
+//$$                 random.setLargeFeatureSeed(seed + index, source.x(), source.z());
+//$$                 if (carver.isStartChunk(random)) {
+//$$                     carver.carve(context, random, pos, source, mask);
+//$$                 }
+//$$                 index++;
+//$$             }
+//$$         }
+//$$     }
+//$$     return carved;
+//$$ }
+//#elseif MC >= 260300
+//$$ private static RandomState createRandomState(
+//$$         RegistryAccess registries,
+//$$         long seed,
+//$$         NoiseBasedChunkGenerator generator,
+//$$         NoiseGeneratorSettings settings,
+//$$         LevelHeightAccessor heightAccessor) {
+//$$     return RandomState.create(registries.lookupOrThrow(Registries.NOISE), seed, settings);
+//$$ }
+//$$
+//$$ private BitSet carveLayerImpl(ChunkPos pos) {
+//$$     net.minecraft.world.level.levelgen.WorldGenerationContext context =
+//$$             new net.minecraft.world.level.levelgen.WorldGenerationContext(generator, heightLimitView);
+//$$     CarvingMask mask = new CarvingMask(
+//$$             context.getMinGenY() + 1, context.getMinGenY() + context.getGenDepth() - 1 - 7);
+//$$     BiomeResolver biomeResolver = biomeSource.createUncachedResolver(randomState);
+//$$     WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+//$$     for (int dx = -8; dx <= 8; dx++) {
+//$$         for (int dz = -8; dz <= 8; dz++) {
+//$$             ChunkPos source = new ChunkPos(pos.x() + dx, pos.z() + dz);
+//$$             Holder<Biome> biome = biomeResolver.getNoiseBiome(
+//$$                     QuartPos.fromBlock(source.getMinBlockX()), 0, QuartPos.fromBlock(source.getMinBlockZ()));
+//$$             int index = 0;
+//$$             for (Holder<WorldCarver> holder : generator.getBiomeGenerationSettings(biome).getCarvers()) {
+//$$                 WorldCarver carver = holder.value();
+//$$                 random.setLargeFeatureSeed(seed + index, source.x(), source.z());
+//$$                 if (carver.isStartChunk(random)) {
+//$$                     carver.carve(context, random, pos, source, mask);
+//$$                 }
+//$$                 index++;
+//$$             }
+//$$         }
+//$$     }
+//$$     BitSet carved = new BitSet(HEIGHT * 16 * 16);
+//$$     mask.visit((localX, localZ, bottomY, topY) -> {
+//$$         for (int y = bottomY; y <= topY; y++) {
+//$$             carved.set(((y - BOTTOM_Y) * 16 + localZ) * 16 + localX);
+//$$         }
+//$$     });
+//$$     return carved;
+//$$ }
 //#endif
 }

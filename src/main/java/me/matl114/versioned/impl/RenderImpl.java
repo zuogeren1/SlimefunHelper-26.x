@@ -9,7 +9,11 @@ import com.mojang.blaze3d.PrimitiveTopology;
 //#else
 //$$ import com.mojang.blaze3d.vertex.VertexFormat;
 //#endif
-//#if MC >= 260300
+//#if MC >= 260400
+//$$ import com.mojang.blaze3d.pipeline.RenderPipeline;
+//$$ import com.mojang.renderpearl.api.pipeline.CompareOp;
+//$$ import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+//#elseif MC >= 260300
 //$$ import com.mojang.renderpearl.api.pipeline.CompareOp;
 //$$ import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -113,6 +117,214 @@ public class RenderImpl implements VRender, VRender.WrapRenderOperation {
     // 渲染管线 / 渲染层定义
     // ------------------------------------------------------------------
 
+    //#if MC >= 260400
+    //$$ // 26.4.1 的通用渲染片段（线条、调试填充、GUI、轮廓）不再公开，自定义管线由 PipelineCache 按需编译；
+    //$$ // 这里按官方公开工厂的同一组 bind group 与着色器显式拼装，再覆盖本层需要的深度、剔除与拓扑。
+    //$$ // 主 pass 的管线必须显式声明颜色目标，片段 snippet 不再携带输出混合状态。
+    //$$ public static final RenderPipeline DEBUG_LINES =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.FOG)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_lines"))
+                    //$$ .withVertexShader("core/rendertype_lines")
+                    //$$ .withFragmentShader("core/rendertype_lines")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.LINES)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ public static final RenderType LINES = RenderType.create(
+            //$$ "slimefunhelper:debug_lines",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_LINES).createRenderSetup());
+
+    //$$ public static final RenderPipeline ESP_TRACE_LINES_PIPELINE =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.FOG)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/esp_trace_lines"))
+                    //$$ .withVertexShader("core/rendertype_lines")
+                    //$$ .withFragmentShader("core/rendertype_lines")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.LINES)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ public static final RenderType ESP_TRACE_LINES = RenderType.create(
+            //$$ "slimefunhelper:esp_trace_lines",
+            //$$ RenderSetup.nonOitBuilder(ESP_TRACE_LINES_PIPELINE).createRenderSetup());
+
+    //$$ public static final RenderPipeline DEBUG_LINES_STRIP =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.FOG)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_lines_strip"))
+                    //$$ .withVertexShader("core/rendertype_lines")
+                    //$$ .withFragmentShader("core/rendertype_lines")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.DEBUG_LINE_STRIP)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ @ApiStatus.Experimental
+    //$$ public static final RenderType LINES_STRIP = RenderType.create(
+            //$$ "slimefunhelper:debug_lines_strip",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_LINES_STRIP).createRenderSetup());
+
+    //$$ public static final RenderPipeline DEBUG_QUADS =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_quads"))
+                    //$$ .withVertexShader("core/position_color")
+                    //$$ .withFragmentShader("core/position_color")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ public static final RenderPipeline DEBUG_RECTS =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_rects"))
+                    //$$ .withVertexShader("core/position_color")
+                    //$$ .withFragmentShader("core/position_color")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ public static final RenderType RECTS = RenderType.create(
+            //$$ "slimefunhelper:debug_rects",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_RECTS).createRenderSetup());
+
+    //$$ public static final RenderPipeline DEBUG_RECTS_STRIP =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_rects"))
+                    //$$ .withVertexShader("core/position_color")
+                    //$$ .withFragmentShader("core/position_color")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.TRIANGLE_STRIP)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ public static final RenderType RECTS_STRIP = RenderType.create(
+            //$$ "slimefunhelper:debug_rects",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_RECTS_STRIP).createRenderSetup());
+
+    //$$ public static final RenderType QUADS = RenderType.create(
+            //$$ "slimefunhelper:debug_quads",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_QUADS).createRenderSetup());
+
+    //$$ public static final RenderPipeline DEBUG_QUADS_NO_CULL =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_quads"))
+                    //$$ .withVertexShader("core/position_color")
+                    //$$ .withFragmentShader("core/position_color")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .withDepthStencilState(NO_DEPTH_TEST_STATE)
+                    //$$ .build();
+
+    //$$ public static final RenderType QUADS_NO_CULL = RenderType.create(
+            //$$ "slimefunhelper:debug_quads",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_QUADS_NO_CULL).createRenderSetup());
+
+    //$$ public static final RenderPipeline DEBUG_GUI_3D =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withLocation(Identifier.tryParse("slimefunhelper:pipeline/gui_3d"))
+                    //$$ .withVertexShader("core/gui")
+                    //$$ .withFragmentShader("core/gui")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .build();
+
+    //$$ public static final RenderType GUI_3D = RenderType.create(
+            //$$ "slimefunhelper:gui_3d",
+            //$$ RenderSetup.nonOitBuilder(DEBUG_GUI_3D).sortOnUpload().createRenderSetup());
+
+    //$$ public static RenderPipeline DEBUG_GUI_TEXTURE_3D =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                    //$$ .withLocation(Identifier.tryParse("slimefun:pipeline/gui_textured_3d"))
+                    //$$ .withVertexShader("core/position_tex_color")
+                    //$$ .withFragmentShader("core/position_tex_color")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    //$$ .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    //$$ .build();
+
+    //$$ public static Function<Identifier, RenderType> GUI_TEXTURE_3D_FACTORY = Util.memoize((identifier -> {
+        //$$ return RenderType.create(
+                //$$ "slimefunhelper:gui_textured_3d/" + identifier.toString(),
+                //$$ RenderSetup.nonOitBuilder(DEBUG_GUI_TEXTURE_3D)
+                        //$$ .withTexture("Sampler0", identifier)
+                        //$$ .createRenderSetup());
+    //$$ }));
+
+    //$$ public static Function<Identifier, RenderType> GUI_SPRITE_TEXTURE_3D_FACTORY = Util.memoize((identifier -> {
+        //$$ return RenderType.create(
+                //$$ "slimefunhelper:gui_textured_3d/" + identifier.toString(),
+                //$$ RenderSetup.nonOitBuilder(DEBUG_GUI_TEXTURE_3D)
+                        //$$ .withTexture("Sampler0", identifier)
+                        //$$ .createRenderSetup());
+    //$$ }));
+
+    //$$ // SLF_SHADER_263 选择带显式 interface location 的片段入口与官方 DynamicTransforms 布局，
+    //$$ // 与 26.4.1 的 core/rendertype_outline 顶点着色器输出（location 0/1）匹配；Vulkan 依赖显式 location。
+    //$$ // 深度测试保留，同一实体的多层半透明叠加才不会糊成不透明的一整块。
+    //$$ public static final RenderPipeline ENTITY_HIGHLIGHT =
+            //$$ RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.PROJECTION)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    //$$ .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
+                    //$$ .withLocation(MainPlugin.identifier("pipeline/entity_highlight"))
+                    //$$ .withVertexShader("core/rendertype_outline")
+                    //$$ .withFragmentShader(MainPlugin.identifier("core/entity_highlight"))
+                    //$$ .withShaderDefine("SLF_SHADER_263")
+                    //$$ .withCull(false)
+                    //$$ .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                    //$$ .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                    //$$ .withColorTargetState(ColorTargetState.DEFAULT)
+                    //$$ .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+                    //$$ .build();
+
+    //$$ public static Function<Identifier, RenderType> ENTITY_HIGHLIGHT_FACTORY = Util.memoize((identifier -> {
+        //$$ return RenderType.create(
+                //$$ MainPlugin.ID + ":entity_highlight/" + identifier.toString(),
+                //$$ RenderSetup.nonOitBuilder(ENTITY_HIGHLIGHT)
+                        //$$ .withTexture("Sampler0", identifier)
+                        //$$ .createRenderSetup());
+    //$$ }));
+    //#else
     public static final RenderPipeline DEBUG_LINES =
             RenderPipelines.register(RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
                     .withLocation(Identifier.tryParse("slimefunhelper:pipeline/debug_lines"))
@@ -345,6 +557,8 @@ public class RenderImpl implements VRender, VRender.WrapRenderOperation {
                         .withTexture("Sampler0", identifier)
                         .createRenderSetup());
     }));
+
+    //#endif
 
     // ------------------------------------------------------------------
     // 层提交

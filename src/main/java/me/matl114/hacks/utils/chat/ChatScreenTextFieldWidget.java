@@ -28,6 +28,17 @@ public class ChatScreenTextFieldWidget extends EditBox {
                 .append(ChatScreenAccess.of(chatScreen).getSuggestor().getNarrationMessage());
     }
 
+    //#if MC >= 260400
+    //$$ public void extractWidgetRenderState(GuiGraphicsExtractor context) {
+    //$$     if (ChatTasks.getChatTools().obfLogin.get()) {
+    //$$         if (!ChatTasks.getChatExtra().onChatObfRender(this, context)) {
+    //$$             super.extractWidgetRenderState(context);
+    //$$         }
+    //$$     } else {
+    //$$         super.extractWidgetRenderState(context);
+    //$$     }
+    //$$ }
+    //#else
     public void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
         if (ChatTasks.getChatTools().obfLogin.get()) {
             if (!ChatTasks.getChatExtra().onChatObfRender(this, context, mouseX, mouseY, deltaTicks)) {
@@ -37,6 +48,7 @@ public class ChatScreenTextFieldWidget extends EditBox {
             super.extractWidgetRenderState(context, mouseX, mouseY, deltaTicks);
         }
     }
+    //#endif
 
     public String getValue() {
         // Debug.info(isTrulyFocused());

@@ -1707,7 +1707,11 @@ public class InteractionTasks {
                                 mc.level,
                                 interactPos,
                                 hitState,
+                                //#if MC >= 260400
+                                //$$ targetState.getFluidState());
+                                //#else
                                 targetState.getFluidState().getType());
+                                //#endif
             } else {
                 continue;
             }

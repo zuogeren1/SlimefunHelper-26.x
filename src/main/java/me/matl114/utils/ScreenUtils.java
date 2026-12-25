@@ -49,8 +49,13 @@ public class ScreenUtils {
 
     public static Point getMouseCoord(Minecraft client, MouseHandler mouse) {
         Window window = client.getWindow();
+        //#if MC >= 260400
+        //$$ int mouseX = (int) mouse.getScaledXPos(window);
+        //$$ int mouseY = (int) mouse.getScaledYPos(window);
+        //#else
         int mouseX = (int) (mouse.xpos() * (double) window.getGuiScaledWidth() / (double) window.getScreenWidth());
         int mouseY = (int) (mouse.ypos() * (double) window.getGuiScaledHeight() / (double) window.getScreenHeight());
+        //#endif
         return new Point(mouseX, mouseY);
     }
 
@@ -298,7 +303,11 @@ public class ScreenUtils {
                     mc.setLastInputType(InputType.KEYBOARD_ARROW);
             }
         }
+        //#if MC >= 260400
+        //$$ KeyEvent keyInput = new KeyEvent(key, scancode, modifiers, action == InputConstants.REPEAT);
+        //#else
         KeyEvent keyInput = new KeyEvent(key, scancode, modifiers);
+        //#endif
         if (action == InputConstants.PRESS
                 && (!(screen instanceof KeyBindsScreen)
                         || ((KeyBindsScreen) screen).lastKeySelection <= Util.getMillis() - 20L)) {
@@ -408,12 +417,17 @@ public class ScreenUtils {
 
         boolean[] bls = new boolean[] {false};
         if (ClientUtils.getOverlay(mc) == null) {
+            //#if MC >= 260400
+            //$$ double d = mouse.getScaledXPos(mc.getWindow());
+            //$$ double e = mouse.getScaledYPos(mc.getWindow());
+            //#else
             double d = mouse.xpos()
                     * (double) mc.getWindow().getGuiScaledWidth()
                     / (double) mc.getWindow().getScreenWidth();
             double e = mouse.ypos()
                     * (double) mc.getWindow().getGuiScaledHeight()
                     / (double) mc.getWindow().getScreenHeight();
+            //#endif
             MouseButtonEvent click = new MouseButtonEvent(d, e, mouseInput);
             if (bl) {
                 screen.afterMouseAction();
@@ -452,12 +466,17 @@ public class ScreenUtils {
         double f = (bl ? Math.signum(vertical) : vertical) * d;
         if (ClientUtils.getOverlay(mc) == null) {
             if (screen != null) {
+                //#if MC >= 260400
+                //$$ double g = mc.mouseHandler.getScaledXPos(mc.getWindow());
+                //$$ double h = mc.mouseHandler.getScaledYPos(mc.getWindow());
+                //#else
                 double g = mc.mouseHandler.xpos()
                         * (double) mc.getWindow().getGuiScaledWidth()
                         / (double) mc.getWindow().getScreenWidth();
                 double h = mc.mouseHandler.ypos()
                         * (double) mc.getWindow().getGuiScaledHeight()
                         / (double) mc.getWindow().getScreenHeight();
+                //#endif
                 screen.mouseScrolled(g, h, e, f);
                 screen.afterMouseAction();
             } else if (mc.player != null) {

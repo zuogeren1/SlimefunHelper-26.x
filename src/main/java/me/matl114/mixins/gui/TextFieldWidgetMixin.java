@@ -2,7 +2,9 @@ package me.matl114.mixins.gui;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-//#if MC >= 260300
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#elseif MC >= 260300
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 //#else
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -76,14 +78,20 @@ public abstract class TextFieldWidgetMixin extends AbstractWidget implements Tex
                     @At(
                             value = "INVOKE",
                             target =
-                                    //#if MC >= 260300
+                                    //#if MC >= 260400
+                                    //$$ "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
+                                    //#elseif MC >= 260300
                                     //$$ "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
                                     //#else
                                     "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
                                     //#endif
     public void redirectBorderBoxRender(
             GuiGraphicsExtractor instance,
+            //#if MC >= 260400
+            //$$ GuiPipeline pipeline,
+            //#else
             RenderPipeline pipeline,
+            //#endif
             Identifier sprite,
             int x,
             int y,

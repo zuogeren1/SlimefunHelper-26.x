@@ -97,7 +97,7 @@ public class DamageUtils {
         var attribute = attributeSwap
                 ? PlayerStateManager.INSTANCE.getOrCreatePlayerStatus(player).getAttribute()
                 : AttributeUtils.getAttributeWith(player, Map.of(EquipmentSlot.MAINHAND, stack));
-        return (float) Mth.clamp(
+        return (float) Math.clamp(
                 ((float) cooldownTicks + 0.5)
                         / (float) (1.0 / attribute.getValue(Attributes.ATTACK_SPEED) * 20.0),
                 0.0F,
@@ -448,12 +448,12 @@ public class DamageUtils {
         label12:
         {
             float f = 2.0F + armorToughness / 4.0F;
-            float g = Mth.clamp(armor - damageAmount / f, armor * 0.2F, 20.0F);
+            float g = Math.clamp(armor - damageAmount / f, armor * 0.2F, 20.0F);
             float h = g / 25.0F;
             ItemStack itemStack = sourceWeapon;
             if (itemStack != null) {
 
-                i = Mth.clamp(
+                i = Math.clamp(
                         getConditionalMultiplierByWeaponEnchantment(
                                 itemStack, EnchantmentEffectComponents.ARMOR_EFFECTIVENESS, damageSource, null, h),
                         0.0F,

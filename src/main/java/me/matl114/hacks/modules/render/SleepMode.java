@@ -221,12 +221,20 @@ public class SleepMode extends BaseModule {
             shouldFreshSleepScreen = true;
         }
 
+        //#if MC >= 260400
+        //$$ @Override
+        //$$ public void extractRenderState(GuiGraphicsExtractor context) {
+        //$$     super.extractRenderState(context);
+        //$$     shouldFreshSleepScreen = true;
+        //$$ }
+        //#else
         @Override
         public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             super.extractRenderState(context, mouseX, mouseY, delta);
             //            Debug.info(mouseX, mouseY, mc.inGameHud.getChatHud().getTextStyleAt(mouseX, mouseY));
             shouldFreshSleepScreen = true;
         }
+        //#endif
 
         public boolean keyPressed(KeyEvent input) {
             // fix: SleepingScreen may be wrongly set on currentScreen
@@ -436,12 +444,17 @@ public class SleepMode extends BaseModule {
                             mc.gameRenderer.mainCamera().position(),
                             mc.options.textureFiltering().get() == TextureFilteringMethod.RGSS);
 
+//#if MC >= 260400
+//$$                     int i = (int) mc.mouseHandler.getScaledXPos(mc.getWindow());
+//$$                     int j = (int) mc.mouseHandler.getScaledYPos(mc.getWindow());
+//#else
                     int i = (int) (mc.mouseHandler.xpos()
                             * (double) mc.getWindow().getGuiScaledWidth()
                             / (double) mc.getWindow().getScreenWidth());
                     int j = (int) (mc.mouseHandler.ypos()
                             * (double) mc.getWindow().getGuiScaledHeight()
                             / (double) mc.getWindow().getScreenHeight());
+//#endif
 
                     // 同上：只清深度会让画面停在世界渲染的最后一帧
                     RenderSystem.getDevice()
@@ -455,7 +468,11 @@ public class SleepMode extends BaseModule {
                     GuiGraphicsExtractor drawContext =
                             new GuiGraphicsExtractor(mc, mc.gameRenderer.gameRenderState.guiRenderState, i, j);
 
+                    //#if MC >= 260400
+                    //$$ currentRenderingSleeping.extractRenderState(drawContext);
+                    //#else
                     currentRenderingSleeping.extractRenderState(drawContext, i, j, tickCounter.getGameTimeDeltaTicks());
+                    //#endif
                     // 26.2: GuiRenderer.render() 无参，且 incrementFrameNumber() 已移除
                     //#if MC >= 26.2
                     mc.gameRenderer.guiRenderer.render();

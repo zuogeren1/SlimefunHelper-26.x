@@ -282,7 +282,11 @@ public class ChatUtils {
         List<Component> texts = new ArrayList<>();
         TextBuilder builder = new TextBuilder();
         MutableFloat width = new MutableFloat(0.0);
+        //#if MC >= 260400
+        //$$ text.visitUnbounded(
+        //#else
         text.visit(
+        //#endif
                 ((style, asbString) -> {
                     builder.withStyle(style);
                     while (true) {
@@ -396,7 +400,11 @@ public class ChatUtils {
                 out.append(ChatFormatting.OBFUSCATED);
                 hadFormat = true;
             }
+            //#if MC >= 260400
+            //$$ c.getContents().visitUnbounded((x) -> {
+            //#else
             c.getContents().visit((x) -> {
+            //#endif
                 out.append(x);
                 return Optional.empty();
             });
@@ -407,7 +415,11 @@ public class ChatUtils {
     public static String textToPlainString(Component component) {
         if (component == null) return "";
         StringBuilder out = new StringBuilder();
+        //#if MC >= 260400
+        //$$ component.visitUnbounded(
+        //#else
         component.visit(
+        //#endif
                 ((style, asString) -> {
                     out.append(asString);
                     return Optional.empty();
@@ -424,7 +436,11 @@ public class ChatUtils {
         if (component == null) return "";
         StringBuilder out = new StringBuilder();
         final MutableBoolean hadFormat = new MutableBoolean(false);
+        //#if MC >= 260400
+        //$$ component.visitUnbounded(
+        //#else
         component.visit(
+        //#endif
                 (FormattedText.StyledContentConsumer<? extends Object>) (style, str) -> {
                     Style modi = style;
                     TextColor color = modi.getColor();
@@ -837,6 +853,26 @@ public class ChatUtils {
             return Optional.empty();
         }
 
+        //#if MC >= 260400
+        //$$ @Override
+        //$$ public TextBuilder bounded(int limit, Unit terminator) {
+        //$$     TextBuilder outer = this;
+        //$$     // 两个访问者接口的 default bounded(int, Unit) 擦除后同名同参却返回不相关类型；
+        //$$     // 同时实现两者时必须提供协变返回类型的覆盖，并保持各自独立的计数限制。
+        //$$     return new TextBuilder() {
+        //$$         private int styledCount;
+        //$$         private int contentCount;
+        //$$         @Override
+        //$$         public Optional<Unit> accept(Style style, String asString) {
+        //$$             return ++styledCount > limit ? Optional.of(terminator) : outer.accept(style, asString);
+        //$$         }
+        //$$         @Override
+        //$$         public Optional<Unit> accept(String asString) {
+        //$$             return ++contentCount > limit ? Optional.of(terminator) : outer.accept(asString);
+        //$$         }
+        //$$     };
+        //$$ }
+        //#endif
         @Override
         public boolean accept(int index, Style style, int codePoint) {
             withStyle(style).with(codePoint);
@@ -966,12 +1002,20 @@ public class ChatUtils {
         }
 
         public TextBuilder withText(FormattedText text) {
+            //#if MC >= 260400
+            //$$ text.visitUnbounded(this, Style.EMPTY);
+            //#else
             text.visit(this, Style.EMPTY);
+            //#endif
             return this;
         }
 
         public TextBuilder withText(FormattedText text, Style style) {
+            //#if MC >= 260400
+            //$$ text.visitUnbounded(this, style);
+            //#else
             text.visit(this, style);
+            //#endif
             return this;
         }
 
@@ -982,7 +1026,11 @@ public class ChatUtils {
         }
 
         public TextBuilder withContent(ComponentContents content) {
+            //#if MC >= 260400
+            //$$ content.visitUnbounded(this, style.applyTo(Style.EMPTY));
+            //#else
             content.visit(this, style.applyTo(Style.EMPTY));
+            //#endif
             return this;
         }
 

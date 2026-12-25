@@ -89,8 +89,14 @@ public class AntiLiquid extends BaseModule implements LegalMovementManager.Movem
                 // remove liquid check because of kelp
                 // if(state.isLiquid())
                 Fluid fluid = state.getFluidState().getType();
+                //#if MC >= 260400
+                //$$ // 26.4.1 的 WATER/LAVA 是涵盖源与流动状态的单一流体。
+                //$$ boolean isWater = fluid == Fluids.WATER;
+                //$$ boolean isLava = fluid == Fluids.LAVA;
+                //#else
                 boolean isWater = fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER;
                 boolean isLava = fluid == Fluids.LAVA || fluid == Fluids.FLOWING_LAVA;
+                //#endif
                 Mode mode = this.mode.get();
                 boolean lava = (mode.isAntiLava() && isLava);
                 boolean water = (mode.isAntiWater() && isWater);
@@ -154,7 +160,11 @@ public class AntiLiquid extends BaseModule implements LegalMovementManager.Movem
                 // remove liquid check because of kelp
                 // if(state.isLiquid())
                 Fluid fluid = state.getFluidState().getType();
+                //#if MC >= 260400
+                //$$ boolean isWater = fluid == Fluids.WATER;
+                //#else
                 boolean isWater = fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER;
+                //#endif
                 if (isWater) {
                     findBlock = true;
                     break;

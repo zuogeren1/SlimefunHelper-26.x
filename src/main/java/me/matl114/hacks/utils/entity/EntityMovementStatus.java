@@ -490,8 +490,14 @@ public class EntityMovementStatus<T extends Entity> implements Cloneable {
 
     public void restorePos() {
         this.entity.setPos(pos);
+        //#if MC >= 260400
+        //$$ // 26.4.1 的水/眼浸状态保存在 fluidInteraction 的 Tracker 中，只能按复原后的位置重新采样；
+        //$$ // ignoreCurrent=true 避免只复原位置时顺带累计水流推力。
+        //$$ entity.fluidInteraction.update(entity, true);
+        //#else
         entity.wasTouchingWater = touchingWater;
         entity.wasEyeInWater = submergedInWater;
+        //#endif
         entity.isInPowderSnow = inPowderSnow;
     }
 
@@ -536,9 +542,9 @@ public class EntityMovementStatus<T extends Entity> implements Cloneable {
     private static Vec3 applyClimbingSpeed0(
             Vec3 motion, boolean climbing, boolean holdingLadder, boolean scaffolding) {
         if (!climbing) return motion;
-        double x = Mth.clamp(motion.x, -0.15000000596046448, 0.15000000596046448);
+        double x = Math.clamp(motion.x, -0.15000000596046448, 0.15000000596046448);
         double y = Math.max(motion.y, -0.15000000596046448);
-        double z = Mth.clamp(motion.z, -0.15000000596046448, 0.15000000596046448);
+        double z = Math.clamp(motion.z, -0.15000000596046448, 0.15000000596046448);
         if (y < 0.0 && holdingLadder && !scaffolding) {
             y = 0.0;
         }

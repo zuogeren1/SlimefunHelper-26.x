@@ -33,6 +33,9 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
+//#if MC >= 260400
+//$$ import net.minecraft.util.CommonColors;
+//#endif
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
@@ -361,7 +364,11 @@ public class ShulkerDisplay extends BaseModule {
         if (shulker.getItem() instanceof BlockItem blockItem
                 && blockItem.getBlock() instanceof ShulkerBoxBlock shulkerBlock) {
             DyeColor dyeColor = shulkerBlock.getColor();
+            //#if MC >= 260400
+            //$$ if (dyeColor != null) return ColorUtils.withAlphaInt(CommonColors.TEXTURE_TINT_COLORS.pick(dyeColor), alpha.get());
+            //#else
             if (dyeColor != null) return ColorUtils.withAlphaInt(dyeColor.getTextureDiffuseColor(), alpha.get());
+            //#endif
         }
         return ColorUtils.withAlphaInt(-1, alpha.get());
     }

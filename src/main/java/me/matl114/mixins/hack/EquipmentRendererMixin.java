@@ -24,7 +24,15 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class EquipmentRendererMixin {
     // 26.3 的盔甲光效不再是一次独立的 submitModel：有纹饰时走 trimmedArmorGlint，
     // 无纹饰时基础层直接换成 armorCutoutNoCullGlint（同一个提交点），所以只能从“这件物品有没有光效”这个源头掐。
-    //#if MC >= 260300
+    //#if MC >= 260400
+    //$$ @ModifyExpressionValue(
+    //$$         method =
+    //$$                 "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I",
+    //$$         at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;hasFoil()Z"))
+    //$$ private boolean noArmorGlint(boolean original) {
+    //$$     return NoRender.INSTANCE.noArmorGlintRender() ? false : original;
+    //$$ }
+    //#elseif MC >= 260300
     //$$ @ModifyExpressionValue(
     //$$         method =
     //$$                 "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V",
@@ -36,8 +44,13 @@ public abstract class EquipmentRendererMixin {
     // 26.3: submitModel 去掉了 TextureAtlasSprite / CrumblingOverlay，贴图改由 UvMapping 承载；
     // 三处提交的先后变成 基础层 -> 纹饰 -> 纹饰光效（26.2 是 基础层 -> 光效 -> 纹饰），ordinal 因而逐版本绑定。
     @WrapWithCondition(
+            //#if MC >= 260400
+            //$$ method =
+            //$$         "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I",
+            //#else
             method =
                     "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V",
+            //#endif
             //#if MC >= 260300
             //$$ at =
             //$$         @At(
@@ -80,8 +93,13 @@ public abstract class EquipmentRendererMixin {
     }
 
     @WrapWithCondition(
+            //#if MC >= 260400
+            //$$ method =
+            //$$         "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I",
+            //#else
             method =
                     "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V",
+            //#endif
             //#if MC >= 260300
             //$$ at =
             //$$         @At(
@@ -124,8 +142,13 @@ public abstract class EquipmentRendererMixin {
     }
 
     @WrapWithCondition(
+            //#if MC >= 260400
+            //$$ method =
+            //$$         "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I",
+            //#else
             method =
                     "renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V",
+            //#endif
             //#if MC >= 260300
             //$$ at =
             //$$         @At(

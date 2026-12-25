@@ -23,6 +23,9 @@ import net.minecraft.client.gui.components.events.AbstractContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.screens.Screen;
+//#if MC >= 260400
+//$$ import org.spongepowered.asm.mixin.Final;
+//#endif
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -121,14 +124,26 @@ public abstract class ScreenEvents extends AbstractContainerEventHandler impleme
     @Shadow
     protected void removeWidget(GuiEventListener child) {}
 
+    //#if MC >= 260400
+    //$$ // 26.4.1 的 Screen 移除了 addRenderableOnly，DisplayWidget 只需进渲染列表而不作为子控件接收输入
+    //$$ @Shadow
+    //$$ @Final
+    //$$ private List<Renderable> renderables;
+    //#else
     @Shadow
     protected abstract <T extends Renderable> T addRenderableOnly(T drawable);
+    //#endif
 
     @Unique
     public <T extends GuiEventListener & Renderable & NarratableEntry> T addDrawableChildTo(T drawable) {
         if (drawable instanceof DisplayWidget display) {
+            //#if MC >= 260400
+            //$$ renderables.add(display);
+            //$$ return drawable;
+            //#else
             addRenderableOnly(display);
             return drawable;
+            //#endif
         } else {
             return addRenderableWidget(drawable);
         }
@@ -198,6 +213,73 @@ public abstract class ScreenEvents extends AbstractContainerEventHandler impleme
         }
     }
 
+    //#if MC >= 260400
+    //$$ // 26.4.1 的屏幕提取只接收 GuiGraphicsExtractor，鼠标坐标与 partialTick 从提取器读取
+    //$$ @Inject(
+    //$$         method = "extractRenderStateWithTooltipAndSubtitles",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/gui/screens/Screen;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+    //$$                         shift = At.Shift.BEFORE),
+    //$$         cancellable = true)
+    //$$ private void onRenderPre(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //$$     if (!RenderListener.getRenderScreen()
+    //$$             .fireEvent(new RenderScreen(
+    //$$                     VDrawContext.of(context),
+    //$$                     (Screen) (Object) this,
+    //$$                     RenderScreen.Stage.PRE,
+    //$$                     context.mouseX(),
+    //$$                     context.mouseY(),
+    //$$                     context.partialTicks()))) {
+    //$$         ci.cancel();
+    //$$     }
+    //$$ }
+    //$$
+    //$$ @Inject(
+    //$$         method = "extractRenderStateWithTooltipAndSubtitles",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+    //$$                         shift = At.Shift.BEFORE),
+    //$$         cancellable = true)
+    //$$ private void onRenderMid(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //$$     if (!RenderListener.getRenderScreen()
+    //$$             .fireEvent(new RenderScreen(
+    //$$                     VDrawContext.of(context),
+    //$$                     (Screen) (Object) this,
+    //$$                     RenderScreen.Stage.MID,
+    //$$                     context.mouseX(),
+    //$$                     context.mouseY(),
+    //$$                     context.partialTicks()))) {
+    //$$         ci.cancel();
+    //$$     }
+    //$$ }
+    //$$
+    //$$ @Inject(
+    //$$         method = "extractRenderStateWithTooltipAndSubtitles",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;extractDeferredElements()V",
+    //$$                         shift = At.Shift.BEFORE),
+    //$$         cancellable = true)
+    //$$ private void onRenderPost(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //$$     if (!RenderListener.getRenderScreen()
+    //$$             .fireEvent(new RenderScreen(
+    //$$                     VDrawContext.of(context),
+    //$$                     (Screen) (Object) this,
+    //$$                     RenderScreen.Stage.POST,
+    //$$                     context.mouseX(),
+    //$$                     context.mouseY(),
+    //$$                     context.partialTicks()))) {
+    //$$         ci.cancel();
+    //$$     }
+    //$$ }
+    //#else
     @Inject(
             method = "extractRenderStateWithTooltipAndSubtitles",
             at =
@@ -265,5 +347,6 @@ public abstract class ScreenEvents extends AbstractContainerEventHandler impleme
             ci.cancel();
         }
     }
+    //#endif
 }
 

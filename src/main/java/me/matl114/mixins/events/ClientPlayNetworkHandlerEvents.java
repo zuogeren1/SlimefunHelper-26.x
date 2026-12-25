@@ -244,10 +244,14 @@ public abstract class ClientPlayNetworkHandlerEvents {
                     @At(
                             value = "INVOKE",
                             target =
+                                    //#if MC >= 260400
+                                    //$$ "Lnet/minecraft/client/multiplayer/ClientLevel;<init>(Lnet/minecraft/client/multiplayer/ClientPacketListener;Lnet/minecraft/client/multiplayer/ClientLevel$ClientLevelData;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/Holder;IILnet/minecraft/client/renderer/extract/LevelExtractor;I)V",
+                                    //#else
                                     //#if MC >= 26.2
                                     "Lnet/minecraft/client/multiplayer/ClientLevel;<init>(Lnet/minecraft/client/multiplayer/ClientPacketListener;Lnet/minecraft/client/multiplayer/ClientLevel$ClientLevelData;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/Holder;IILnet/minecraft/client/renderer/extract/LevelExtractor;ZJI)V",
                                     //#else
                                     //$$ "Lnet/minecraft/client/multiplayer/ClientLevel;<init>(Lnet/minecraft/client/multiplayer/ClientPacketListener;Lnet/minecraft/client/multiplayer/ClientLevel$ClientLevelData;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/Holder;IILnet/minecraft/client/renderer/LevelRenderer;ZJI)V",
+                                    //#endif
                                     //#endif
                             shift = At.Shift.AFTER))
     private void onPlayerSwitchDimension0(ClientboundRespawnPacket packet, CallbackInfo ci) {
@@ -379,6 +383,37 @@ public abstract class ClientPlayNetworkHandlerEvents {
         }
     }
 
+    //#if MC >= 260400
+    //$$ // 26.4.1 的爆炸击退随 ClientboundAddEntityMotionPacket 单独下发，客户端在 handleAddEntityMotion 里叠加到动量
+    //$$ @WrapOperation(
+    //$$         method =
+    //$$                 "handleAddEntityMotion(Lnet/minecraft/network/protocol/game/ClientboundAddEntityMotionPacket;)V",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target = "Lnet/minecraft/world/entity/Entity;lerpMotion(Lnet/minecraft/world/phys/Vec3;)V"))
+    //$$ private void onExplosionVelocityUpdate(
+    //$$         Entity instance,
+    //$$         Vec3 movement,
+    //$$         Operation<Void> original,
+    //$$         @Local(argsOnly = true) ClientboundAddEntityMotionPacket packet) {
+    //$$     if (instance != Minecraft.getInstance().player) {
+    //$$         original.call(instance, movement);
+    //$$         return;
+    //$$     }
+    //$$     Vec3 impulse = packet.impulse();
+    //$$     Event<Vec3> updateDeltaEvent = new Event<>(impulse, true, true);
+    //$$     Listener.getPlayerExplosionVelocity().handleValue(updateDeltaEvent);
+    //$$     if (updateDeltaEvent.isCancelled()) {
+    //$$         return;
+    //$$     }
+    //$$     Vec3 modifiedImpulse = updateDeltaEvent.context();
+    //$$     if (modifiedImpulse == null) {
+    //$$         return;
+    //$$     }
+    //$$     original.call(instance, instance.getDeltaMovement().add(modifiedImpulse));
+    //$$ }
+    //#else
     @WrapOperation(
             method = "handleExplosion",
             at = @At(value = "INVOKE", target = "Ljava/util/Optional;ifPresent(Ljava/util/function/Consumer;)V"))
@@ -397,6 +432,7 @@ public abstract class ClientPlayNetworkHandlerEvents {
             }
         }
     }
+    //#endif
 
     @Inject(
             method = "handleAddEntity",

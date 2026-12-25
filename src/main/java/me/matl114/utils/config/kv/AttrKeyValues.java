@@ -195,7 +195,7 @@ public interface AttrKeyValues {
         }
 
         public int clampInput(int val) {
-            return Mth.clamp(val, min, max);
+            return Math.clamp(val, min, max);
         }
     }
 

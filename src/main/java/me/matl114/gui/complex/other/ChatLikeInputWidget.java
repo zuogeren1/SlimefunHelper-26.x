@@ -59,7 +59,11 @@ public class ChatLikeInputWidget extends EditBox {
     public void setChatFromHistory(int offset) {
         int i = this.messageHistoryIndex + offset;
         int j = ClientUtils.getChat(mc).getRecentChat().size();
+        //#if MC >= 260400
+        //$$ i = Math.clamp(i, 0, j);
+        //#else
         i = Mth.clamp(i, 0, j);
+        //#endif
         if (i != this.messageHistoryIndex) {
             if (i == j) {
                 this.messageHistoryIndex = j;
@@ -113,7 +117,11 @@ public class ChatLikeInputWidget extends EditBox {
     }
 
     @Override
+    //#if MC >= 260400
+    //$$ public void extractWidgetRenderState(GuiGraphicsExtractor context) {
+    //#else
     public void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+    //#endif
         context.fill(
                 this.getX(),
                 this.getY() - 2,
@@ -127,7 +135,11 @@ public class ChatLikeInputWidget extends EditBox {
                 width + 2,
                 height + 2,
                 this.isFocused() ? CommonColors.WHITE : CommonColors.GRAY);
+        //#if MC >= 260400
+        //$$ super.extractWidgetRenderState(context);
+        //#else
         super.extractWidgetRenderState(context, mouseX, mouseY, deltaTicks);
+        //#endif
     }
 
     public void onAcceptCallback(String value) {

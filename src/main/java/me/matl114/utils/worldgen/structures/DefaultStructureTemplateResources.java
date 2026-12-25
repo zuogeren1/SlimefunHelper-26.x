@@ -25,7 +25,11 @@ final class DefaultStructureTemplateResources {
     }
 
     static StructurePieceSerializationContext context(RegistryAccess registries) {
+        //#if MC >= 260400
+        //$$ return new StructurePieceSerializationContext(registries, RESOURCES.templates());
+        //#else
         return new StructurePieceSerializationContext(RESOURCES.resourceManager(), registries, RESOURCES.templates());
+        //#endif
     }
 
     private static Resources create() {

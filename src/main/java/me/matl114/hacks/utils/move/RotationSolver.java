@@ -191,7 +191,7 @@ public final class RotationSolver {
         /** 推荐角度转为候选点：null 分量用 old 补齐，pitch 限制在 [-90, 90]，yaw 换到离 yawStart 最近的一圈。 */
         private Rotation hint(Rotation recommend, float yawStart) {
             Rotation filled = fill(recommend, old);
-            return lapYaw(new Rotation(Mth.clamp(filled.getXRot(), -90.0F, 90.0F), filled.getYRot()), yawStart);
+            return lapYaw(new Rotation(Math.clamp(filled.getXRot(), -90.0F, 90.0F), filled.getYRot()), yawStart);
         }
 
         // ---- 判定 ----

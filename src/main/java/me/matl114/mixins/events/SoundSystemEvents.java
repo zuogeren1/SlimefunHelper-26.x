@@ -37,6 +37,40 @@ public abstract class SoundSystemEvents {
     @Final
     private SoundManager soundManager;
 
+    //#if MC >= 260400
+    //$$ @Shadow
+    //$$ private boolean loaded;
+    //#endif
+
+    //#if MC >= 260400
+    //$$ @WrapOperation(
+    //$$         method =
+    //$$                 "notifyListeners(Lnet/minecraft/client/resources/sounds/SoundInstance;Lnet/minecraft/client/sounds/WeighedSoundEvents;F)V",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/sounds/SoundEventListener;onPlaySound(Lnet/minecraft/client/resources/sounds/SoundInstance;Lnet/minecraft/client/sounds/WeighedSoundEvents;FZ)V"))
+    //$$ private void play(
+    //$$         SoundEventListener instance,
+    //$$         SoundInstance soundInstance,
+    //$$         WeighedSoundEvents weightedSoundSet,
+    //$$         float v,
+    //$$         boolean soundEngineLoaded,
+    //$$         Operation<Void> original) {
+    //$$     if (instance instanceof SubtitleOverlay hud) {
+    //$$         Event<SoundInstance> event = new Event<>(soundInstance, true, false);
+    //$$         Listener.getSoundAddToHudEvent().handleValue(event);
+    //$$         if (event.isCancelled()) {
+    //$$             return;
+    //$$         } else {
+    //$$             original.call(instance, event.context, weightedSoundSet, v, soundEngineLoaded);
+    //$$         }
+    //$$     } else {
+    //$$         original.call(instance, soundInstance, weightedSoundSet, v, soundEngineLoaded);
+    //$$     }
+    //$$ }
+    //#else
     @WrapOperation(
             //#if MC >= 260300
             //$$ method = "notifyListeners(Lnet/minecraft/client/resources/sounds/SoundInstance;Lnet/minecraft/client/sounds/WeighedSoundEvents;F)V",
@@ -67,6 +101,7 @@ public abstract class SoundSystemEvents {
             original.call(instance, soundInstance, weightedSoundSet, v);
         }
     }
+    //#endif
 
     @Inject(
             method =
@@ -92,6 +127,13 @@ public abstract class SoundSystemEvents {
     @Unique
     private void onSoundPlayed(SoundInstance sound) {
         // need getSoundSet to initialize getSound , wtf mojang pieces of shit
+        //#if MC >= 260400
+        //$$ if (!sound.resolveAndSelectSound(this.soundManager)) {
+        //$$     return;
+        //$$ }
+        //$$ WeighedSoundEvents weightedSoundSet = sound.getSoundEvent();
+        //$$ Sound sound2 = sound.getSound();
+        //#else
         //#if MC >= 260300
         //$$ WeighedSoundEvents weightedSoundSet = sound.getOrResolve(this.soundManager);
         //#else
@@ -106,6 +148,7 @@ public abstract class SoundSystemEvents {
         } else if (sound2 == SoundManager.EMPTY_SOUND) {
             return;
         }
+        //#endif
         if (!this.listeners.isEmpty()) {
 
             boolean bl = sound.isRelative();
@@ -124,7 +167,11 @@ public abstract class SoundSystemEvents {
                         continue;
                     }
                 }
+                //#if MC >= 260400
+                //$$ soundInstanceListener.onPlaySound(sound, weightedSoundSet, j, this.loaded);
+                //#else
                 soundInstanceListener.onPlaySound(sound, weightedSoundSet, j);
+                //#endif
             }
         }
     }

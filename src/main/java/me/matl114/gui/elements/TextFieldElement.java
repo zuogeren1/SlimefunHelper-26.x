@@ -25,7 +25,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#else
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
@@ -130,9 +134,21 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
     public String getText() {
         String currentText = this.text.getValue();
         currentText = currentText == null ? "" : currentText;
+        //#if MC >= 260400
+        //$$ this.selectionStart = Math.clamp(this.selectionStart, 0, currentText.length());
+        //#else
         this.selectionStart = Mth.clamp(this.selectionStart, 0, currentText.length());
+        //#endif
+        //#if MC >= 260400
+        //$$ this.selectionEnd = Math.clamp(this.selectionEnd, 0, currentText.length());
+        //#else
         this.selectionEnd = Mth.clamp(this.selectionEnd, 0, currentText.length());
+        //#endif
+        //#if MC >= 260400
+        //$$ this.firstCharacterIndex = Math.clamp(this.firstCharacterIndex, 0, currentText.length());
+        //#else
         this.firstCharacterIndex = Mth.clamp(this.firstCharacterIndex, 0, currentText.length());
+        //#endif
         return currentText;
     }
 
@@ -411,8 +427,16 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
 
     protected int getCursorPosWithOffset(int offset) {
         String text = this.getText();
+        //#if MC >= 260400
+        //$$ int cursor = Math.clamp(this.selectionStart, 0, text.length());
+        //#else
         int cursor = Mth.clamp(this.selectionStart, 0, text.length());
+        //#endif
+        //#if MC >= 260400
+        //$$ int target = Math.clamp(cursor + offset, 0, text.length());
+        //#else
         int target = Mth.clamp(cursor + offset, 0, text.length());
+        //#endif
         // 不要把光标停在代理对中间，否则下一次写入会切坏这个字符
         if (target > 0 && target < text.length() && Character.isLowSurrogate(text.charAt(target))) {
             return target - 1;
@@ -429,12 +453,20 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
     }
 
     protected void setSelectionStart(int cursor) {
+        //#if MC >= 260400
+        //$$ this.selectionStart = Math.clamp(cursor, 0, this.getText().length());
+        //#else
         this.selectionStart = Mth.clamp(cursor, 0, this.getText().length());
+        //#endif
         this.updateFirstCharacterIndex(this.selectionStart);
     }
 
     protected void setSelectionEnd(int index) {
+        //#if MC >= 260400
+        //$$ this.selectionEnd = Math.clamp(index, 0, this.getText().length());
+        //#else
         this.selectionEnd = Mth.clamp(index, 0, this.getText().length());
+        //#endif
         this.updateFirstCharacterIndex(this.selectionEnd);
     }
 
@@ -533,7 +565,11 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
     }
 
     protected int calculateCursorPos(double mouseX, int textureWidth) {
+        //#if MC >= 260400
+        //$$ int innerX = Math.clamp(Mth.floor(mouseX) - this.textX, 0, this.getInnerWidth(textureWidth));
+        //#else
         int innerX = Mth.clamp(Mth.floor(mouseX) - this.textX, 0, this.getInnerWidth(textureWidth));
+        //#endif
         String string = this.getText().substring(this.firstCharacterIndex);
         return this.firstCharacterIndex
                 + TextRenderers.get().trimToWidth(string, innerX).length();
@@ -601,11 +637,19 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
 
     protected void drawSelection(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, boolean invert) {
         if (invert) {
+            //#if MC >= 260400
+            //$$ context.fill(GuiPipeline.INVERT, x1, y1, x2, y2, -1);
+            //#else
             // RenderPipelines.GUI_INVERT,
             context.fill(RenderPipelines.GUI_INVERT, x1, y1, x2, y2, -1);
+            //#endif
         }
+        //#if MC >= 260400
+        //$$ context.fill(GuiPipeline.TEXT_HIGHLIGHT, x1, y1, x2, y2, -16776961);
+        //#else
         // RenderPipelines.GUI_TEXT_HIGHLIGHT,
         context.fill(RenderPipelines.GUI_TEXT_HIGHLIGHT, x1, y1, x2, y2, -16776961);
+        //#endif
     }
 
     @Override
@@ -651,7 +695,11 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
                     && (Util.getMillis() - this.lastSwitchFocusTime) / 300L % 2L == 0L
                     && cursorInVisibleRange;
             int drawX = this.textX;
+            //#if MC >= 260400
+            //$$ int selectionOffset = Math.clamp(this.selectionEnd - this.firstCharacterIndex, 0, visibleText.length());
+            //#else
             int selectionOffset = Mth.clamp(this.selectionEnd - this.firstCharacterIndex, 0, visibleText.length());
+            //#endif
             if (!visibleText.isEmpty()) {
                 String beforeCursor = cursorInVisibleRange ? visibleText.substring(0, cursorOffset) : visibleText;
                 FormattedCharSequence orderedText = this.format(beforeCursor, this.firstCharacterIndex);
@@ -686,7 +734,11 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
             if (selectionOffset != cursorOffset) {
                 int cursorSelectionX = this.textX
                         + textDrawer.getWidth(this.format(
+                                //#if MC >= 260400
+                                //$$ visibleText.substring(0, Math.clamp(cursorOffset, 0, visibleText.length())),
+                                //#else
                                 visibleText.substring(0, Mth.clamp(cursorOffset, 0, visibleText.length())),
+                                //#endif
                                 this.firstCharacterIndex));
                 int selectionX = this.textX
                         + textDrawer.getWidth(
@@ -694,8 +746,16 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
                 int padding = this.drawsBackground ? 4 : 0;
                 int textLeft = Math.min(padding, element.getTextureWidth());
                 int textRight = Math.max(textLeft, element.getTextureWidth() - padding);
+                //#if MC >= 260400
+                //$$ int left = Math.clamp(Math.min(cursorSelectionX, selectionX), textLeft, textRight);
+                //#else
                 int left = Mth.clamp(Math.min(cursorSelectionX, selectionX), textLeft, textRight);
+                //#endif
+                //#if MC >= 260400
+                //$$ int right = Math.clamp(Math.max(cursorSelectionX, selectionX), textLeft, textRight);
+                //#else
                 int right = Mth.clamp(Math.max(cursorSelectionX, selectionX), textLeft, textRight);
+                //#endif
                 int top = Math.max(0, this.textY - 1);
                 int bottom = Math.min(element.getTextureHeight(), this.textY + 10);
                 if (right > left && bottom > top) {
@@ -815,7 +875,11 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
             this.updateFirstCharacterIndex(cursor, this.lastTextureWidth, this.lastTextDrawer);
         } else {
             String currentText = this.getText();
+            //#if MC >= 260400
+            //$$ this.firstCharacterIndex = Math.clamp(cursor, 0, currentText.length());
+            //#else
             this.firstCharacterIndex = Mth.clamp(cursor, 0, currentText.length());
+            //#endif
         }
     }
 
@@ -838,7 +902,11 @@ public class TextFieldElement extends AbstractElement implements InputElement, T
         } else if (cursor <= this.firstCharacterIndex) {
             this.firstCharacterIndex -= this.firstCharacterIndex - cursor;
         }
+        //#if MC >= 260400
+        //$$ this.firstCharacterIndex = Math.clamp(this.firstCharacterIndex, 0, currentText.length());
+        //#else
         this.firstCharacterIndex = Mth.clamp(this.firstCharacterIndex, 0, currentText.length());
+        //#endif
     }
 
     protected boolean hasCtrlOrCmd(int modifiers) {

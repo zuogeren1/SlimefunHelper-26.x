@@ -1,6 +1,8 @@
 package me.matl114.versioned.impl;
 
-//#if MC >= 260300
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#elseif MC >= 260300
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 //#else
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -22,7 +24,9 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
+//#if MC < 260400
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.GuiTextRenderState;
@@ -133,7 +137,11 @@ public class DrawContextImpl implements VDrawContext {
             pushLayer(z);
         }
         try {
+            //#if MC >= 260400
+            //$$ this.drawContext.blitSprite(GuiPipeline.TEXTURED, texture, x, y, width, height, getShaderRGB());
+            //#else
             this.drawContext.blitSprite(RenderPipelines.GUI_TEXTURED, texture, x, y, width, height, getShaderRGB());
+            //#endif
         } finally {
             if (z != 0) {
                 popLayer();
@@ -148,8 +156,13 @@ public class DrawContextImpl implements VDrawContext {
             pushLayer(z);
         }
         try {
+            //#if MC >= 260400
+            //$$ this.drawContext.blitSprite(
+            //$$         GuiPipeline.TEXTURED, texture, i, j, k, l, x, y, width, height, getShaderRGB());
+            //#else
             this.drawContext.blitSprite(
                     RenderPipelines.GUI_TEXTURED, texture, i, j, k, l, x, y, width, height, getShaderRGB());
+            //#endif
         } finally {
             if (z != 0) {
                 popLayer();
@@ -184,8 +197,13 @@ public class DrawContextImpl implements VDrawContext {
             pushLayer(z);
         }
         try {
+            //#if MC >= 260400
+            //$$ this.drawContext.innerBlit(
+            //$$         GuiPipeline.TEXTURED, texture, x1, x2, y1, y2, u1, u2, v1, v2, getShaderRGB());
+            //#else
             this.drawContext.innerBlit(
                     RenderPipelines.GUI_TEXTURED, texture, x1, x2, y1, y2, u1, u2, v1, v2, getShaderRGB());
+            //#endif
         } finally {
             if (z != 0) {
                 popLayer();
@@ -298,7 +316,11 @@ public class DrawContextImpl implements VDrawContext {
         }
         try {
             this.drawContext.guiRenderState.addGuiElement(new ColoredQuad2DGuiElementRenderState(
+                    //#if MC >= 260400
+                    //$$ GuiPipeline.DEFAULT,
+                    //#else
                     RenderPipelines.GUI,
+                    //#endif
                     TextureSetup.noTexture(),
                     new Matrix3x2f(this.drawContext.pose()),
                     x1,
@@ -318,7 +340,11 @@ public class DrawContextImpl implements VDrawContext {
     }
 
     public static record ColoredQuad2DGuiElementRenderState(
+            //#if MC >= 260400
+            //$$ GuiPipeline pipeline,
+            //#else
             RenderPipeline pipeline,
+            //#endif
             TextureSetup textureSetup,
             Matrix3x2fc pose,
             int x0,
@@ -333,7 +359,11 @@ public class DrawContextImpl implements VDrawContext {
             @Nullable ScreenRectangle bounds)
             implements GuiElementRenderState {
         public ColoredQuad2DGuiElementRenderState(
+                //#if MC >= 260400
+                //$$ GuiPipeline pipeline,
+                //#else
                 RenderPipeline pipeline,
+                //#endif
                 TextureSetup textureSetup,
                 Matrix3x2fc pose,
                 int x0,
@@ -375,7 +405,11 @@ public class DrawContextImpl implements VDrawContext {
     }
 
     public static record ColoredLine2DGuiElementRenderState(
+            //#if MC >= 260400
+            //$$ GuiPipeline pipeline,
+            //#else
             RenderPipeline pipeline,
+            //#endif
             TextureSetup textureSetup,
             Matrix3x2fc pose,
             int x1,
@@ -389,7 +423,11 @@ public class DrawContextImpl implements VDrawContext {
             implements GuiElementRenderState {
 
         public ColoredLine2DGuiElementRenderState(
+                //#if MC >= 260400
+                //$$ GuiPipeline pipeline,
+                //#else
                 RenderPipeline pipeline,
+                //#endif
                 TextureSetup textureSetup,
                 Matrix3x2fc pose,
                 int x1,
@@ -453,7 +491,11 @@ public class DrawContextImpl implements VDrawContext {
         }
         try {
             this.drawContext.guiRenderState.addGuiElement(new ColoredLine2DGuiElementRenderState(
+                    //#if MC >= 260400
+                    //$$ GuiPipeline.of(() -> RenderImpl.DEBUG_LINES),
+                    //#else
                     RenderImpl.DEBUG_LINES,
+                    //#endif
                     TextureSetup.noTexture(),
                     new Matrix3x2f(this.drawContext.pose()),
                     x1,
@@ -502,7 +544,11 @@ public class DrawContextImpl implements VDrawContext {
                         (int) point1.x,
                         (int) point1.y,
                         DefaultTooltipPositioner.INSTANCE,
-//#if MC >= 260300
+//#if MC >= 260400
+//$$                         // 26.4 的样式标识与首行后额外留空都取默认值，排版等价于无样式且不留空
+//$$                         null,
+//$$                         0);
+//#elseif MC >= 260300
 //$$                         // 26.3 的 tooltip 多一个「首行后额外留空」开关，26.2 的排版等价于 false
 //$$                         null,
 //$$                         false);

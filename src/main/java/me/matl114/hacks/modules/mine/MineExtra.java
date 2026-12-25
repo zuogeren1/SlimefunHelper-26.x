@@ -402,7 +402,7 @@ public class MineExtra extends BaseModule {
         } else {
             progress = scoreTool(calculatingState, item, attributeSwap) / hardness;
         }
-        progress = Mth.clamp(progress, 0, MAX_GHOST_HAND_PROGRESS);
+        progress = Math.clamp(progress, 0, MAX_GHOST_HAND_PROGRESS);
         return applyPreferredToolBonus(currentState, item, progress);
     }
 
@@ -1479,7 +1479,7 @@ public class MineExtra extends BaseModule {
             Vec3 vec3 = box.getMaxPosition().subtract(box.getMinPosition()).scale(0.5);
 
             Vec3 vec3d = Vec3.atLowerCornerOf(blockPos).add(box.getCenter());
-            float clamped = Mth.clamp(progress, 0.0F, 1.0F);
+            float clamped = Math.clamp(progress, 0.0F, 1.0F);
             mineBoxCollector.submit(
                     new AABB(vec3d.add(vec3.scale(-clamped)), vec3d.add(vec3.scale(clamped))),
                     progressColor.get().withAlpha(64));
@@ -1608,7 +1608,7 @@ public class MineExtra extends BaseModule {
             } else {
                 gainedAdvantageCooldown = Math.min(module.grimAcCooldownThreshold.get(), gainedAdvantageCooldown);
             }
-            gainedAdvantageCooldown = Mth.clamp(gainedAdvantageCooldown, -1000, 1000);
+            gainedAdvantageCooldown = Math.clamp(gainedAdvantageCooldown, -1000, 1000);
         }
 
         protected double lastStartMiningServerViewMaxSpeed = Double.POSITIVE_INFINITY;

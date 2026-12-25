@@ -40,6 +40,9 @@ import net.minecraft.network.PacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
+//#if MC >= 260400
+//$$ import net.minecraft.util.DevUtil;
+//#endif
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -107,7 +110,11 @@ public class ClientExtra extends BaseModule {
 
     public final FlagRef enableClientDev = flagBuilder(other.add("enable-client-dev"))
             .updateListener(s -> {
+                //#if MC >= 260400
+                //$$ DevUtil.IS_RUNNING_IN_IDE = s;
+                //#else
                 SharedConstants.IS_RUNNING_IN_IDE = s;
+                //#endif
             })
             .build();
 

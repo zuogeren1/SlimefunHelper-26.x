@@ -73,7 +73,11 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.Heightmap;
+//#if MC >= 260400
+//$$ import net.minecraft.world.level.levelgen.VerticalAnchor;
+//#else
 import net.minecraft.world.level.levelgen.WorldGenerationContext;
+//#endif
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.feature.*;
 import net.minecraft.world.level.levelgen.feature.ScatteredOreFeature;
@@ -243,9 +247,27 @@ public class SeedOre extends BaseModule {
         }
     }
 
+    /**
+     * Returns the biome zoom seed received for the current world, or {@code null} when this
+     * version does not expose one to the client (26.4.1 keeps BiomeManager server-side only).
+     */
+    public static Long getClientBiomeZoomSeed() {
+        //#if MC >= 260400
+        //$$ return null;
+        //#else
+        if (mc.level == null) return null;
+        return mc.level.getBiomeManager().biomeZoomSeed;
+        //#endif
+    }
+
     public static boolean isSeedValid(long seed) {
-        long hashed = mc.level.getBiomeManager().biomeZoomSeed;
-        return BiomeManager.obfuscateSeed(seed) == hashed;
+        //#if MC >= 260400
+        //$$ // Without a zoom seed validity cannot be established, so report not validated instead of guessing.
+        //$$ return false;
+        //#else
+        Long hashed = getClientBiomeZoomSeed();
+        return hashed == null || BiomeManager.obfuscateSeed(seed) == hashed.longValue();
+        //#endif
     }
 
     // 重载可视区块的种子计算 包含了假矿计算
@@ -448,8 +470,13 @@ public class SeedOre extends BaseModule {
                     int y = ore.heightProvider.sample(random, ore.heightContext);
                     BlockPos origin = new BlockPos(x, y, z);
 
+                    //#if MC >= 260400
+                    //$$ ResourceKey<Biome> biome =
+                    //$$         chunk.getBiome(x, y, z).unwrapKey().get();
+                    //#else
                     ResourceKey<Biome> biome =
                             chunk.getNoiseBiome(x, y, z).unwrapKey().get();
+                    //#endif
 
                     if (!getDefaultOres(biome).contains(ore)) {
                         continue;
@@ -1003,7 +1030,11 @@ public class SeedOre extends BaseModule {
         public AttrKeyValue<Boolean> active;
         public IntProvider count = ConstantInt.of(1);
         public HeightProvider heightProvider;
+        //#if MC >= 260400
+        //$$ public VerticalAnchor.Context heightContext;
+        //#else
         public WorldGenerationContext heightContext;
+        //#endif
         public float rarity = 1;
         public float discardOnAirChance;
         public int size;
@@ -1026,7 +1057,12 @@ public class SeedOre extends BaseModule {
             this.sampleDeepslateBlock = deepslate;
             int bottom = Minecraft.getInstance().level.getMinY();
             int height = Minecraft.getInstance().level.dimensionType().logicalHeight();
+            //#if MC >= 260400
+            //$$ // Same bounds the old null-generator WorldGenerationContext produced: accessor minY/height and sea level 0.
+            //$$ this.heightContext = new VerticalAnchor.Context(bottom, height, 0);
+            //#else
             this.heightContext = new WorldGenerationContext(null, LevelHeightAccessor.create(bottom, height));
+            //#endif
 
             for (PlacementModifier modifier : feature.placement()) {
                 if (modifier instanceof CountPlacement count) {

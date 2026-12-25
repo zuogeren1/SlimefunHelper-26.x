@@ -43,7 +43,11 @@ public final class DirectSoundInstance extends AbstractSoundInstance {
         this.y = y;
         this.z = z;
         this.relative = relative;
+        //#if MC >= 260400
+        //$$ this.soundSet = new WeighedSoundEvents(null);
+        //#else
         this.soundSet = new WeighedSoundEvents(id, null);
+        //#endif
         Sound directSound = new Sound(
                 id,
                 ConstantFloat.of(1.0F),
@@ -77,7 +81,14 @@ public final class DirectSoundInstance extends AbstractSoundInstance {
                 16);
     }
 
-    //#if MC >= 260300
+    //#if MC >= 260400
+    //$$ @Override
+    //$$ public boolean resolveAndSelectSound(SoundManager soundManager) {
+    //$$     this.soundEvent = soundSet;
+    //$$     this.sound = soundSet.getSound(random);
+    //$$     return true;
+    //$$ }
+    //#elseif MC >= 260300
     //$$ @Override
     //$$ public WeighedSoundEvents getOrResolve(SoundManager soundManager) {
     //$$     this.soundEvent = soundSet;

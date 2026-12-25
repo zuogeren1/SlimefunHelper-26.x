@@ -21,6 +21,9 @@ import net.minecraft.network.ClientboundPacketListener;
 import net.minecraft.network.Connection;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.ProtocolInfo;
+//#if MC >= 260400
+//$$ import net.minecraft.network.ServerConnectionDetails;
+//#endif
 import net.minecraft.network.ServerboundPacketListener;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
@@ -94,6 +97,22 @@ public abstract class ClientConnectionEvents extends SimpleChannelInboundHandler
         currentOutBoundState = newState;
     }
 
+    //#if MC >= 260400
+    //$$ @Inject(
+    //$$         method =
+    //$$                 "initiateServerboundConnection(Lnet/minecraft/network/ServerConnectionDetails;Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/ClientboundPacketListener;Lnet/minecraft/network/protocol/handshake/ClientIntent;)V",
+    //$$         at = @At("HEAD"))
+    //$$ private void onConnection(
+    //$$         ServerConnectionDetails hostInfo,
+    //$$         ProtocolInfo<?> outboundState,
+    //$$         ProtocolInfo<?> inboundState,
+    //$$         ClientboundPacketListener prePlayStateListener,
+    //$$         ClientIntent intent,
+    //$$         CallbackInfo ci) {
+    //$$     currentInBoundState = inboundState;
+    //$$     currentOutBoundState = outboundState;
+    //$$ }
+    //#else
     @Inject(
             method =
                     "initiateServerboundConnection(Ljava/lang/String;ILnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/ClientboundPacketListener;Lnet/minecraft/network/protocol/handshake/ClientIntent;)V",
@@ -109,6 +128,7 @@ public abstract class ClientConnectionEvents extends SimpleChannelInboundHandler
         currentInBoundState = inboundState;
         currentOutBoundState = outboundState;
     }
+    //#endif
 
     @Inject(
             method = "exceptionCaught",
@@ -186,6 +206,24 @@ public abstract class ClientConnectionEvents extends SimpleChannelInboundHandler
         }
     }
 
+    //#if MC >= 260400
+    //$$ @Inject(
+    //$$         method =
+    //$$                 "lambda$initiateServerboundConnection$0(Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/ClientboundPacketListener;Lnet/minecraft/network/ServerConnectionDetails;Lnet/minecraft/network/protocol/handshake/ClientIntent;Lnet/minecraft/network/ProtocolInfo;Lnet/minecraft/network/Connection;)V",
+    //$$         at = @At("RETURN"))
+    //$$ private void onConnect(
+    //$$         ProtocolInfo<?> inboundState,
+    //$$         ClientboundPacketListener prePlayStateListener,
+    //$$         ServerConnectionDetails hostInfo,
+    //$$         ClientIntent connectionIntent,
+    //$$         ProtocolInfo<?> outboundState,
+    //$$         Connection connection,
+    //$$         CallbackInfo ci) {
+    //$$     Listener.getConnectionEstablish()
+    //$$             .broadcast(new ConnectionEstablish(
+    //$$                     (Connection) (Object) this, hostInfo.host(), hostInfo.port(), connectionIntent, prePlayStateListener));
+    //$$ }
+    //#else
     @Inject(method = "lambda$initiateServerboundConnection$0", at = @At("RETURN"))
     private void onConnect(
             ProtocolInfo<?> inboundState,
@@ -200,6 +238,7 @@ public abstract class ClientConnectionEvents extends SimpleChannelInboundHandler
                 .broadcast(new ConnectionEstablish(
                         (Connection) (Object) this, address, port, connectionIntent, prePlayStateListener));
     }
+    //#endif
 
     @Inject(
             method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;Z)V",

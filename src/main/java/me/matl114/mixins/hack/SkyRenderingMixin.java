@@ -23,7 +23,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SkyRenderer;
 import net.minecraft.client.renderer.state.level.SkyRenderState;
+//#if MC >= 260400
+//$$ import net.minecraft.client.renderer.texture.TextureHandle;
+//#else
 import net.minecraft.client.renderer.texture.AbstractTexture;
+//#endif
 import net.minecraft.util.ARGB;
 import org.joml.Matrix4f;
 //#if MC >= 260300
@@ -62,9 +66,10 @@ import net.minecraft.client.renderer.DynamicUniforms;
 //#endif
 
 // 自定义天空贴图分两半接入：一半把贴图与顶点缓冲接到天空 pass 上（版本差异全集中在这里），
-// 一半负责从配置装载纹理、构建顶点缓冲（三版共用同一份）。
-// 三版都是 SkyRenderer + state.level.SkyRenderState；差别只在渲染后端的接法：
+// 一半负责从配置装载纹理、构建顶点缓冲（各版本共用同一份）。
+// 各版本都是 SkyRenderer + state.level.SkyRenderState；差别只在渲染后端的接法：
 // 26.3 只在 render(GpuBufferSlice, SkyRenderState) 里建一张 sky pass，renderEndSky 等子方法转成 private 并接收它；
+// 26.4.1 的 render(SkyRenderState, RenderPass, Vector4f) 由调用方传入 pass，贴图改由 TextureHandle 提供视图与采样器；
 // 26.2 用 PrimitiveTopology 建顶点、GpuBufferSlice 绑定顶点缓冲，贴图靠改 endSkyTexture 的字段读；
 // 26.1.2 用 VertexFormat.Mode 建顶点、GpuBuffer 直接绑定，贴图视图/采样器/顶点各走一处改参。
 @Environment(EnvType.CLIENT)
@@ -87,7 +92,11 @@ public abstract class SkyRenderingMixin {
     private GpuBuffer skyRender$backgroundVertices;
 
     @Unique
+    //#if MC >= 260400
+//$$     private TextureHandle skyRender$loadedBackgroundTexture;
+    //#else
     private AbstractTexture skyRender$loadedBackgroundTexture;
+    //#endif
 
     @Unique
     private int skyRender$backgroundWidth;
@@ -97,6 +106,18 @@ public abstract class SkyRenderingMixin {
 
     // ==================== 绘制：把自定义贴图/顶点接进天空 pass ====================
     //#if MC >= 260300
+//#if MC >= 260400
+//$$     @ModifyExpressionValue(
+//$$             method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V",
+//$$             at =
+//$$                     @At(
+//$$                             value = "FIELD",
+//$$                             target =
+//$$                                     "Lnet/minecraft/client/renderer/SkyRenderer;endSkyTexture:Lnet/minecraft/client/renderer/texture/TextureHandle;"))
+//$$     private TextureHandle skyRender$backgroundTexture(TextureHandle original) {
+//$$         return skyRender$loadedBackgroundTexture != null ? skyRender$loadedBackgroundTexture : original;
+//$$     }
+//#else
 //$$     @ModifyExpressionValue(
 //$$             method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V",
 //$$             at =
@@ -107,6 +128,7 @@ public abstract class SkyRenderingMixin {
 //$$     private AbstractTexture skyRender$backgroundTexture(AbstractTexture original) {
 //$$         return skyRender$loadedBackgroundTexture != null ? skyRender$loadedBackgroundTexture : original;
 //$$     }
+//#endif
 //$$
 //$$     @ModifyArg(
 //$$             method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V",
@@ -122,7 +144,7 @@ public abstract class SkyRenderingMixin {
 //$$                 : original;
 //$$     }
 //$$
-//$$     // 26.3 的 renderEndSky 只调 1 参 writeTransform（ColorModulator 恒为白），自定义颜色没地方传；
+//$$     // 26.3/26.4.1 的 renderEndSky 只调 1 参 writeTransform（ColorModulator 恒为白），自定义颜色没地方传；
 //$$     // 改调 2 参重载把颜色写进 uniform，语义与上游的「贴图 × 顶点色 × ColorModulator」一致。
 //$$     @WrapOperation(
 //$$             method = "renderEndSky(Lcom/mojang/renderpearl/api/commands/RenderPass;)V",
@@ -278,6 +300,32 @@ public abstract class SkyRenderingMixin {
                 ? Minecraft.getInstance().getTextureManager().getTexture(background)
                 : null;
         if (skyRender$loadedBackgroundTexture != null) {
+            //#if MC >= 260400
+//$$             // 26.4.1 的 TextureHandle 只暴露纹理视图与采样器，尺寸从视图读取
+//$$             int width = 0;
+//$$             int height = 0;
+//$$             try {
+//$$                 var textureView = skyRender$loadedBackgroundTexture.textureView();
+//$$                 if (textureView != null) {
+//$$                     width = textureView.getWidth(0);
+//$$                     height = textureView.getHeight(0);
+//$$                 }
+//$$             } catch (Throwable ignored) {
+//$$                 // 纹理尚未就绪，等下一帧再建顶点
+//$$             }
+//$$             if (width > 0
+//$$                     && height > 0
+//$$                     && (skyRender$backgroundVertices == null
+//$$                             || width != skyRender$backgroundWidth
+//$$                             || height != skyRender$backgroundHeight)) {
+//$$                 if (skyRender$backgroundVertices != null) {
+//$$                     skyRender$backgroundVertices.close();
+//$$                 }
+//$$                 skyRender$backgroundVertices = skyRender$createBackgroundVertices(width, height);
+//$$                 skyRender$backgroundWidth = width;
+//$$                 skyRender$backgroundHeight = height;
+//$$             }
+            //#else
             GpuTexture texture = null;
             try {
                 texture = skyRender$loadedBackgroundTexture.getTexture();
@@ -300,6 +348,7 @@ public abstract class SkyRenderingMixin {
                     skyRender$backgroundHeight = height;
                 }
             }
+            //#endif
         }
         if (module == null) return;
         if (module.hasCustomColor()) {
@@ -315,7 +364,10 @@ public abstract class SkyRenderingMixin {
             //#else
             state.sunriseAndSunsetColor = 0;
             //#endif
+            // 26.4.1 起原版不再绘制暗盘，这个开关也随字段移除
+            //#if MC < 260400
             state.shouldRenderDarkDisc = false;
+            //#endif
         }
     }
 

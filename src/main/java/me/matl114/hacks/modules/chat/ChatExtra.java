@@ -239,7 +239,11 @@ public class ChatExtra extends BaseModule {
 
     private EditBox sampleWidget;
 
+    //#if MC >= 260400
+    //$$ public boolean onChatObfRender(EditBox widget, GuiGraphicsExtractor context) {
+    //#else
     public boolean onChatObfRender(EditBox widget, GuiGraphicsExtractor context, int x, int y, float partialTicks) {
+    //#endif
         String text = widget.getValue();
         var matcher = regexLogin.get().pattern().matcher(text);
         if (matcher.find() && matcher.groupCount() > 0) {
@@ -258,7 +262,11 @@ public class ChatExtra extends BaseModule {
             newWidget.setHeight(widget.getHeight());
             newWidget.setValue(result);
             newWidget.moveCursorToEnd(false);
+            //#if MC >= 260400
+            //$$ newWidget.extractRenderState(context);
+            //#else
             newWidget.extractRenderState(context, x, y, partialTicks);
+            //#endif
             return true;
         } else {
             return false;

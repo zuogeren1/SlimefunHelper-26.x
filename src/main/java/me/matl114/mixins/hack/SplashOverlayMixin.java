@@ -8,7 +8,11 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LoadingOverlay;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#else
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +28,9 @@ public abstract class SplashOverlayMixin {
                     @At(
                             value = "INVOKE",
                             target =
-                                    //#if MC >= 260300
+                                    //#if MC >= 260400
+                                    //$$ "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V",
+                                    //#elseif MC >= 260300
                                     //$$ "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V",
                                     //#else
                                     "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V",
@@ -33,11 +39,17 @@ public abstract class SplashOverlayMixin {
                             shift = At.Shift.AFTER))
     private void onRenderOverlay(
             GuiGraphicsExtractor context,
+            //#if MC >= 260400
+            //$$ // 26.4 的 extractRenderState 只接收 graphics；浮点局部量只剩 fadeOutAnim、fadeInAnim、logoAlpha，alpha 是第三个
+            //$$ CallbackInfo ci,
+            //$$ @Local(ordinal = 2) float alpha) {
+            //#else
             int mouseX,
             int mouseY,
             float deltaTicks,
             CallbackInfo ci,
             @Local(ordinal = 3) float alpha) {
+            //#endif
         if (RenderTasks.getCustomOverlay().enable.get()) {
             Identifier identifier =
                     RenderTasks.getCustomOverlay().texturePath.get().id();
@@ -46,7 +58,11 @@ public abstract class SplashOverlayMixin {
             int color = RenderTasks.getCustomOverlay().color.get();
             context.fillGradient(0, 0, i, j, color, color);
             context.innerBlit(
+                    //#if MC >= 260400
+                    //$$ GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
+                    //#else
                     RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+                    //#endif
                     identifier,
                     0,
                     i,

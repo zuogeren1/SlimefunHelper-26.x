@@ -99,9 +99,15 @@ public class GuiFix extends BaseModule {
                 if (el instanceof Button button) {
                     Component text = button.getMessage();
                     if (VANILLA_BUTTON_TEXT.contains(text)) {
+                        //#if MC >= 260400
+                        //$$ if (!button.isVisible()) {
+                        //$$     button.setVisible(true);
+                        //$$ }
+                        //#else
                         if (!button.visible) {
                             button.visible = true;
                         }
+                        //#endif
                         lastLineY = Math.max(lastLineY, button.getY());
                     } else {
                         extraElements.add(button);

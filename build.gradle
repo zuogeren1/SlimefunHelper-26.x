@@ -24,12 +24,14 @@ preprocess {
 	def mc2612 = createNode('26.1.2', 26_01_02, '')
 	def mc262 = createNode('26.2', 26_02_00, '')
 	def mc263 = createNode('26.3', 26_03_00, '')
+	def mc2641 = createNode('26.4.1', 26_04_01, '')
 
 	// 第三个参数是「额外映射表」：把一版的名字映射到相邻一版的名字（类改名 / 方法改名都靠它），
 	// 生成任一侧源码时预处理器按方向自行套用。
 	// 写法见 https://github.com/Fallen-Breath/tweakermore 的 versions/mapping-*.txt
 	mc2612.link(mc262, file('versions/mapping-26.1.2-26.2.txt'))
 	mc262.link(mc263, file('versions/mapping-26.2-26.3.txt'))
+	mc262.link(mc2641, file('versions/mapping-26.2-26.4.1.txt'))
 
 	for (final def node in getNodes()) {
 		findProject(node.project).ext.mcVersion = node.mcVersion
@@ -108,7 +110,7 @@ tasks.register('prepareLangPackMeta') {
 			pack: [
 				description: "SlimefunHelper 汉化资源包 (v${modVer})",
 				min_format: 84,
-				max_format: 97
+				max_format: 104
 			]
 		]).toPrettyString()
 		new File(outDir, 'pack.mcmeta').setText(mcmeta + '\n', 'UTF-8')

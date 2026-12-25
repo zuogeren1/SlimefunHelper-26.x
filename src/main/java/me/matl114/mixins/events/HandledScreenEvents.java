@@ -8,6 +8,10 @@ import me.matl114.versioned.api.VDrawContext;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.components.inventory.SlotGroup;
+//$$ import net.minecraft.client.gui.components.inventory.SlotWidget;
+//#endif
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -25,6 +29,36 @@ public abstract class HandledScreenEvents extends Screen {
         super(title);
     }
 
+    //#if MC >= 260400
+    //$$ // 26.4.1 的槽位渲染经 SlotGroup 逐个调用 SlotWidget.extractRenderState，没有集中式 extractSlot 可包
+    //$$ @WrapOperation(
+    //$$         method = "extractSlots(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+    //$$         at =
+    //$$                 @At(
+    //$$                         value = "INVOKE",
+    //$$                         target =
+    //$$                                 "Lnet/minecraft/client/gui/components/inventory/SlotGroup;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    //$$ public void onRenderSlot(SlotGroup group, GuiGraphicsExtractor context, Operation<Void> original) {
+    //$$     int mouseX = context.mouseX();
+    //$$     int mouseY = context.mouseY();
+    //$$     for (SlotWidget slotWidget : group.children()) {
+    //$$         Slot slot = slotWidget.slot();
+    //$$         if (!slot.isActive()) {
+    //$$             continue;
+    //$$         }
+    //$$         if (!RenderListener.getRenderSlot()
+    //$$                 .fireEvent(new RenderSlot(
+    //$$                         VDrawContext.of(context),
+    //$$                         (AbstractContainerScreen<?>) (Object) this,
+    //$$                         slot,
+    //$$                         mouseX,
+    //$$                         mouseY))) {
+    //$$             continue;
+    //$$         }
+    //$$         slotWidget.extractRenderState(context);
+    //$$     }
+    //$$ }
+    //#else
     @WrapOperation(
             method = "extractSlots",
             at =
@@ -45,7 +79,10 @@ public abstract class HandledScreenEvents extends Screen {
         }
         original.call(instance, context, slot, mouseX, mouseY);
     }
+    //#endif
 
+    // 26.4 起 AbstractContainerScreen 不再声明 mouseScrolled，滚动由 ContainerEventHandler 默认分发给子控件
+    //#if MC < 260400
     // fix mouse scroll dispatch
     @Inject(method = "mouseScrolled", at = @At("RETURN"), cancellable = true)
     public void onMouseScrolled(
@@ -59,4 +96,5 @@ public abstract class HandledScreenEvents extends Screen {
         }
         cir.setReturnValue(super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount));
     }
+    //#endif
 }

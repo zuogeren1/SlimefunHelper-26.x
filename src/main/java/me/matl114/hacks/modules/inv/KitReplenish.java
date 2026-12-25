@@ -385,7 +385,20 @@ public class KitReplenish extends BaseModule {
                             int token = openToken;
                             trans.stage = Transaction.STAGE_WAIT_APPLY_INV;
                             trans.openRequested = true;
+                            //#if MC >= 260400
+                            //$$ Slot slot = new Slot(
+                            //$$         mc.player.getInventory(),
+                            //$$         index,
+                            //$$         0,
+                            //$$         0,
+                            //$$         index < Inventory.getSelectionSize()
+                            //$$                 ? Slot.Section.HOTBAR
+                            //$$                 : (index < Inventory.INVENTORY_SIZE
+                            //$$                         ? Slot.Section.INVENTORY
+                            //$$                         : Slot.Section.EQUIPMENT));
+                            //#else
                             Slot slot = new Slot(mc.player.getInventory(), index, 0, 0);
+                            //#endif
                             boolean zeroTick = zeroTickSupplyShulker.get();
                             manager.requestPlace(
                                     slot,

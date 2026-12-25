@@ -3,7 +3,9 @@ package me.matl114.versioned.impl;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+//#if MC < 260400
 import com.mojang.blaze3d.systems.ScissorState;
+//#endif
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,12 +18,25 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.GuiPipeline;
+//#else
 import net.minecraft.client.renderer.RenderPipelines;
+//#endif
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-//#if MC >= 260300
+//#if MC >= 260400
+//$$ import com.mojang.blaze3d.pipeline.RenderPipeline;
+//$$ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+//$$ import com.mojang.renderpearl.api.commands.RenderPass;
+//$$ import com.mojang.renderpearl.api.textures.AddressMode;
+//$$ import com.mojang.renderpearl.api.textures.FilterMode;
+//$$ import com.mojang.renderpearl.api.textures.GpuSampler;
+//$$ import net.minecraft.client.renderer.RenderPassLayouts;
+//$$ import net.minecraft.client.renderer.StagedVertexBuffer;
+//#elseif MC >= 260300
 //$$ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 //$$ import com.mojang.renderpearl.api.commands.RenderPass;
 //$$ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -103,7 +118,11 @@ public final class DrawContext3dImpl implements VDrawContext3d {
 
     @Override
     public void render() {
+        //#if MC >= 260400
+        //$$ this.extractor.extractDeferredElements();
+        //#else
         this.extractor.extractDeferredElements(0, 0, 0.0F);
+        //#endif
         Matrix4f view = RenderListener.getWorldModelViewMatrix();
         Matrix4f proj = RenderListener.getWorldProjectionMatrix();
         if (view == null || proj == null) {
@@ -121,9 +140,14 @@ public final class DrawContext3dImpl implements VDrawContext3d {
         PENDING.clear();
         Minecraft client = Minecraft.getInstance();
         GpuBufferSlice prevFog = RenderSystem.getShaderFog();
+        //#if MC >= 260400
+        //$$ // scissor 是每个 RenderPass 自己的状态：新开的 pass 默认裁剪范围就是整个目标区域，
+        //$$ // 关闭后也不会改动调用方所在 pass 的裁剪矩形，因此无需保存或恢复全局 scissor。
+        //#else
         ScissorState scissor = RenderSystem.getScissorStateForRenderTypeDraws();
         boolean scissorWasEnabled = scissor.enabled();
         RenderSystem.disableScissorForRenderTypeDraws();
+        //#endif
         RenderSystem.setShaderFog(noFogBuffer);
         try {
             for (PendingPlane plane : frame) {
@@ -143,10 +167,12 @@ public final class DrawContext3dImpl implements VDrawContext3d {
             }
         } finally {
             RenderSystem.setShaderFog(prevFog);
+            //#if MC < 260400
             if (scissorWasEnabled) {
                 RenderSystem.enableScissorForRenderTypeDraws(
                         scissor.x(), scissor.y(), scissor.width(), scissor.height());
             }
+            //#endif
         }
     }
 
@@ -245,7 +271,11 @@ public final class DrawContext3dImpl implements VDrawContext3d {
 
         state.forEachElement(
                 element -> {
+                    //#if MC >= 260400
+                    //$$ RenderPipeline pipeline = element.pipeline().pipeline();
+                    //#else
                     RenderPipeline pipeline = element.pipeline();
+                    //#endif
                     TextureSetup textures = element.textureSetup();
                     if (prevDraw[0] == null || pipeline != prevPipeline[0] || !textures.equals(prevTextures[0])) {
                         prevPipeline[0] = pipeline;
@@ -272,7 +302,14 @@ public final class DrawContext3dImpl implements VDrawContext3d {
         //#endif
         try (RenderPass pass = RenderSystem.getDevice()
                 .createCommandEncoder()
+                //#if MC >= 260400
+                //$$ .createRenderPass(
+                //$$         () -> "GUI plane in world",
+                //$$         RenderPassLayouts.COLOR_ONLY,
+                //$$         target.getColorTextureView())) {
+                //#else
                 .createRenderPass(() -> "GUI plane in world", target.getColorTextureView(), Optional.empty())) {
+                //#endif
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DynamicTransforms", transforms);
             for (PlaneDraw draw : draws) {
@@ -280,7 +317,9 @@ public final class DrawContext3dImpl implements VDrawContext3d {
                 if (info == null) {
                     continue;
                 }
-                //#if MC >= 260300
+                //#if MC >= 260400
+                //$$ pass.setPipeline(RenderSystem.getCompiledPipeline(draw.pipeline(), pass.activeSubpass()));
+                //#elseif MC >= 260300
                 //$$ pass.setPipeline(RenderSystem.getCompiledPipeline(draw.pipeline()));
                 //#else
                 pass.setPipeline(draw.pipeline());
@@ -373,6 +412,17 @@ public final class DrawContext3dImpl implements VDrawContext3d {
     private static void bindTextures(RenderPass pass, RenderPipeline pipeline, TextureSetup textures) {
         if (textures.texure0() != null) {
             // Item atlas slots are sized for GUI scale rather than world-plane size; linear minifying prevents shimmer.
+            //#if MC >= 260400
+            //$$ GpuSampler sampler = pipeline == GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA.pipeline()
+            //$$         ? RenderSystem.getSamplerCache()
+            //$$                 .getSampler(
+            //$$                         AddressMode.CLAMP_TO_EDGE,
+            //$$                         AddressMode.CLAMP_TO_EDGE,
+            //$$                         FilterMode.LINEAR,
+            //$$                         FilterMode.NEAREST,
+            //$$                         false)
+            //$$         : textures.sampler0();
+            //#else
             GpuSampler sampler = pipeline == RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA
                     ? RenderSystem.getSamplerCache()
                             .getSampler(
@@ -382,6 +432,7 @@ public final class DrawContext3dImpl implements VDrawContext3d {
                                     FilterMode.NEAREST,
                                     false)
                     : textures.sampler0();
+            //#endif
             //#if MC >= 260300
             //$$ pass.setUniform("Sampler0", textures.texure0(), sampler);
             //#else

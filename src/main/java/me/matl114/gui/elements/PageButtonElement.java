@@ -49,7 +49,11 @@ public class PageButtonElement extends ButtonElement {
             List<Component> pageSwitch, IntSupplier maxPage, IntSupplier pageGetter, IntConsumer pageSetter, int delta) {
         super(TextProvider.of(Component.empty()), ((element, widget, mouseButton) -> {
             int pageNow = pageGetter.getAsInt();
+            //#if MC >= 260400
+            //$$ int nextPage = Math.clamp(pageNow + delta, 1, maxPage.getAsInt());
+            //#else
             int nextPage = Mth.clamp(pageNow + delta, 1, maxPage.getAsInt());
+            //#endif
             pageSetter.accept(nextPage);
             return true;
         }));

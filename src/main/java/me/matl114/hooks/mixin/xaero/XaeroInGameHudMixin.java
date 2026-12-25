@@ -7,7 +7,9 @@ import me.matl114.hacks.modules.survival.XaeroHelper;
 import me.matl114.hooks.XaeroHooks;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+//#if MC < 260400
 import net.minecraft.client.DeltaTracker;
+//#endif
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //#if MC >= 260200
@@ -38,8 +40,14 @@ public abstract class XaeroInGameHudMixin {
     @Unique
     Screen cachedScreen;
 
+    //#if MC >= 260400
+    //$$ // 26.4 的 extractRenderState 只接收 graphics，DeltaTracker 由 update 等阶段单独接收。
+    //$$ @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), order = 1)
+    //$$ private void onTransparentGuiFix(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //#else
     @Inject(method = "extractRenderState", at = @At("HEAD"), order = 1)
     private void onTransparentGuiFix(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+    //#endif
         if (XaeroHelper.INSTANCE.transparentGuiMapFix.get()
                 && XaeroHooks.getInstance().isXaeroPlusEnable()
 //#if MC >= 260200
@@ -61,8 +69,13 @@ public abstract class XaeroInGameHudMixin {
         }
     }
 
+    //#if MC >= 260400
+    //$$ @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), order = 99999)
+    //$$ private void onTransparentGuiRestore(GuiGraphicsExtractor context, CallbackInfo ci) {
+    //#else
     @Inject(method = "extractRenderState", at = @At("HEAD"), order = 99999)
     private void onTransparentGuiRestore(GuiGraphicsExtractor context, DeltaTracker tickCounter, CallbackInfo ci) {
+    //#endif
         if (cachedScreen != null) {
 //#if MC >= 260200
             ((GuiScreenAccess) minecraft.gui).setScreenRaw(cachedScreen);
