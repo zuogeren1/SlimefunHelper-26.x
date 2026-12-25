@@ -172,11 +172,31 @@ public abstract class BaseModule
 
     public static void portConfigs(ModulePath oldPath, ModulePath newPath) {
         portPaths.put(oldPath, newPath);
-        var unknown = oldPath.getConfig().get(oldPath.toPath());
+        String[] oldSegments = oldPath.toPath();
+        String[] newSegments = newPath.toPath();
+        var unknown = oldPath.getConfig().get(oldSegments);
         if (unknown != null) {
-            oldPath.getConfig().setValue(null, oldPath.toPath());
-            newPath.getConfig().setValue(unknown, newPath.toPath());
+            // 当旧键已作为父分组存在（oldPath 是 newPath 的前缀）时，MapRef 表示已是分组结构，避免误删分组并嵌套写入子键
+            if (oldPath.getConfig() == newPath.getConfig()
+                    && unknown instanceof MapRef
+                    && isPathPrefix(oldSegments, newSegments)) {
+                return;
+            }
+            oldPath.getConfig().setValue(null, oldSegments);
+            newPath.getConfig().setValue(unknown, newSegments);
         }
+    }
+
+    private static boolean isPathPrefix(String[] prefix, String[] full) {
+        if (prefix.length == 0 || prefix.length > full.length) {
+            return false;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if (!Objects.equals(prefix[i], full[i])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static void portConfigs(ModulePath oldPath, ModulePath newPath, String key) {

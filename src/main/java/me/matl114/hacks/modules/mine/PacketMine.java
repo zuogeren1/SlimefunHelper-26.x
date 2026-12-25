@@ -127,16 +127,18 @@ public class PacketMine extends BaseModule {
     }
 
     public final ModulePath groundDeceiveGroup = packetMine.add("ground-deceive");
+
+    {
+        // 在构建子项 Ref 前先完成旧扁平键迁移，避免旧键被当作分组误迁并确保后续 FlagRef 绑定到配置树内活节点
+        portConfigs(packetMine.add("ground-deceive"), groundDeceiveGroup.addEnable());
+        portConfigs(packetMine.add("ground-only-when-no-control"), groundDeceiveGroup.add("only-when-no-control"));
+    }
+
     public final FlagRef groundDeceive =
             flagBuilder(groundDeceiveGroup.addEnable()).build();
 
     public final FlagRef groundOnlyWhenNoControl =
             flagBuilder(groundDeceiveGroup.add("only-when-no-control")).build();
-
-    {
-        portConfigs(packetMine.add("ground-deceive"), groundDeceiveGroup.addEnable());
-        portConfigs(packetMine.add("ground-only-when-no-control"), groundDeceiveGroup.add("only-when-no-control"));
-    }
 
     BlockPos lastMinePos;
     private BlockPos requestedBlock;
