@@ -3,6 +3,7 @@ package me.matl114.hacks.modules.render;
 import me.matl114.gui.interfaces.ElementFactory;
 import net.minecraft.client.renderer.fog.FogRenderer;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -43,6 +44,7 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.state.WindowRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 
@@ -68,6 +70,7 @@ public class SleepMode extends BaseModule {
         super.registerAll();
         // todo: make them  temporary listeners
         registerListener(Listener.getGameRender(), this::onGameRender, Integer.MIN_VALUE);
+        registerListener(Listener.getPostTick(), this::onSleepingPostTick);
         registerListener(Listener.getResolutionChange(), this::onSleepingResizeScreen, Integer.MIN_VALUE);
         registerListener(Listener.getMidSetScreen(), this::interceptScreenSetup, Integer.MIN_VALUE);
         registerListener(Listener.getKeyboardInput(), this::interceptScreenKeyboardAction, Integer.MIN_VALUE);
@@ -188,6 +191,8 @@ public class SleepMode extends BaseModule {
                 //                }
                 sleepingScreenInstance = null;
                 currentRenderingSleeping = null;
+                drainPendingGizmos();
+                RenderTasks.pruneExpiredVirtualTasks();
                 if (ClientUtils.getScreen(mc) == null) {
                     ClientUtils.setScreen(mc, null);
                 }
@@ -422,9 +427,39 @@ public class SleepMode extends BaseModule {
         }
     }
 
+    private void onSleepingPostTick(Event<Void> event) {
+        if (isScreenSleeping()) {
+            RenderTasks.pruneExpiredVirtualTasks();
+        }
+    }
+
+    /** 清空主线程与渲染线程待消费的 gizmo 队列，避免睡眠期间跳过世界渲染时无限堆积。 */
+    public void drainPendingGizmos() {
+        //#if MC >= 260200
+        if (mc.levelExtractor != null) {
+            mc.levelExtractor.mainThreadGizmos.drainGizmos();
+        }
+        if (mc.levelRenderer != null) {
+            mc.levelRenderer.renderThreadGizmos.drainGizmos();
+        }
+        //#else
+        //$$ if (mc.levelRenderer != null) {
+        //$$     mc.levelRenderer.collectedGizmos.drainGizmos();
+        //$$ }
+        //#endif
+    }
+
     public boolean sleepingRenderTick(GameRenderer gameRenderer, DeltaTracker tickCounter) {
 
         if (ensureSleepingScreen()) {
+            drainPendingGizmos();
+            WindowRenderState windowState = mc.gameRenderer.gameRenderState.windowRenderState;
+            RenderTarget mainTarget = ClientUtils.getMainRenderTarget(mc);
+            if (windowState.width > 0
+                    && windowState.height > 0
+                    && (windowState.width != mainTarget.width || windowState.height != mainTarget.height)) {
+                mc.gameRenderer.resize(windowState.width, windowState.height);
+            }
             if (currentRenderingSleeping != null) {
                 shouldFreshSleepScreen = true;
                 if (shouldFreshSleepScreen) {
@@ -473,6 +508,7 @@ public class SleepMode extends BaseModule {
                     //#else
                     currentRenderingSleeping.extractRenderState(drawContext, i, j, tickCounter.getGameTimeDeltaTicks());
                     //#endif
+                    mc.gameRenderer.fogRenderer.endFrame();
                     // 26.2: GuiRenderer.render() 无参，且 incrementFrameNumber() 已移除
                     //#if MC >= 26.2
                     mc.gameRenderer.guiRenderer.render();
@@ -480,10 +516,16 @@ public class SleepMode extends BaseModule {
                     //$$ mc.gameRenderer.guiRenderer.render(
                     //$$         mc.gameRenderer.fogRenderer.getBuffer(FogRenderer.FogMode.NONE));
                     //#endif
-                    // vanilla 在 render() 之后会跟一次 endFrame()（内部是 itemAtlas.endFrame()），
-                    // 取消 render() 的场景下别漏掉
+                    // vanilla 在 render() 之后会依次收尾 guiRenderer / renderBuffers(或 submitNodeStorage + featureRenderDispatcher) / resourcePool，
+                    // 取消 GameRenderer.render() 时必须补全，避免缓冲池中的 GPU 缓冲滞留不回收。
                     mc.gameRenderer.guiRenderer.endFrame();
                     drawContext.applyCursor(mc.getWindow());
+                    //#if MC >= 26.2
+                    mc.gameRenderer.renderBuffers.endFrame();
+                    //#else
+                    //$$ mc.gameRenderer.submitNodeStorage.endFrame();
+                    //$$ mc.gameRenderer.featureRenderDispatcher.endFrame();
+                    //#endif
                     mc.gameRenderer.resourcePool.endFrame();
                 }
             } else {

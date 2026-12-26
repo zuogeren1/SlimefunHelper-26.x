@@ -120,3 +120,5 @@ accessible	field	net/minecraft/world/entity/LinearInterpolationHandler$Interpola
 accessible	class	net/minecraft/world/entity/SteppedInterpolationHandler$InterpolationData
 accessible	field	net/minecraft/world/entity/SteppedInterpolationHandler	interpolationData	Lnet/minecraft/world/entity/SteppedInterpolationHandler$InterpolationData;
 accessible	field	net/minecraft/world/entity/SteppedInterpolationHandler$InterpolationData	remainingTicks	F
+accessible	field	net/minecraft/client/renderer/extract/LevelExtractor	mainThreadGizmos	Lnet/minecraft/gizmos/SimpleGizmoCollector;
+accessible	field	net/minecraft/client/renderer/LevelRenderer	renderThreadGizmos	Lnet/minecraft/gizmos/SimpleGizmoCollector;

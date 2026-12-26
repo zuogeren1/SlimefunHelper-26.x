@@ -127,6 +127,21 @@ public class RenderTasks {
         }
     }
 
+    /** 清理已到期的 3D 虚拟渲染任务，供睡眠模式等跳过 Render3D 的场景防止队列堆积。 */
+    public static void pruneExpiredVirtualTasks() {
+        if (renderBlocks.isEmpty()) return;
+        synchronized (renderBlocks) {
+            Iterator<VirtualRenderTask> tasks = renderBlocks.iterator();
+            while (tasks.hasNext()) {
+                VirtualRenderTask renderTask = tasks.next();
+                if (!renderTask.stillRender()) {
+                    renderTask.stopRender();
+                    tasks.remove();
+                }
+            }
+        }
+    }
+
     public static final Vec3 FROM = new Vec3(-0.5, -0.5, -0.5);
     public static final Vec3 SMALL_FROM = new Vec3(-0.2, -0.2, -0.2);
     public static final Vec3 TO = new Vec3(0.5, 0.5, 0.5);

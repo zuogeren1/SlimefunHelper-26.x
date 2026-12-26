@@ -7,9 +7,12 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import me.matl114.hacks.modules.render.HandView;
 import me.matl114.hacks.modules.render.NoRender;
 import me.matl114.hacks.modules.render.RenderExtra;
+import me.matl114.hacks.modules.render.SleepMode;
 import me.matl114.utils.render.HandFaceCollector;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
 //#if MC < 260300
 import net.minecraft.client.player.LocalPlayer;
 //#endif
@@ -18,20 +21,63 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 //#endif
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.state.GameRenderState;
 //#if MC >= 260300
 //$$ import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
 //$$ import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 //$$ import net.minecraft.client.renderer.state.level.PlayerRenderState;
 //#endif
 import net.minecraft.world.entity.LivingEntity;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Environment(EnvType.CLIENT)
 @Mixin(GameRenderer.class)
 public abstract class GameRenderMixin {
+
+    @Shadow
+    @Final
+    private Minecraft minecraft;
+
+    @Shadow
+    @Final
+    private GameRenderState gameRenderState;
+
+    @Shadow
+    protected abstract void extractWindow();
+
+    //#if MC < 260400
+    @Shadow
+    protected abstract void extractOptions();
+    //#endif
+
+    /**
+     * 睡眠模式下 {@code GameRenderer.render()} 会被跳过，必须同步截断 {@code extract()} 中的世界与 HUD 提取，
+     * 仅保留窗口与选项状态供睡眠界面和尺寸调整使用。否则每帧仍会向 {@code LevelRenderer.renderThreadGizmos}、
+     * 区块/粒子/HUD 提取器与第三方缓存模组持续写入却无人消费或调用 {@code endFrame()}，造成高速内存泄漏。
+     */
+    @Inject(method = "extract(Lnet/minecraft/client/DeltaTracker;Z)V", at = @At("HEAD"), cancellable = true)
+    private void skipExtractWhileSleeping(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
+        if (SleepMode.INSTANCE != null && SleepMode.INSTANCE.isScreenSleeping()) {
+            this.extractWindow();
+            //#if MC >= 260400
+            //$$ this.minecraft.options.extractRenderState(this.gameRenderState.optionsRenderState);
+            //#else
+            this.extractOptions();
+            //#endif
+            //#if MC >= 260300
+            //$$ this.gameRenderState.shouldRenderLevel = false;
+            //$$ this.gameRenderState.requestedPostEffects.clear();
+            //#endif
+            SleepMode.INSTANCE.drainPendingGizmos();
+            ci.cancel();
+        }
+    }
 
     // 26.3 的恶心强度已算进 PlayerRenderState，renderLevel 读出来再与传送门强度取 max；
     // 把这一处读到的值按开关清零即可，传送门带来的眩晕不受影响。
