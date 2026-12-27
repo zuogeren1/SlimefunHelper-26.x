@@ -1,3 +1,8 @@
+# 📦 UPDATE 1.2.3.1-fix3
+
+- 🐛 修复 Minecraft **26.x** 开启睡眠模式（`SleepMode`）后内存持续飙升的内存泄漏问题：
+  - 睡眠期间同步截断 `GameRenderer#extract`（避免世界与界面提取持续空转堆积渲染缓冲与 Gizmo 队列），并在每帧补齐 `fogRenderer` / `renderBuffers` 的帧尾回收以及定期清理过期虚拟渲染任务
+
 # 📦 UPDATE 1.2.3.1-fix2
 
 - ✨ 新增 Minecraft **26.4 / 26.4.1**（Vulkan 渲染管线）支持，一套产物同时兼容 `26.4` 与 `26.4.1`
