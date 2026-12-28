@@ -5,8 +5,10 @@ import net.minecraft.client.renderer.fog.FogRenderer;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.lang.reflect.Method;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import net.fabricmc.loader.api.FabricLoader;
 import me.matl114.accessors.access.ChatScreenAccess;
 import me.matl114.managers.command.MainCommand;
 import me.matl114.events.Event;
@@ -43,8 +45,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.WindowRenderState;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 
@@ -86,6 +90,7 @@ public class SleepMode extends BaseModule {
                 this::onChunkData,
                 Integer.MIN_VALUE);
         registerListener(Listener.getHotKeyTriggeredListener(), this::interceptHotKey, Integer.MIN_VALUE);
+        registerListener(Listener.getSoundAddToHudEvent(), this::interceptSoundAddToHud, Integer.MIN_VALUE);
     }
 
     @Override
@@ -193,6 +198,7 @@ public class SleepMode extends BaseModule {
                 currentRenderingSleeping = null;
                 drainPendingGizmos();
                 RenderTasks.pruneExpiredVirtualTasks();
+                syncExternalRenderTickers();
                 if (ClientUtils.getScreen(mc) == null) {
                     ClientUtils.setScreen(mc, null);
                 }
@@ -433,11 +439,51 @@ public class SleepMode extends BaseModule {
         }
     }
 
-    /** 清空主线程与渲染线程待消费的 gizmo 队列，避免睡眠期间跳过世界渲染时无限堆积。 */
+    private boolean flightAssistantTickChecked = false;
+    private Object flightAssistantTickCounter;
+    private Method flightAssistantTickMethod;
+
+    /**
+     * 同步依赖 HUD 渲染回调驱动计时的第三方模组，避免睡眠期间跳过 extract 导致唤醒首帧一次性补跑大量 tick。
+     */
+    private void syncExternalRenderTickers() {
+        if (mc.player == null) {
+            return;
+        }
+        if (!flightAssistantTickChecked) {
+            flightAssistantTickChecked = true;
+            if (FabricLoader.getInstance().isModLoaded("flightassistant")) {
+                try {
+                    Class<?> counterClass =
+                            Class.forName("ru.octol1ttle.flightassistant.api.util.FATickCounter");
+                    flightAssistantTickCounter = counterClass.getField("INSTANCE").get(null);
+                    flightAssistantTickMethod =
+                            counterClass.getMethod("tick", LocalPlayer.class, float.class, boolean.class);
+                } catch (Throwable e) {
+                    Debug.info("SleepMode: failed to bind FlightAssistant FATickCounter:", e.toString());
+                }
+            }
+        }
+        if (flightAssistantTickCounter != null && flightAssistantTickMethod != null) {
+            try {
+                // 连续调用两次：先将 lastPlayerTickCount/lastMillis 追平到当前，再把 ticksPassed/timePassed 归零，
+                // 防止 FlightAssistant 在唤醒首帧按睡眠累计的 tick 差值循环补跑计算器。
+                flightAssistantTickMethod.invoke(flightAssistantTickCounter, mc.player, 0.0F, false);
+                flightAssistantTickMethod.invoke(flightAssistantTickCounter, mc.player, 0.0F, false);
+            } catch (Throwable e) {
+                Debug.info("SleepMode: failed to sync FlightAssistant FATickCounter:", e.toString());
+            }
+        }
+    }
+
+    /** 清空主线程与渲染线程待消费的 gizmo 及瞬态方块队列，避免睡眠期间跳过世界渲染时无限堆积。 */
     public void drainPendingGizmos() {
         //#if MC >= 260200
         if (mc.levelExtractor != null) {
             mc.levelExtractor.mainThreadGizmos.drainGizmos();
+            //#if MC >= 260300
+            //$$ mc.levelExtractor.transientBlockQueue.clear();
+            //#endif
         }
         if (mc.levelRenderer != null) {
             mc.levelRenderer.renderThreadGizmos.drainGizmos();
@@ -637,6 +683,12 @@ public class SleepMode extends BaseModule {
     public void interceptHotKey(Event<IHotKey> eventHotKey) {
         if (isScreenSleeping()) {
             eventHotKey.cancel();
+        }
+    }
+
+    public void interceptSoundAddToHud(Event<SoundInstance> event) {
+        if (isScreenSleeping()) {
+            event.cancel();
         }
     }
 

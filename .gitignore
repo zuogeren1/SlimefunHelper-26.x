@@ -54,8 +54,9 @@ remappedSrc-mojmap/
 remappedSrc-probe/
 remapped.accesswidener
 
-# AI agent 规则（本地文件，不进版本库）
+# AI agent 规则与技能（本地文件，不进版本库）
 AGENTS.md
+.agents/
 
 # 插件是独立仓库（zuogeren1/sfhplus），本地仍放在这里供复合构建使用
 plugin/
