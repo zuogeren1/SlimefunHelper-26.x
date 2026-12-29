@@ -23,6 +23,13 @@ public interface MatrixStack {
 
     public void multiply3D(Quaternionf quaternion);
 
+//#if MC >= 260400
+//$$     /** Scales the mouse coordinates returned by the extractor while a shrunk screen is rendered. */
+//$$     public void pushScaledMouse(float reciprocalScale);
+//$$
+//$$     public void popScaledMouse();
+//#endif
+
     static MatrixStack of(GuiGraphicsExtractor matrixStack) {
         return (MatrixStack) matrixStack;
     }

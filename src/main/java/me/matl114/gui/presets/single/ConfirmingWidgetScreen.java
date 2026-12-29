@@ -29,7 +29,8 @@ public class ConfirmingWidgetScreen extends ConfirmingBigScreen {
     }
 
     protected int getCenteredY() {
-        return CONTENT_START_Y
+        return this.y
+                + CONTENT_START_Y
                 + ((content_end_y - CONTENT_START_Y - this.currentWidget.height()) / 2)
                 - this.currentWidget.y();
     }

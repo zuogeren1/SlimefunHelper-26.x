@@ -20,7 +20,7 @@ public class FileSelectWidget extends SubScreenWidget {
             int y,
             int width,
             int height,
-            File root,
+            @Nullable File root,
             Predicate<File> predicate,
             Consumer<File> onConfirm,
             ElementFactory factory) {

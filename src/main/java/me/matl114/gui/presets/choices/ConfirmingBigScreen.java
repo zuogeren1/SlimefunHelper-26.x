@@ -9,6 +9,8 @@ import net.minecraft.network.chat.Component;
 public abstract class ConfirmingBigScreen extends GenericBackGroundScreen {
     protected ConfirmingBigScreen(Component title) {
         super(title, 480, 360);
+        // height is adaptive, only the width is fixed
+        setMinScreenSize(this.backgroundWidth, 0);
     }
 
     protected ExecutableWidget cancelButtonWidget;

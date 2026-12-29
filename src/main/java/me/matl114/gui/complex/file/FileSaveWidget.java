@@ -25,7 +25,7 @@ public class FileSaveWidget extends SubScreenWidget {
             int y,
             int width,
             int height,
-            File root,
+            @Nullable File root,
             String initialName,
             Predicate<String> namePredicate,
             Consumer<File> onConfirm,

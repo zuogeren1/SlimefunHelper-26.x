@@ -10,6 +10,8 @@ public class SimpleScreen extends GenericBackGroundScreen {
 
     public SimpleScreen(Component title, int backgroundWidth, int backgroundDefaultHeight, DrawableWidget widget) {
         super(title, backgroundWidth, backgroundDefaultHeight);
+        // the widget is laid out against the full background, so shrink instead of cutting the background
+        setMinScreenSize(backgroundWidth, backgroundDefaultHeight + 24);
         this.widget = widget;
     }
 

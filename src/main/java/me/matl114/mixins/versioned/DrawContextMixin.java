@@ -5,6 +5,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.joml.*;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+//#if MC >= 260400
+//$$ import org.spongepowered.asm.mixin.Mutable;
+//$$ import org.spongepowered.asm.mixin.Unique;
+//#endif
 import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(GuiGraphicsExtractor.class)
@@ -12,6 +16,24 @@ public abstract class DrawContextMixin implements MatrixStack {
     @Shadow
     @Final
     private Matrix3x2fStack pose;
+
+//#if MC >= 260400
+//$$     @Mutable
+//$$     @Shadow
+//$$     @Final
+//$$     private int mouseX;
+//$$
+//$$     @Mutable
+//$$     @Shadow
+//$$     @Final
+//$$     private int mouseY;
+//$$
+//$$     @Unique
+//$$     private int savedMouseX;
+//$$
+//$$     @Unique
+//$$     private int savedMouseY;
+//#endif
 
     @Override
     public void pushMatrix() {
@@ -70,4 +92,20 @@ public abstract class DrawContextMixin implements MatrixStack {
     public Matrix3f peekNormal() {
         return new Matrix3f().identity();
     }
+
+//#if MC >= 260400
+//$$     @Override
+//$$     public void pushScaledMouse(float reciprocalScale) {
+//$$         this.savedMouseX = this.mouseX;
+//$$         this.savedMouseY = this.mouseY;
+//$$         this.mouseX = (int) (this.mouseX * reciprocalScale);
+//$$         this.mouseY = (int) (this.mouseY * reciprocalScale);
+//$$     }
+//$$
+//$$     @Override
+//$$     public void popScaledMouse() {
+//$$         this.mouseX = this.savedMouseX;
+//$$         this.mouseY = this.savedMouseY;
+//$$     }
+//#endif
 }

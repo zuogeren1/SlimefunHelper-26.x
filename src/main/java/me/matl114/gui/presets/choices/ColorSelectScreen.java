@@ -21,6 +21,8 @@ public class ColorSelectScreen extends ConfirmingBigScreen {
 
     protected ColorSelectScreen(ValueAccessor<TextColor> color, ElementFactory elementFactory) {
         super(Component.translatable("widget.gui.color-select-screen.title").withStyle(ChatFormatting.GREEN));
+        // fixed-size palette, needs the whole background
+        setMinScreenSize(480, 384);
         this.source = color;
         this.elementFactory = elementFactory;
         TextColor color1 = color.getValue();

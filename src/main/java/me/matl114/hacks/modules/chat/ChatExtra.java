@@ -127,14 +127,12 @@ public class ChatExtra extends BaseModule {
         AttrKeyValue<String> passwordSalt =
                 AttrKeyValue.str("chat-screen-tools.password-encrypt-salt", ChatLocalSettings.getPasswordSalt());
         passwordSalt.addListener(ChatLocalSettings::setPasswordSalt);
-        acceptor.accept(passwordSalt.generateKeyValueInput(
-                factory, 0, dblank, indexWidth, blankWidth, dx - indexWidth - blankWidth, dy));
+        acceptor.accept(createCustomKeyValueInput(passwordSalt, 0, dblank, dx, dy, factory));
         AttrKeyValue<Integer> passwordEncryptLength = AttrKeyValue.integer(
                 "chat-screen-tools.password-encrypt-length", ChatLocalSettings.getPasswordEncryptLength());
         passwordEncryptLength.addValidator(length -> length > 0);
         passwordEncryptLength.addListener(ChatLocalSettings::setPasswordEncryptLength);
-        acceptor.accept(passwordEncryptLength.generateKeyValueInput(
-                factory, 0, dblank, indexWidth, blankWidth, dx - indexWidth - blankWidth, dy));
+        acceptor.accept(createCustomKeyValueInput(passwordEncryptLength, 0, dblank, dx, dy, factory));
     }
 
     @Override

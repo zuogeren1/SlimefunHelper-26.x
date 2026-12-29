@@ -96,6 +96,8 @@ public class InventoryViewScreen extends GenericBackGroundScreen {
 
     public InventoryViewScreen(List<Slot> list, Component title, ItemStack icon, boolean modifiable) {
         super(title, 240, 320);
+        // two fixed-size grids, needs the whole background
+        setMinScreenSize(240, 344);
         this.grid = new GridSubScreen<>(40, TITLE_OCCUPIED + DATA_OCCUPIED, 160, 120, 16, 16);
 
         this.grid.refreshPage(list, this::makeIcon, 1);

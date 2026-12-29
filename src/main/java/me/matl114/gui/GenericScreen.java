@@ -6,7 +6,11 @@ import me.matl114.gui.basic.Draggable;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.hooks.IMBlockerHooks;
 import me.matl114.managers.input.KeyCode;
+//#if MC >= 260400
+//$$ import me.matl114.versioned.api.MatrixStack;
+//#endif
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -26,7 +30,14 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
     protected int x;
     protected int y;
     protected Component titleLabel;
+    /**
+     * Scale applied to the whole screen when the window is smaller than the size declared by setMinScreenSize.
+     * While it is below 1, width/height and all widget and mouse coordinates are in the enlarged virtual space.
+     */
     protected float currentShrink = 1.0F;
+
+    private int minScreenWidth = 0;
+    private int minScreenHeight = 0;
     public static final Minecraft mc = Minecraft.getInstance();
 
     public GenericScreen setTitleLabel(Component text) {
@@ -46,8 +57,35 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
         this.backgroundHeight = backgroundDefaultHeight;
     }
 
+    /** Declares the smallest scaled window size the fixed layout fits in; smaller windows shrink the whole screen. */
+    protected final void setMinScreenSize(int minScreenWidth, int minScreenHeight) {
+        this.minScreenWidth = minScreenWidth;
+        this.minScreenHeight = minScreenHeight;
+    }
+
+    private void applyShrink() {
+        this.currentShrink = 1.0F;
+        if (this.minScreenWidth <= 0 && this.minScreenHeight <= 0) {
+            return;
+        }
+        // width/height may still hold the virtual size of the last init (rebuildWidgets without resize)
+        this.width = mc.getWindow().getGuiScaledWidth();
+        this.height = mc.getWindow().getGuiScaledHeight();
+        if (this.width < this.minScreenWidth) {
+            this.currentShrink = this.width / (float) this.minScreenWidth;
+        }
+        if (this.height < this.minScreenHeight) {
+            this.currentShrink = Math.min(this.currentShrink, this.height / (float) this.minScreenHeight);
+        }
+        if (this.currentShrink != 1.0F) {
+            this.width = Math.round(this.width / this.currentShrink);
+            this.height = Math.round(this.height / this.currentShrink);
+        }
+    }
+
     @MustBeInvokedByOverriders
     protected void init0() {
+        applyShrink();
         this.x = (this.width - this.backgroundWidth) / 2;
         if (this.height > this.backgroundDefaultHeight + 24) {
             this.backgroundHeight = this.backgroundDefaultHeight;
@@ -75,8 +113,46 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
     @MustBeInvokedByOverriders
     protected void refreshWidgets() {}
 
+//#if MC >= 260400
+//$$     @Override
+//$$     public final void extractRenderState(GuiGraphicsExtractor context) {
+//$$         if (this.currentShrink == 1.0F) {
+//$$             super.extractRenderState(context);
+//$$             return;
+//$$         }
+//$$         MatrixStack matrices = MatrixStack.of(context);
+//$$         matrices.pushScaledMouse(1.0F / this.currentShrink);
+//$$         context.pose().pushMatrix();
+//$$         context.pose().scale(this.currentShrink, this.currentShrink);
+//$$         try {
+//$$             super.extractRenderState(context);
+//$$         } finally {
+//$$             context.pose().popMatrix();
+//$$             matrices.popScaledMouse();
+//$$         }
+//$$     }
+//#else
+    @Override
+    public final void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        if (this.currentShrink == 1.0F) {
+            super.extractRenderState(context, mouseX, mouseY, delta);
+            return;
+        }
+        context.pose().pushMatrix();
+        context.pose().scale(this.currentShrink, this.currentShrink);
+        try {
+            super.extractRenderState(
+                    context, (int) (mouseX / this.currentShrink), (int) (mouseY / this.currentShrink), delta);
+        } finally {
+            context.pose().popMatrix();
+        }
+    }
+//#endif
+
     @Override
     public final boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        mouseX /= this.currentShrink;
+        mouseY /= this.currentShrink;
         // call for all children
         Iterator var5 = this.children().iterator();
         GuiEventListener element;
@@ -100,6 +176,8 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
 
     @Override
     public final boolean mouseReleased(MouseButtonEvent click) {
+        click = new MouseButtonEvent(
+                click.x() / this.currentShrink, click.y() / this.currentShrink, click.buttonInfo());
         int button = KeyCode.toGlfwMouseButton(click.button());
         if (button == this.draggingButton) {
             releaseDrag(this, click.x(), click.y());
@@ -113,6 +191,8 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
 
     @Override
     public final boolean mouseClicked(MouseButtonEvent click, boolean input) {
+        click = new MouseButtonEvent(
+                click.x() / this.currentShrink, click.y() / this.currentShrink, click.buttonInfo());
         // remove the fucking super method
         int button = KeyCode.toGlfwMouseButton(click.button());
         boolean val = false;
@@ -157,7 +237,13 @@ public class GenericScreen extends Screen implements NarratableEntry, Draggable 
     public final boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
         return this.draggingElement != null
                 && KeyCode.toGlfwMouseButton(click.button()) == this.draggingButton
-                && this.draggingElement.mouseDragged(click, deltaX, deltaY);
+                && this.draggingElement.mouseDragged(
+                        new MouseButtonEvent(
+                                click.x() / this.currentShrink,
+                                click.y() / this.currentShrink,
+                                click.buttonInfo()),
+                        deltaX / this.currentShrink,
+                        deltaY / this.currentShrink);
     }
 
     public final boolean keyPressed(KeyEvent click) {
