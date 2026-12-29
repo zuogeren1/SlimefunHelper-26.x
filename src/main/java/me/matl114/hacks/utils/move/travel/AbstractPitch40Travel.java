@@ -7,7 +7,6 @@ import me.matl114.hacks.modules.move.FloatingUtils;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.move.TravelManager;
 import me.matl114.hacks.utils.EntityUtils;
-import me.matl114.managers.Tasks;
 import me.matl114.utils.algorithms.StateMachine;
 import net.minecraft.world.phys.Vec3;
 
@@ -32,7 +31,6 @@ public abstract class AbstractPitch40Travel extends AbstractElytraGlideTravel {
     protected boolean startWork = false;
     private int counter = 0;
     protected int counter2 = 0;
-    private int lastFireworkAttemptTick = Integer.MIN_VALUE;
     protected double[] last3Y = {-999, -999, -999, -999, -999};
     protected int last3YIndex = 0;
     protected static final int STATE_NONE = 0;
@@ -62,13 +60,24 @@ public abstract class AbstractPitch40Travel extends AbstractElytraGlideTravel {
         float yaw = EntityUtils.rotationToPitchYaw(towards.normalize()).y;
         PlayerStateManager.setPlayerYawSafe(mc.player, yaw);
 
-        if (mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256) - 16) {
+        if (shouldKeepEmergencyClimb(state) || mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256) - 16) {
             return STATE_EMERGENCY;
         }
-        if (mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256)) {
+        if (state == STATE_EMERGENCY || mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256)) {
             return STATE_PULL_UP;
         }
         return state;
+    }
+
+    /**
+     * Whether an emergency climb in progress goes on whatever the height is: once triggered it climbs to the max height,
+     * where {@link #onStateEmergency} ends it. Given up when it can no longer climb: the firework pull-up is disabled, or
+     * no firework is left and none is boosting.
+     */
+    protected final boolean shouldKeepEmergencyClimb(int state) {
+        return state == STATE_EMERGENCY
+                && getInfo().getBoolean(PITCH_40_FIREWORK_PULLUP, true)
+                && (ElytraExtra.INSTANCE.canFireworkControlMotion() || ElytraExtra.INSTANCE.findRocket() != null);
     }
 
     public int onStateNone(StateMachine machine) {
@@ -86,7 +95,6 @@ public abstract class AbstractPitch40Travel extends AbstractElytraGlideTravel {
         startWork = false;
         counter = 0;
         counter2 = 0;
-        lastFireworkAttemptTick = Integer.MIN_VALUE;
         last3Y = new double[] {-999, -999, -999, -999, -999, -999, -999, -999, -999, -999};
         last3YIndex = 0;
     }
@@ -144,14 +152,6 @@ public abstract class AbstractPitch40Travel extends AbstractElytraGlideTravel {
                 ElytraExtra.INSTANCE.launchFirework(mc.player.getXRot(), mc.player.getYRot());
             }
         }
-    }
-
-    protected void launchFireworks(float pitch, float yaw) {
-        submitFireworkPullupMotion(getInfo().getOr(PITCH_40_FIREWORK_PULLUP_AL, ElytraExtra.Al.VANILLA), pitch, yaw);
-        int tick = Tasks.getTick();
-        if (tick - lastFireworkAttemptTick < 10) return;
-        lastFireworkAttemptTick = tick;
-        ElytraExtra.INSTANCE.launchFirework(pitch, yaw);
     }
 
     @Override

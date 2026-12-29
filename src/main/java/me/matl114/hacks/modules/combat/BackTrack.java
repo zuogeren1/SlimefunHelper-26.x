@@ -160,8 +160,7 @@ public class BackTrack extends BaseModule {
             return;
         }
         if (shouldDelay) {
-            long currentMs = System.currentTimeMillis();
-            if (event.context.timestampMS() + maxDelay.get() < currentMs) {
+            if (PacketManager.getFlushInBoundNanos() - event.context.timestampNanos() > maxDelay.get() * 1_000_000.0D) {
                 return;
             }
             event.cancel();

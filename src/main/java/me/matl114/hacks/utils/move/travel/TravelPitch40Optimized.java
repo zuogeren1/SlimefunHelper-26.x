@@ -84,10 +84,16 @@ public class TravelPitch40Optimized extends AbstractPitch40Travel {
     @Override
     public int onStatePullup(StateMachine machine) {
         EntityUtils.setEntityPitchSafe(mc.player, ASCEND_PITCH[ascendTick]);
-        launchFireworks(ASCEND_PITCH[ascendTick], mc.player.getYRot());
         ascendTick++;
         machine.markForEndState();
         return ascendTick >= ASCEND_PITCH.length ? STATE_DESCEND : STATE_ASCEND;
+    }
+
+    /** Descends right after the climb: the ascend waveform needs the speed of a full descend, which a climb lacks. */
+    @Override
+    public int onStateEmergency(StateMachine machine) {
+        int next = super.onStateEmergency(machine);
+        return next == STATE_ASCEND ? STATE_DESCEND : next;
     }
 
     @Override
@@ -96,10 +102,10 @@ public class TravelPitch40Optimized extends AbstractPitch40Travel {
         Vec3 towards = getInfo().getCurrentFlyingTarget().subtract(mc.player.position());
         PlayerStateManager.setPlayerYawSafe(mc.player, EntityUtils.rotationToPitchYaw(towards.normalize()).y);
 
-        if (mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256) - 64) {
+        if (shouldKeepEmergencyClimb(state) || mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256) - 64) {
             return STATE_EMERGENCY;
         }
-        if (mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256) - 16) {
+        if (state == STATE_EMERGENCY || mc.player.getY() < getInfo().getInt(MIN_HEIGHT, 256) - 16) {
             return STATE_ASCEND;
         }
         return state;

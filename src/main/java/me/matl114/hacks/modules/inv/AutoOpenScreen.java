@@ -1,7 +1,10 @@
 package me.matl114.hacks.modules.inv;
 
 import java.util.List;
+import java.util.function.Consumer;
 import me.matl114.events.Listener;
+import me.matl114.gui.basic.DrawableWidget;
+import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.utils.HotKeyUtils;
@@ -90,6 +93,13 @@ public class AutoOpenScreen extends BaseModule {
                 || !(blockItem.getBlock() instanceof ShulkerBoxBlock)) return false;
         shulkerBoxManager.requestPlace(slot, false, null, null, null);
         return true;
+    }
+
+    @Override
+    public void addCustomWidgets(
+            Consumer<DrawableWidget> acceptor, int dx, int dy, int dblank, ElementFactory factory) {
+        super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        acceptor.accept(factory.createTitle("widget.interact.interact-block.use-argument", 0, dblank, dx, dy));
     }
 
     @Override

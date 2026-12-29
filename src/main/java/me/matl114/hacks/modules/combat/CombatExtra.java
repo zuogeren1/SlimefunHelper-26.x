@@ -37,6 +37,7 @@ import net.minecraft.world.item.component.AttackRange;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 public class CombatExtra extends BaseModule {
     public static CombatExtra INSTANCE;
@@ -126,6 +127,9 @@ public class CombatExtra extends BaseModule {
         registerListener(Listener.getCustomListener().getChannel(ModulePreset.class), this::onModulePreset);
         registerListener(Listener.getPacketPoint().getChannel(ServerboundMovePlayerPacket.class), this::onMovementPacket);
         registerListener(Listener.getPostGameTick(), this::onClientTickEndPacket);
+        // before every other handler of the phase, Tasks included
+        registerListener(Listener.getPreTick(), () -> recordEntityBoxes(false), Integer.MIN_VALUE);
+        registerListener(Listener.getClientPlayerPostUpdatePoint(), () -> recordEntityBoxes(true), Integer.MIN_VALUE);
         registerListener(Listener.getEntityTrackedPositionUpdate(), this::onTrackedPosition);
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundMoveEntityPacket.class), this::onEntityPacket);
@@ -228,16 +232,16 @@ public class CombatExtra extends BaseModule {
         var access = PlayerMoveC2SPacketAccess.of(packetEvent.context);
         if (access.getCause() != PlayerMoveC2SPacketAccess.Cause.SET_BACK
                 && access.getCause() != PlayerMoveC2SPacketAccess.Cause.LEGACY_SNAP) {
-            mc.level.entitiesForRendering().forEach(entity -> {
-                if (entity instanceof LivingEntity) {
-                    tickEntity(entity);
-                }
-            });
+            mc.level.entitiesForRendering().forEach(this::tickEntity);
         }
     }
 
     private void tickEntity(Entity entity) {
-        getTracker(entity).onMovement(maySkipInterpolationTick());
+        LivingPositionTracker tracker = getTracker(entity);
+        if (entity instanceof LivingEntity) {
+            tracker.onMovement(maySkipInterpolationTick());
+        }
+        tracker.advanceRecord(entity);
     }
 
     public boolean maySkipInterpolationTick() {
@@ -248,11 +252,7 @@ public class CombatExtra extends BaseModule {
 
     public void onClientTickEndPacket() {
         if (ViaFabricPlusHooks.isSupportEndTick() && !PlayerStateManager.INSTANCE.lastTickHasMovement) {
-            mc.level.entitiesForRendering().forEach(entity -> {
-                if (entity instanceof LivingEntity) {
-                    tickEntity(entity);
-                }
-            });
+            mc.level.entitiesForRendering().forEach(this::tickEntity);
         }
     }
 
@@ -274,6 +274,19 @@ public class CombatExtra extends BaseModule {
         getTracker(living).onRotationOnly(living, !living.isPassenger() && !ViaFabricPlusHooks.isSupportEndTick());
     }
 
+    /**
+     * Records the box of every entity. Entities move one after another in tickEntities, so a box read during the tick
+     * depends on when it is read; queries for the current tick use the record instead. It is always read again from the
+     * entity in the pre tick (a packet may have teleported it) and right after tickEntities. In between
+     * {@link #tickEntity} advances it together with Grim's interpolation.
+     *
+     * @param ticked whether the entities have already ticked in this client tick
+     */
+    private void recordEntityBoxes(boolean ticked) {
+        if (mc.level == null) return;
+        mc.level.entitiesForRendering().forEach(entity -> getTracker(entity).record(entity, ticked));
+    }
+
     private static final String KEY_TRACKER = "slimefunhelper:combat_extra/position_tracker";
 
     public LivingPositionTracker getTracker(Entity entity) {
@@ -284,6 +297,44 @@ public class CombatExtra extends BaseModule {
         private InterpolationData oldPacketLocation;
         private InterpolationData newPacketLocation;
         private Vec3 trackedPosition;
+
+        @Nullable
+        private EntityRecord record;
+
+        private void record(Entity entity, boolean ticked) {
+            record = EntityRecord.of(entity, ticked);
+        }
+
+        /**
+         * Moves the record on to where the entity will be after its own tick, for the time between the movement packet
+         * and the next record. An entity ticks once per client tick, no matter how many movement packets are sent.
+         */
+        private void advanceRecord(Entity entity) {
+            EntityRecord current = record;
+            if (current == null || current.tick() != Tasks.getTick() || current.ticked()) return;
+            // passengers are placed by their vehicle
+            record = (entity.isPassenger() ? current : current.next(entity)).asTicked();
+        }
+
+        /** The state recorded in this tick; the live one for an entity that appeared after the record was taken. */
+        private EntityRecord current(Entity entity) {
+            EntityRecord current = record;
+            return current != null && current.tick() == Tasks.getTick() ? current : EntityRecord.of(entity, false);
+        }
+
+        /** The entity's box of the current tick, no matter whether the entity has already ticked. */
+        public AABB getCurrentBox(Entity entity) {
+            return current(entity).box();
+        }
+
+        /** The box after {@code ticksLater} more steps of the vanilla client interpolation. */
+        public AABB getVanillaInterpolatedBox(Entity entity, int ticksLater) {
+            EntityRecord current = current(entity);
+            for (int i = 0; i < ticksLater; i++) {
+                current = current.next(entity);
+            }
+            return current.box();
+        }
 
         private static boolean hasNoInterpolator(LivingEntity entity) {
             //#if MC >= 260300
@@ -331,23 +382,38 @@ public class CombatExtra extends BaseModule {
         // 傻逼grim又发力了。依旧跳刻大法
         public void onMovement(boolean maySkipTick) {
             if (newPacketLocation == null) return;
-            newPacketLocation.step(oldPacketLocation == null, maySkipTick);
-            if (oldPacketLocation != null) {
-                oldPacketLocation.step(true, maySkipTick);
-                newPacketLocation.includePossibleStartingRange(oldPacketLocation.possiblePositions());
+            step(oldPacketLocation, newPacketLocation, maySkipTick);
+        }
+
+        private static void step(
+                @Nullable InterpolationData oldLocation, InterpolationData newLocation, boolean maySkipTick) {
+            if (!maySkipTick) {
+                // every tick is known: exactly one step
+                newLocation.step(true, false);
+                return;
+            }
+            newLocation.step(oldLocation == null, true);
+            if (oldLocation != null) {
+                oldLocation.step(true, true);
+                newLocation.includePossibleStartingRange(oldLocation.possiblePositions());
             }
         }
 
         public AABB getInteractBox(Entity entity) {
-            if (newPacketLocation == null) return entity.getBoundingBox();
+            return getInteractBox(entity, 0, CombatExtra.INSTANCE.maySkipInterpolationTick());
+        }
+
+        /**
+         * With reliable ticks (1.21.2+, stepped by movement packets and CLIENT_TICK_END) the box of a single moment.
+         * Otherwise (stepped by movement packets only) everything from the current step to the end of the interpolation,
+         * united with the client's box so that the entity is always covered, even when the range is wrong.
+         */
+        private AABB getInteractBox(Entity entity, int ticksLater, boolean maySkipTick) {
             // 傻逼grim为什么会想到能用这种纯比操作来检测reach。不检测interpolate反而将所有可行box直接取轴线交集吗
-            if (oldPacketLocation == null) {
-                return expand(newPacketLocation.possiblePositions(), entity).minmax(entity.getBoundingBox());
-            } else {
-                return expand(oldPacketLocation.possiblePositions(), entity)
-                        .minmax(expand(newPacketLocation.possiblePositions(), entity))
-                        .minmax(entity.getBoundingBox());
-            }
+            AABB positions = getPossiblePositions(ticksLater, maySkipTick);
+            if (positions == null) return getVanillaInterpolatedBox(entity, ticksLater);
+            AABB box = expand(positions, entity);
+            return maySkipTick ? box.minmax(getVanillaInterpolatedBox(entity, ticksLater)) : box;
         }
 
         // 交互盒与插值盒是同一份计算，保留两个名字以兼容既有调用点。
@@ -356,43 +422,106 @@ public class CombatExtra extends BaseModule {
         }
 
         public AABB getNextInterpolatedBox(Entity entity, int ticksLater, boolean maySkipTick) {
-            if (ticksLater <= 0) return getInteractBox(entity);
-            if (newPacketLocation == null) return entity.getBoundingBox();
-            return predictInterpolation(entity, ticksLater, maySkipTick);
+            return getInteractBox(entity, Math.max(ticksLater, 0), maySkipTick);
         }
 
         public Vec3 getNextInterpolatedPosition(Entity entity, int ticksLater, boolean maySkipTick) {
-            if (ticksLater <= 0) return entity.position();
+            if (ticksLater <= 0) return current(entity).pos();
             if (newPacketLocation == null) {
                 Vec3 tracked = entity.trackingPosition();
-                return tracked.equals(Vec3.ZERO) ? entity.position() : tracked;
+                return tracked.equals(Vec3.ZERO) ? current(entity).pos() : tracked;
             }
             return getNextInterpolatedBox(entity, ticksLater, maySkipTick)
                     .getCenter()
                     .subtract(0.0, entity.dimensions.height() / 2.0, 0.0);
         }
 
-        private AABB predictInterpolation(Entity entity, int ticksLater, boolean maySkipTick) {
+        /**
+         * The positions Grim considers possible after {@code ticksLater} more movement packets (0 for now), without the
+         * client's own box. Null before the first position update.
+         */
+        @Nullable
+        public AABB getPossiblePositions(int ticksLater, boolean maySkipTick) {
+            if (newPacketLocation == null) return null;
             InterpolationData predictedOld = oldPacketLocation == null ? null : oldPacketLocation.copy();
             InterpolationData predictedNew = newPacketLocation.copy();
             for (int i = 0; i < ticksLater; i++) {
-                predictedNew.step(predictedOld == null, maySkipTick);
-                if (predictedOld != null) {
-                    predictedOld.step(true, maySkipTick);
-                    predictedNew.includePossibleStartingRange(predictedOld.possiblePositions());
-                }
+                step(predictedOld, predictedNew, maySkipTick);
             }
 
-            AABB predictedBox = expand(predictedNew.possiblePositions(), entity).minmax(entity.getBoundingBox());
-            if (predictedOld != null) {
-                predictedBox = predictedBox.minmax(expand(predictedOld.possiblePositions(), entity));
-            }
-            return predictedBox;
+            AABB positions = predictedNew.possiblePositions();
+            return predictedOld == null || !maySkipTick ? positions : positions.minmax(predictedOld.possiblePositions());
         }
 
         private AABB expand(AABB box, Entity entity) {
             return box.inflate(entity.dimensions.width() / 2, 0, entity.dimensions.width() / 2)
                     .expandTowards(0, entity.dimensions.height(), 0);
+        }
+    }
+
+    /**
+     * An entity's position, box and pending vanilla interpolation (lerpTarget is null when there is none).
+     *
+     * @param ticked whether this is the state after the entity's own tick
+     */
+    private record EntityRecord(
+            int tick,
+            boolean ticked,
+            Vec3 pos,
+            AABB box,
+            int lerpSteps,
+            @Nullable Vec3 lerpTarget,
+            @Nullable Vec3 lerpLastPos) {
+        private static EntityRecord of(Entity entity, boolean ticked) {
+            InterpolationHandler interpolator = entity.getInterpolation();
+            boolean lerping = interpolator != null && interpolator.hasActiveInterpolation();
+            //#if MC >= 260300
+            //$$ int lerpSteps = 0;
+            //$$ Vec3 lerpTarget = null;
+            //$$ Vec3 lerpLastPos = null;
+            //$$ if (lerping) {
+            //$$     lerpTarget = interpolator.target() == null ? null : interpolator.target().position();
+            //$$     if (interpolator instanceof net.minecraft.world.entity.LinearInterpolationHandler linear) {
+            //$$         lerpSteps = linear.interpolationData.remainingSteps;
+            //$$         lerpLastPos = linear.lastPositionAndRotation.position();
+            //$$     } else if (interpolator instanceof net.minecraft.world.entity.SteppedInterpolationHandler stepped) {
+            //$$         lerpSteps = Math.max(1, (int) Math.ceil(stepped.interpolationData.remainingTicks));
+            //$$         lerpLastPos = stepped.lastPositionAndRotation.position();
+            //$$     }
+            //$$ }
+            //#else
+            int lerpSteps = lerping ? interpolator.interpolationData.steps : 0;
+            Vec3 lerpTarget = lerping ? interpolator.position() : null;
+            Vec3 lerpLastPos = lerping ? interpolator.previousTickPosition : null;
+            //#endif
+            return new EntityRecord(
+                    Tasks.getTick(),
+                    ticked,
+                    entity.position(),
+                    entity.getBoundingBox(),
+                    lerpSteps,
+                    lerpTarget,
+                    lerpLastPos);
+        }
+
+        /** The position part of {@link InterpolationHandler#tick}. */
+        private EntityRecord next(Entity entity) {
+            if (lerpTarget == null || lerpSteps <= 0) return this;
+            Vec3 target = lerpTarget;
+            if (lerpLastPos != null) {
+                Vec3 delta = pos.subtract(lerpLastPos);
+                if (!delta.equals(Vec3.ZERO)
+                        && entity.level()
+                                .noCollision(entity, entity.dimensions.makeBoundingBox(target.add(delta)))) {
+                    target = target.add(delta);
+                }
+            }
+            Vec3 next = pos.lerp(target, 1.0 / lerpSteps);
+            return new EntityRecord(tick, ticked, next, box.move(next.subtract(pos)), lerpSteps - 1, target, next);
+        }
+
+        private EntityRecord asTicked() {
+            return new EntityRecord(tick, true, pos, box, lerpSteps, lerpTarget, lerpLastPos);
         }
     }
 

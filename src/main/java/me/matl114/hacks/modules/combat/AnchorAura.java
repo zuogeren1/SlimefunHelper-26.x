@@ -14,6 +14,7 @@ import me.matl114.hacks.modules.interact.InteractExtra;
 import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
+import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.utils.*;
 import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.EntrySet;
@@ -418,6 +419,9 @@ public class AnchorAura extends BaseModule {
                         continue;
                     }
                 }
+                if (!PlayerStateManager.INSTANCE.canSendInteractPacket()) {
+                    break;
+                }
                 success += litBlockPos(targetPos, cache);
             }
         }
@@ -466,7 +470,8 @@ public class AnchorAura extends BaseModule {
                     return interactCount;
                 }
             }
-            if (level > 0) {
+            // a charged anchor stays tracked and is exploded once packets are available again
+            if (level > 0 && PlayerStateManager.INSTANCE.canSendInteractPacket()) {
                 var noGlowStone = supplyNoItem(Items.GLOWSTONE);
                 if (!InteractionTasks.canHandleInteract(mode.get(), hitResult)) {
                     return interactCount;
@@ -485,7 +490,7 @@ public class AnchorAura extends BaseModule {
                 level = 0;
                 cache.powerLevel = level;
                 InteractionTasks.finishInteractGhostHand(mode.get(), callback);
-                if (completed && place0TickSupply.get()) {
+                if (completed && place0TickSupply.get() && PlayerStateManager.INSTANCE.canSendInteractPacket()) {
                     var anchor = supplyItem(Items.RESPAWN_ANCHOR);
                     if (anchor == null) {
                         return interactCount;
@@ -518,7 +523,7 @@ public class AnchorAura extends BaseModule {
     }
 
     public boolean tickAnchorPlace() {
-        if (targetEntity.isEmpty()) {
+        if (targetEntity.isEmpty() || !PlayerStateManager.INSTANCE.canSendInteractPacket()) {
             return false;
         }
         Map<Player, AABB> predictedBoxes = new HashMap<>();
@@ -778,12 +783,12 @@ public class AnchorAura extends BaseModule {
             }
             Double damage = entry.getValue();
             if (damage == null) continue;
+            // only the damage exceeding the last hit is dealt during invulnerability
+            // not positive when the new damage does not exceed the last one
             double adjustedDamage = Math.min(
-                    Math.min(
-                            (damage.floatValue() - DamageUtils.getRawDamageByDifficulty(mc.level, tracker.lastDamage))
-                                    * invulnerabilityDamageMultiplier.get(),
-                            damage),
-                    0);
+                    (damage.floatValue() - DamageUtils.getRawDamageByDifficulty(mc.level, tracker.lastDamage))
+                            * invulnerabilityDamageMultiplier.get(),
+                    damage);
             entry.setValue(adjustedDamage);
         }
         return adjustedDamageMap;

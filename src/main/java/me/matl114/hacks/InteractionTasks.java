@@ -133,13 +133,11 @@ public class InteractionTasks {
     }
 
     /**
-     * Uses the item in {@code hand} while facing {@code rotation}. An empty component keeps the rotation last sent to
-     * the server, so {@link Rotation#EMPTY} uses the item without any rotation requirement.
+     * Uses the item in {@code hand} while facing {@code rotation}. An empty component falls back to the
+     * player's current client rotation, so {@link Rotation#EMPTY} uses the item exactly where the player looks.
      */
     public static InteractionResult interactItem(InteractionHand hand, Rotation rotation) {
-        PlayerStateManager state = PlayerStateManager.INSTANCE;
-        return interactItem(
-                hand, rotation.getPitch(state.lastServerSidePitch), rotation.getYaw(state.lastServerSideYaw));
+        return interactItem(hand, rotation.getPitch(mc.player.getXRot()), rotation.getYaw(mc.player.getYRot()));
     }
 
     public static boolean interactItem(InteractionHand hand, float pitch, float yaw, boolean realInteract, boolean swingHand) {
@@ -374,8 +372,13 @@ public class InteractionTasks {
     }
 
     public static void finishInteractGhostHand(LegalInteractMode mode, Runnable callback) {
+        finishInteractGhostHand(mode.canMultiRotPlace(), callback);
+    }
+
+    /** {@code canMultiPlace} 为 true 时立即执行 {@code callback}，否则推迟到本 tick 末。 */
+    public static void finishInteractGhostHand(boolean canMultiPlace, Runnable callback) {
         if (callback == null) return;
-        if (!mode.canMultiRotPlace()) {
+        if (!canMultiPlace) {
             InvExtra.INSTANCE.pushPostTickGhostHandCallback(callback);
         } else {
             callback.run();
@@ -589,7 +592,8 @@ public class InteractionTasks {
         }
         FlagEntry<BlockHitResult> result = null;
         BlockState currentState = mc.level.getBlockState(blockPos);
-        if (enableAirPlace || (!currentState.isAir() && !currentState.liquid() && currentState.canBeReplaced())) {
+        // 开启 airPlace 时不检查可替换：当前是不可替换的方块时，按该位置是空气来模拟
+        if (canInteractSelfPos(blockPos, enableAirPlace) && (enableAirPlace || currentState.canBeReplaced())) {
             if (checkInteractRange(blockPos, playerPos, interactRange)) {
                 for (Direction direction : order) {
                     Vec3 plateCenter = centerPos.relative(direction, 0.5);
@@ -657,6 +661,28 @@ public class InteractionTasks {
         return result;
     }
 
+    /**
+     * 能否点击到该位置自身：开启了 airPlace；或者该位置不是空气/液体；或者刚刚才被 ack 从其他方块更新成空气/液体
+     * （需要开启 recentNonAirDetection），此时 crosshairTarget 可能是在 ack 到达之前更新的，仍然指向该位置。
+     * 不判断该位置的方块是否可替换，由调用处自行判断。
+     */
+    public static boolean canInteractSelfPos(BlockPos pos, boolean enableAirPlace) {
+        if (enableAirPlace) return true;
+        BlockState currentState = mc.level.getBlockState(pos);
+        if (!currentState.isAir() && !currentState.liquid()) return true;
+        return interactExtra.recentNonAirDetection.get() && sequencedActionManager.isRecentNonAirLiquid(pos);
+    }
+
+    /**
+     * 搜索得到的 {@code hitResult} 是否只因为 {@code target} 刚被 ack 更新成空气/液体才能点击它自身来放置
+     * （见 {@link #canInteractSelfPos}）。这个机会很快就会过期，应当立刻放置。
+     */
+    public static boolean isRecentNonAirPlacement(BlockPos target, BlockHitResult hitResult, boolean enableAirPlace) {
+        if (enableAirPlace || !hitResult.getBlockPos().equals(target)) return false;
+        BlockState currentState = mc.level.getBlockState(target);
+        return currentState.isAir() || currentState.liquid();
+    }
+
     @Nonnull
     public static List<FlagEntry<BlockHitResult>> getAllPlaceSupportingResult(
             Vec3 playerPos, BlockPos blockPos, Direction preferredDirection, PlaceOption placeOption) {
@@ -700,7 +726,8 @@ public class InteractionTasks {
         }
         Vec3 centerPos = Vec3.atCenterOf(blockPos);
         BlockState currentState = mc.level.getBlockState(blockPos);
-        if (enableAirPlace || (!currentState.isAir() && !currentState.liquid() && currentState.canBeReplaced())) {
+        // 开启 airPlace 时不检查可替换：当前是不可替换的方块时，按该位置是空气来模拟
+        if (canInteractSelfPos(blockPos, enableAirPlace) && (enableAirPlace || currentState.canBeReplaced())) {
             if (checkInteractRange(blockPos, playerPos, interactRange)) {
                 for (Direction direction : order) {
                     Vec3 plateCenter = centerPos.relative(direction, 0.5);
@@ -1134,7 +1161,7 @@ public class InteractionTasks {
             }
         }
         if (checkInteractRange(targetPos, playerFeetPos, interactRange)) {
-            if ((!currentState.isAir() && !currentState.liquid()) || canUseAirPlace) {
+            if (canInteractSelfPos(targetPos, canUseAirPlace)) {
                 for (Direction direction : order) {
                     Direction side = direction.getOpposite();
                     BlockHitResult hitResult = new BlockHitResult(centerPos.relative(side, 0.5), side, targetPos, inside);
@@ -1332,7 +1359,8 @@ public class InteractionTasks {
         // Match getPlaceSupportingResult: try every target hit before searching neighbors.
         BlockState currentState = mc.level.getBlockState(placeTargetBlock);
         Vec3 centerPos = Vec3.atCenterOf(placeTargetBlock);
-        if ((enableAirPlace || (!currentState.isAir() && !currentState.liquid() && currentState.canBeReplaced()))
+        if (canInteractSelfPos(placeTargetBlock, enableAirPlace)
+                && (enableAirPlace || currentState.canBeReplaced())
                 && checkInteractRange(placeTargetBlock, playerPos, range)
                 && (mc.player.isSecondaryUseActive()
                         || !InteractUtils.isInteractOnBlockAcceptable(
@@ -1754,6 +1782,103 @@ public class InteractionTasks {
         return result;
     }
 
+    /**
+     * The (pitch, yaw) that makes an empty bucket pick up the liquid source at {@code pos}, or {@code null} when it
+     * cannot be picked up or no visible point of it is in reach. The source may be a liquid block or a waterlogged
+     * block; for the latter a hit on the block itself counts as well as a hit on its water, as in vanilla. Like
+     * {@link #createLiquidPlacementRaycast}, it follows the server's bucket raycast, so the real eye position is
+     * required.
+     */
+    public static Vec2 createLiquidDrainRaycast(Vec3 eyePos, BlockPos pos) {
+        if (mc.level == null || mc.player == null || !canDrainLiquid(pos)) {
+            return null;
+        }
+        double interactionRange = AttributeUtils.getPlayerBlockInteractionRange(mc.player);
+        if (new AABB(pos).distanceToSqr(eyePos) > interactionRange * interactionRange) {
+            return null;
+        }
+        List<Vec3> points = new ArrayList<>();
+        AABB fluidBox = mc.level
+                .getFluidState(pos)
+                .getShape(mc.level, pos)
+                .bounds()
+                .move(pos);
+        for (Direction side : Direction.values()) {
+            if (isFaceTowards(fluidBox, side, eyePos) && !isLiquidFaceCovered(pos, fluidBox, side, eyePos)) {
+                addLiquidPlacementFacePoints(points, fluidBox.inflate(-1.0E-7, -1.0E-7, -1.0E-7), side);
+            }
+        }
+        // empty for a liquid block, the block itself for a waterlogged one
+        BlockState state = mc.level.getBlockState(pos);
+        for (AABB localBox :
+                state.getShape(mc.level, pos, CollisionContext.of(mc.player)).toAabbs()) {
+            AABB box = localBox.move(pos);
+            for (Direction side : Direction.values()) {
+                if (isFaceTowards(box, side, eyePos)) {
+                    addLiquidPlacementFacePoints(points, box.inflate(-1.0E-7, -1.0E-7, -1.0E-7), side);
+                }
+            }
+        }
+        for (Vec3 hitPoint : points) {
+            Vec3 look = hitPoint.subtract(eyePos);
+            if (look.lengthSqr() < 1.0E-12 || look.lengthSqr() > interactionRange * interactionRange) {
+                continue;
+            }
+            Vec2 rotation = EntityUtils.rotationToPitchYaw(look.normalize());
+            Vec3 rotationVec = EntityUtils.pitchYawToRotation(rotation.x, rotation.y);
+            BlockHitResult raycastResult = mc.level.clip(new ClipContext(
+                    eyePos,
+                    eyePos.add(rotationVec.scale(interactionRange)),
+                    ClipContext.Block.OUTLINE,
+                    ClipContext.Fluid.SOURCE_ONLY,
+                    mc.player));
+            if (raycastResult.getType() == HitResult.Type.BLOCK
+                    && raycastResult.getBlockPos().equals(pos)) {
+                return rotation;
+            }
+        }
+        return null;
+    }
+
+    /** Whether an empty bucket gets a liquid from {@code pos}, following the vanilla {@link BucketPickup} blocks. */
+    private static boolean canDrainLiquid(BlockPos pos) {
+        BlockState state = mc.level.getBlockState(pos);
+        // kelp and seagrass hold a source too, but are not drainable
+        return state.getFluidState().isSource()
+                && state.getBlock() instanceof BucketPickup
+                && (!(state.getBlock() instanceof BarrierBlock) || mc.player.isCreative())
+                && mc.level.getWorldBorder().isWithinBounds(pos);
+    }
+
+    /** Whether the {@code side} face of {@code box} looks at the eye. Every face does when the eye is inside. */
+    private static boolean isFaceTowards(AABB box, Direction side, Vec3 eyePos) {
+        return box.contains(eyePos)
+                || switch (side) {
+                    case DOWN -> eyePos.y < box.minY;
+                    case UP -> eyePos.y > box.maxY;
+                    case NORTH -> eyePos.z < box.minZ;
+                    case SOUTH -> eyePos.z > box.maxZ;
+                    case WEST -> eyePos.x < box.minX;
+                    case EAST -> eyePos.x > box.maxX;
+                };
+    }
+
+    /** Whether the source next to {@code side} hides that whole face of the source at {@code pos}. */
+    private static boolean isLiquidFaceCovered(BlockPos pos, AABB fluidBox, Direction side, Vec3 eyePos) {
+        // an eye inside this source hits it before any neighbour
+        if (fluidBox.contains(eyePos)) return false;
+        BlockPos neighbour = pos.relative(side);
+        var fluid = mc.level.getFluidState(neighbour);
+        if (!fluid.isSource()) return false;
+        double height = fluid.getHeight(mc.level, neighbour);
+        double ownHeight = fluidBox.getYsize();
+        return switch (side) {
+            case UP -> ownHeight >= 1.0D;
+            case DOWN -> height >= 1.0D;
+            default -> height >= ownHeight - 1.0E-6;
+        };
+    }
+
     private static List<Vec3> createLiquidPlacementFacePoints(BlockPos pos, BlockState state, Direction side) {
         List<Vec3> points = new ArrayList<>();
         for (AABB localBox : state.getShape(mc.level, pos).toAabbs()) {
@@ -1909,6 +2034,9 @@ public class InteractionTasks {
     private static Scaffold scaffold;
 
     @Getter
+    private static GhostScaffold ghostScaffold;
+
+    @Getter
     private static TpInteract tpInteract;
 
     @Getter
@@ -1936,7 +2064,13 @@ public class InteractionTasks {
     private static AutoSlab autoSlab;
 
     @Getter
+    private static AutoDrain autoDrain;
+
+    @Getter
     private static AutoRide autoRide;
+
+    @Getter
+    private static BlinkEat blinkEat;
 
     @Getter
     private static AutoEat autoEat;
@@ -1954,6 +2088,7 @@ public class InteractionTasks {
         autoClick = new AutoClick().register(m);
         interact = new Interact().register(m);
         scaffold = new Scaffold().register(m);
+        ghostScaffold = new GhostScaffold().register(m);
         tpInteract = new TpInteract().register(m);
         airplace = new Airplace().register(m);
         autoSurround = new AutoSurround().register(m);
@@ -1962,8 +2097,10 @@ public class InteractionTasks {
         printerRewrite = new PrinterRewrite().register(m);
         autoPlate = new AutoPlate().register(m);
         autoSlab = new AutoSlab().register(m);
+        autoDrain = new AutoDrain().register(m);
         noInteract = new NoInteract().register(m);
         autoRide = new AutoRide().register(m);
+        blinkEat = new BlinkEat().register(m);
         autoEat = new AutoEat().register(m);
         autoUse = new AutoUse().register(m);
         interactTweaks = new InteractTweaks().register(m);

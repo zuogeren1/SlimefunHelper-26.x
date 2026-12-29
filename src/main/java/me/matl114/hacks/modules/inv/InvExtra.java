@@ -25,6 +25,7 @@ import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.move.MovExtra;
+import me.matl114.hacks.modules.task.DisablerManager;
 import me.matl114.hacks.modules.task.PostManager;
 import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.enums.GhostHandMode;
@@ -165,45 +166,79 @@ public class InvExtra extends BaseModule {
         InventoryManager.INSTANCE.closeServerScreen();
     }
 
-    List<Runnable> inventoryCallbacks = new ArrayList<>();
-    List<Integer> hotBarCallbacks = new ArrayList<>();
-    List<Runnable> invPostTickCallbacks = List.of();
+    // tasks submitted by the ghost hand callbacks of this tick, in submission order
+    private final List<InvCallback> inventoryCallbacks = new ArrayList<>();
+    // INV and OTHER tasks waiting for the post tick, still in submission order
+    private List<Runnable> postTickCallbacks = List.of();
 
+    /**
+     * Runs right before CLIENT_TICK_END. The packets of a tick that restores something, for clients that send it
+     * (1.21.2+):
+     *
+     * <pre>
+     * interaction -> movement packet (if any) -> stop sprinting -> CLIENT_TICK_END -> INV and OTHER tasks -> hotbar
+     * </pre>
+     *
+     * <ul>
+     *   <li>INV and OTHER tasks run after CLIENT_TICK_END, in {@link #onClientPostTickEnd}. Grim (PacketOrder checks)
+     *       remembers the interactions of a tick until its movement packet, or until CLIENT_TICK_END when the tick had
+     *       no movement packet. Before CLIENT_TICK_END, a hand swap would be cancelled whenever the player does not
+     *       move. An interaction sent after the movement packet is remembered until the next movement packet.
+     *   <li>The hotbar packet waits for the next transaction, at the latest the next pre tick: Grim (Post) flags it
+     *       between the movement packet and the next transaction.
+     *   <li>The sprint packet only serves the inventory clicks: Grim (MultiActionsC) cancels the clicks of a sprinting
+     *       player. It does nothing while the inventory sprint fix ({@link DisablerManager#isInventorySprintFix}) is
+     *       off.
+     * </ul>
+     */
     private void onClientTickEnd() {
+        // Movement-post actions may add inventory callbacks during this packet's post-schedule phase.
         duringCallback = true;
         try {
             drainGhostHandCallbacks();
         } finally {
             duringCallback = false;
         }
-        if (!inventoryCallbacks.isEmpty()) {
-            try {
-                MovTasks.getMovExtra().sendSprintPacketsForInventoryAction();
-                invPostTickCallbacks = new ArrayList<>(inventoryCallbacks);
-            } finally {
-                inventoryCallbacks.clear();
+        if (inventoryCallbacks.isEmpty()) return;
+        List<Runnable> postTickTasks = new ArrayList<>();
+        int invCount = 0;
+        Hotbar lastHotbar = null;
+        try {
+            for (InvCallback callback : inventoryCallbacks) {
+                switch (callback) {
+                        // only the last selected slot matters
+                    case Hotbar hotbar -> lastHotbar = hotbar;
+                    case RunnableTask task -> {
+                        postTickTasks.add(task.runnable());
+                        if (task.type() == ActionType.INV) invCount++;
+                    }
+                }
             }
+        } finally {
+            inventoryCallbacks.clear();
         }
-        if (!hotBarCallbacks.isEmpty()) {
-            try {
-                int lastSelected = hotBarCallbacks.getLast();
-                InventoryUtils.setSelectedSlot(lastSelected);
-                PostManager.INSTANCE.addNextTransactionAction((ch2) -> {
-                    PlayerInteractionAccess.of(mc.gameMode).syncSelectedHotbar(lastSelected);
-                });
-            } finally {
-                hotBarCallbacks.clear();
-            }
+        postTickCallbacks = postTickTasks;
+        if (invCount > 0) {
+            // against MultiActionsC, no packet is sent while the inventory sprint fix is off
+            MovTasks.getMovExtra().sendSprintPacketsForInventoryAction();
+        }
+        if (lastHotbar != null) {
+            int lastSelected = lastHotbar.slot();
+            InventoryUtils.setSelectedSlot(lastSelected);
+            PostManager.INSTANCE.addNextTransactionAction((ch2) -> {
+                PlayerInteractionAccess.of(mc.gameMode).syncSelectedHotbar(lastSelected);
+            });
         }
     }
 
+    /** Runs right after CLIENT_TICK_END, see {@link #onClientTickEnd} for the order. */
     private void onClientPostTickEnd() {
         try {
-            for (var runnable : invPostTickCallbacks) {
+            for (var runnable : postTickCallbacks) {
                 runnable.run();
             }
         } finally {
-            invPostTickCallbacks = List.of();
+            postTickCallbacks = List.of();
         }
     }
 
@@ -813,12 +848,29 @@ public class InvExtra extends BaseModule {
 
     boolean duringCallback = false;
 
-    private Runnable wrapInvTask(Runnable runnable) {
+    /** Whether the ghost hand callbacks of this tick are running: an inventory restore is delayed to the post tick. */
+    public boolean isRunningPostTickCallbacks() {
+        return duringCallback;
+    }
+
+    /** An inventory click: delayed to the post tick, after the sprint packets, when run by a ghost hand callback. */
+    public Runnable wrapInvTask(Runnable runnable) {
         return () -> {
             if (duringCallback) {
-                inventoryCallbacks.add(runnable);
+                inventoryCallbacks.add(new RunnableTask(ActionType.INV, runnable));
             } else {
                 MovTasks.getMovExtra().sendPacketsForInventoryAction();
+                runnable.run();
+            }
+        };
+    }
+
+    /** Any other task that must keep its order with the inventory tasks; it needs no sprint or input packets. */
+    public Runnable wrapPostTickTask(Runnable runnable) {
+        return () -> {
+            if (duringCallback) {
+                inventoryCallbacks.add(new RunnableTask(ActionType.OTHER, runnable));
+            } else {
                 runnable.run();
             }
         };
@@ -827,7 +879,7 @@ public class InvExtra extends BaseModule {
     private Runnable wrapHotbarTask(int swap) {
         return () -> {
             if (duringCallback) {
-                hotBarCallbacks.add(swap);
+                inventoryCallbacks.add(new Hotbar(swap));
             } else {
                 PlayerInteractionAccess.of(mc.gameMode).syncSelectedHotbar(swap);
             }
@@ -883,6 +935,21 @@ public class InvExtra extends BaseModule {
 
     public enum ActionType {
         INV,
-        HOT_BAR;
+        HOT_BAR,
+        OTHER;
+    }
+
+    private sealed interface InvCallback permits RunnableTask, Hotbar {
+        ActionType type();
+    }
+
+    /** An {@link ActionType#INV} or {@link ActionType#OTHER} task. */
+    private record RunnableTask(ActionType type, Runnable runnable) implements InvCallback {}
+
+    private record Hotbar(int slot) implements InvCallback {
+        @Override
+        public ActionType type() {
+            return ActionType.HOT_BAR;
+        }
     }
 }

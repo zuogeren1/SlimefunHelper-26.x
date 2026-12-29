@@ -122,7 +122,6 @@ public class ChestHistory extends BaseModule {
     public final DoubleRef pointReviewDistance = doubleBuilder(invCache.add("point-review-distance"))
             .defaultValue(6.0D)
             .validator(Configs.doubleRange(0.0D, 64.0D))
-            .show(pointReview::get)
             .build();
 
     public final NBTRef<WrapColor> pointReviewColor = builder(invCache.add("point-review-color"), WrapColor.class)

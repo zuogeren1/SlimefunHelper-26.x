@@ -17,6 +17,7 @@ import me.matl114.hacks.utils.entity.LegalMovementManager;
  *   <li>{@link #onHandleDelayReset}: the movement tick after a kept reset; every handler is called, the one that
  *       handles the reset cancels the event and the others check it;
  *   <li>{@link #onPreMove}: per movement tick processing right after;
+ *   <li>{@link #onBeforePacket}: the player has moved, its input and movement packets are not sent yet;
  *   <li>{@link #onPostMove}: the movement tick ends (ElytraExtra's postModify).
  * </ol>
  */
@@ -49,7 +50,16 @@ public interface ElytraHandler {
     default void onPreMove(Event<LegalMovementManager> event) {}
 
     /**
-     * The movement tick ends (ElytraExtra's postModify), after the post-tick chest swap and the rocket flush.
+     * The player has moved, right before the input and movement packets of this tick (in a vehicle too), after the chest
+     * swap that follows a takeoff. Clicks belong here and not in {@link #onPostMove}: Grim (PacketOrderO) flags every
+     * packet between the movement packet and the end tick packet.
+     *
+     * @param startFallFlyingThisTick whether the player started fall flying in this tick
+     */
+    default void onBeforePacket(Event<LegalMovementManager> event, boolean startFallFlyingThisTick) {}
+
+    /**
+     * The movement tick ends (ElytraExtra's postModify), after the movement packet and the rocket flush.
      *
      * @param startFallFlyingThisTick whether the player started fall flying in this tick
      */

@@ -15,7 +15,7 @@ import me.matl114.hacks.modules.move.ElytraExtra;
  * handlers share, stay in {@link ElytraExtra}.
  */
 public class ElytraGlideBlinkPreHandler implements ElytraHandler {
-    public static final int PRIORITY = 0;
+    public static final int PRIORITY = Integer.MIN_VALUE;
 
     private final ElytraExtra extra;
 

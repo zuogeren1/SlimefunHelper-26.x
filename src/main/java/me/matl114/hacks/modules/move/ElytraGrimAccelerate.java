@@ -15,6 +15,7 @@ import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.versioned.api.VPacket;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -54,10 +55,6 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
     public final FlagRef fixOldVersionVelocityShit =
             flagBuilder(grimAccelerate.add("fix-old-version-velocity-shit")).build();
 
-    public final FlagRef fixKickFromLag = builder(grimAccelerate.add("fix-kick-from-lag"), Boolean.class)
-            .defaultValue(true)
-            .build();
-
     //    public final DoubleRef mn
 
     @Override
@@ -75,6 +72,11 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
 
     public Packet<?> storedPacket = null;
     int setBackCount = 0;
+    /** Least ticks to wait for the set back of a trigger packet before sending another one. */
+    private static final int SET_BACK_WAIT_TICKS = 20;
+
+    // a trigger packet was sent and its set back has not been answered yet
+    boolean waitingSetBack = false;
     int lastSendMoveAndWaitSetBackTick = 0;
     Vec3 lastVelocity;
 
@@ -111,7 +113,19 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
 
     public void onSetBackReceive() {
         setBackCount++;
-        lastSendMoveAndWaitSetBackTick = 0;
+        waitingSetBack = false;
+    }
+
+    /** Whether a trigger packet is still unanswered; gives up after a while in case the server never sets back. */
+    private boolean isWaitingSetBack() {
+        if (!waitingSetBack) return false;
+        PlayerInfo entry = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+        int pingTicks = entry == null ? 0 : entry.getLatency() / 50;
+        int waited = Tasks.getTick() - lastSendMoveAndWaitSetBackTick;
+        if (waited < 0 || waited >= Math.max(SET_BACK_WAIT_TICKS, pingTicks + SET_BACK_WAIT_TICKS / 2)) {
+            waitingSetBack = false;
+        }
+        return waitingSetBack;
     }
 
     public void setTryWorkingTick() {
@@ -125,11 +139,11 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
 
     private void createStorePacket() {
         // fix chunk lag
-        if (fixKickFromLag.get() && AntiChunkLag.INSTANCE.currentMayFaceLagChunk) {
+        if (AntiChunkLag.INSTANCE.currentMayFaceLagChunk) {
             return;
         }
         // check response, do not spam
-        if (fixKickFromLag.get() && Tasks.getTick() < lastSendMoveAndWaitSetBackTick + 20) {
+        if (isWaitingSetBack()) {
             return;
         }
         switch (mode.get()) {
@@ -225,6 +239,7 @@ public class ElytraGrimAccelerate extends BaseModule implements LegalMovementMan
         if (storedPacket != null) {
             // mc.getConnection().sendPacket(new TeleportConfirmC2SPacket(-rand.nextInt(0, Integer.MAX_VALUE - 1)));
             mc.getConnection().send(storedPacket);
+            waitingSetBack = true;
             lastSendMoveAndWaitSetBackTick = Tasks.getTick();
             storedPacket = null;
         }

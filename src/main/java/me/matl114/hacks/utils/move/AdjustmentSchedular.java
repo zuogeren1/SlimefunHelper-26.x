@@ -40,6 +40,8 @@ public class AdjustmentSchedular {
     private static final double FINE_TURN_THRESHOLD = 0.11;
     private static final double VERTICAL_TOLERANCE = 0.3D;
     private static final int UNREACHABLE_RETRY_TICKS = 20;
+    // Entity.getBlockPosBelowThatAffectsMyMovement()
+    private static final double FLOOR_OFFSET = 0.500001D;
 
     public enum Status {
         IDLE,
@@ -221,8 +223,10 @@ public class AdjustmentSchedular {
                 return;
             }
         }
-        if (feet.equals(BlockPos.containing(target))) {
-            // Already inside the target block: plain direct steering, no sweep and no A*.
+        if (feet.equals(BlockPos.containing(target))
+                || (goalExists && feet.getX() == gx && feet.getY() == gy && feet.getZ() == gz)) {
+            // Already inside the target block (or the cell the target's surface belongs to): plain direct steering, no
+            // sweep and no A*.
             status = Status.MOVING;
             unreachableTarget = null;
             hasPath = false;
@@ -431,10 +435,19 @@ public class AdjustmentSchedular {
      * The block cell the player stands in: blocks colliding with the player's box (horizontal extent only) over
      * y = (minY - 0.5, minY) hold the body up. If one of them is in the getBlockPos() column, that is the cell;
      * otherwise the cell above the supporting column closest to getBlockPos() (the centre may hang over air while
-     * the box still rests on a ledge). getBlockPos() when nothing supports the box.
+     * the box still rests on a ledge). The column of getBlockPos() when nothing supports the box.
+     *
+     * <p>On the ground the cell's y follows {@link LocalPathPlanner}: above any floor higher than half a block. A
+     * player on an ender chest sunk into the floor (0.875 high) is therefore in the cell above the chest, although
+     * getBlockPos() is the chest itself. The offset is the one of vanilla's getVelocityAffectingPos(); exactly 0.5
+     * would put a player on a bottom slab one cell too low or too high depending on rounding. In the air and in water
+     * the plain block y is kept, a jump must not count as landed halfway up.
      */
     private static BlockPos standingPos(LocalPlayer player, ClientLevel world) {
         BlockPos feet = player.blockPosition();
+        if (player.onGround()) {
+            feet = feet.atY((int) Math.floor(player.getY() - FLOOR_OFFSET) + 1);
+        }
         AABB box = player.getBoundingBox();
         AABB below = new AABB(box.minX, box.minY - 0.5, box.minZ, box.maxX, box.minY, box.maxZ);
         BlockPos best = null;

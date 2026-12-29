@@ -7,7 +7,10 @@ import java.util.ArrayList;
 import me.matl114.hooks.XaeroHooks;
 import me.matl114.hooks.access.XaeroGuiMapAccess;
 import me.matl114.hooks.impl.xaeroworldmap.RightClickPosOption;
+import me.matl114.hooks.impl.xaeroworldmap.RightClickRegionOption;
 import me.matl114.hooks.interfaces.xaeroworldmap.MapClickContext;
+import me.matl114.hooks.interfaces.xaeroworldmap.MapRegion;
+import me.matl114.hooks.interfaces.xaeroworldmap.MapRegionClickContext;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.BlockPos;
@@ -55,6 +58,15 @@ public abstract class XaeroGuiRightClickMenuMixin {
             if (!list.isEmpty()) {
                 for (var re : list) {
                     contexts.add(new RightClickPosOption(re, world, pos, contexts.size(), screen));
+                }
+            }
+            // only the map itself has a selection, not a waypoint or another element on it
+            MapRegion region = rightClickable == screen ? access.getSelectedRegion() : null;
+            if (region != null && world != null) {
+                ArrayList<MapRegionClickContext> regionList = new ArrayList<>();
+                XaeroHooks.getWorldMapRightClickRegion().broadcast(regionList, world, region);
+                for (var re : regionList) {
+                    contexts.add(new RightClickRegionOption(re, world, region, contexts.size(), screen));
                 }
             }
         }

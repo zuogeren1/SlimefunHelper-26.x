@@ -5,10 +5,13 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntSupplier;
+import lombok.Getter;
 import lombok.Setter;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
+import me.matl114.events.impl.ItemSlowDown;
+import me.matl114.events.impl.MetadataUpdate;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.impl.UseItem;
 import me.matl114.hacks.api.BaseModule;
@@ -48,6 +51,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -78,6 +82,10 @@ public class SpearEnhance extends BaseModule {
             .build();
 
     public final FlagRef fixOldVersionSpear = builder(spearModule.add("fix-old-version-spear"), Boolean.class)
+            .defaultValue(true)
+            .build();
+
+    public final FlagRef fixOldVersionSpearUse = builder(spearModule.add("fix-old-version-spear-use"), Boolean.class)
             .defaultValue(true)
             .build();
 
@@ -118,6 +126,7 @@ public class SpearEnhance extends BaseModule {
     public void registerAll() {
         super.registerAll();
         registerListener(Listener.getPreGameTick(), this::onPreTick);
+        registerListener(Listener.getClientPlayerPreTickPoint(), this::onPrePlayerTick);
         registerListener(Listener.getPostTick(), this::updateKineticPlayerCollector);
         registerListener(RenderListener.getRender3DEvent(), this::onRender);
         registerListener(RenderListener.getCustomModelOverride(), this::onReplaceSpearModel);
@@ -129,6 +138,61 @@ public class SpearEnhance extends BaseModule {
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundEntityEventPacket.class),
                 this::onSpearEntity);
         registerListener(Listener.getPostPlayerUseItem(), this::onSpearUse);
+        registerListener(
+                Listener.getEntityTrackDataUpdate().getChannel(EntityTypes.PLAYER), this::onUsingMetadataUpdate);
+        // before NoSlowDown: there is nothing to bypass while the use is not confirmed
+        registerListener(Listener.getPlayerItemSlowDownPoint(), this::onItemSlowDown, Integer.MIN_VALUE);
+    }
+
+    // a simulated use was started and the server has not confirmed it yet
+    @Getter
+    private boolean waitingSpearUse = false;
+
+    /**
+     * Old protocols show a spear as a sword, which has no use action on the client: the client would keep sending use
+     * packets while the key is held, each one restarts the use on the server. Starts using the item right away, as a
+     * real spear does.
+     *
+     * @return whether the stack in the hand is such a spear
+     */
+    public boolean simulateSpearUse(ItemStack stack, Player player, InteractionHand hand) {
+        if (!fixOldVersionSpearUse.get() || player != mc.player) return false;
+        if (stack.has(DataComponents.KINETIC_WEAPON)
+                || !VItem.getInstance().isSpear(stack)) {
+            return false;
+        }
+        if (!player.isUsingItem()) {
+            player.startUsingItem(hand);
+            waitingSpearUse = player.isUsingItem();
+        }
+        return true;
+    }
+
+    // the use ended or another item is used now: the mark must not affect the use of other items
+    private void onPrePlayerTick() {
+        if (waitingSpearUse && !isUsingSpear(mc.player)) {
+            waitingSpearUse = false;
+        }
+    }
+
+    private void onUsingMetadataUpdate(Event<MetadataUpdate> event) {
+        if (!waitingSpearUse || event.isCancelled()) return;
+        MetadataUpdate update = event.context();
+        if (update.entity() == mc.player
+                && update.metadata() != null
+                && update.metadata().id() == VDataFlag.ID_LIVING_FLAGS
+                && update.metadata().value() instanceof Byte flags
+                && (flags & (1 << VDataFlag.USING_ITEM_FLAG_INDEX)) != 0) {
+            waitingSpearUse = false;
+        }
+    }
+
+    // an old client is slowed only after the server told it that it is using the spear
+    private void onItemSlowDown(Event<ItemSlowDown> event) {
+        ItemSlowDown slowDown = event.context();
+        if (waitingSpearUse && VItem.getInstance().isSpear(slowDown.getItem())) {
+            slowDown.setApply(false);
+        }
     }
 
     public static boolean isUsingSpear(Player player) {

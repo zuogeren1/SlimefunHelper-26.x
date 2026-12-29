@@ -1,5 +1,6 @@
 package me.matl114.hacks.utils.move.travel;
 
+import javax.annotation.Nullable;
 import me.matl114.events.Event;
 import me.matl114.hacks.modules.move.ElytraExtra;
 import me.matl114.hacks.modules.move.FireworkExtra;
@@ -9,6 +10,7 @@ import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
 import me.matl114.hacks.utils.move.ElytraOptimizeUtils;
 import me.matl114.managers.Tasks;
+import me.matl114.managers.config.ConfigEnum;
 import me.matl114.utils.algorithms.StateMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec2;
@@ -20,7 +22,31 @@ public class TravelElytraFireworkGlide extends AbstractElytraGlideTravel {
     /** {@link me.matl114.hacks.modules.move.ElytraExtra.Al}, VANILLA when the config is disabled */
     public static final String FIREWORK_PULLUP_AL = "firework-pullup-al";
 
+    /** {@link GlideMode}: how the climb and glide pitches are chosen */
+    public static final String GLIDE_MODE = "glide-mode";
+
+    /** Degrees above the horizon to climb at in {@link GlideMode#CUSTOM}, without the fireworks boost angle. */
+    public static final String CLIMB_PITCH = "climb-pitch";
+
+    /** Glide pitch of {@link GlideMode#CUSTOM}. */
     public static final String GLIDE_PITCH = "glide-pitch";
+
+    /** Fixed pitch with the highest steady horizontal speed without fireworks: 3.39 b/t, falling 1.01 b/t. */
+    private static final float MAX_GLIDE_SPEED_PITCH = 53.4F;
+
+    public enum GlideMode implements ConfigEnum {
+        /** The configured climb and glide pitches. */
+        CUSTOM,
+        /** Level glide: the longest distance per block of height. */
+        MAX_HEIGHT_USAGE,
+        /** The highest average speed over a whole climb and glide cycle. */
+        MAX_SPEED;
+
+        @Override
+        public String getConfigEnumType() {
+            return "firework_glide_mode";
+        }
+    }
 
     private static final int STATE_NONE = 0;
     private static final int STATE_ASCEND = 1;
@@ -33,6 +59,7 @@ public class TravelElytraFireworkGlide extends AbstractElytraGlideTravel {
     private boolean recovering;
     private BlockPos landing;
     private StateMachine machine;
+    private FireworkGlidePlan plan;
 
     public TravelElytraFireworkGlide() {
         super();
@@ -109,7 +136,7 @@ public class TravelElytraFireworkGlide extends AbstractElytraGlideTravel {
     }
 
     private void launchFireworks(float pitch, float yaw) {
-        submitFireworkPullupMotion(getInfo().getOr(FIREWORK_PULLUP_AL, ElytraExtra.Al.VANILLA), pitch, yaw);
+        submitFireworkPullupMotion(getPullupAl(), pitch, yaw);
         int tick = Tasks.getTick();
         if (tick - lastFireworkAttemptTick < 10) return;
         lastFireworkAttemptTick = tick;
@@ -215,6 +242,66 @@ public class TravelElytraFireworkGlide extends AbstractElytraGlideTravel {
         }
     }
 
+    private ElytraExtra.Al getPullupAl() {
+        return getInfo().getOr(FIREWORK_PULLUP_AL, ElytraExtra.Al.VANILLA);
+    }
+
+    private GlideMode getGlideMode() {
+        return getInfo().getOr(GLIDE_MODE, GlideMode.CUSTOM);
+    }
+
+    /** V3 and later climb so fast that the climb hardly costs time: only the glide speed matters. */
+    private static boolean isFastPullup(ElytraExtra.Al al) {
+        return al.isIn(
+                ElytraExtra.Al.V3,
+                ElytraExtra.Al.V3_PULLUP_ONLY,
+                ElytraExtra.Al.V4,
+                ElytraExtra.Al.V5,
+                ElytraExtra.Al.V5_PULLUP_ONLY);
+    }
+
+    /** The planned cycle of {@link GlideMode#MAX_SPEED} with a slow pullup algorithm; null when not used. */
+    @Nullable
+    private FireworkGlidePlan getPlan() {
+        if (getGlideMode() != GlideMode.MAX_SPEED || isFastPullup(getPullupAl())) return null;
+        int height = FireworkGlidePlan.clampHeight(
+                getInfo().getInt(MAX_FIREWORK_HEIGHT, 400) - getInfo().getInt(MIN_HEIGHT, 256));
+        if (plan == null || plan.height() != height) {
+            plan = FireworkGlidePlan.calculate(height);
+        }
+        return plan;
+    }
+
+    /** The climb pitch towards the target; null to climb with {@link #getBoostPitch()}. */
+    @Nullable
+    private Float getClimbPitch() {
+        // recovering starts next to the ground: climb steeply there
+        if (recovering) return null;
+        if (getGlideMode() == GlideMode.CUSTOM) {
+            return getInfo().getBoolean(USE_FIREWORKS_BOOST_ANGLE, false)
+                    ? null
+                    : Float.valueOf(-getInfo().getInt(CLIMB_PITCH, 90));
+        }
+        FireworkGlidePlan cycle = getPlan();
+        return cycle == null ? null : Float.valueOf(cycle.climbPitch());
+    }
+
+    private float getGlidePitch() {
+        return switch (getGlideMode()) {
+            case CUSTOM -> getInfo().getInt(GLIDE_PITCH, 15);
+            case MAX_HEIGHT_USAGE -> 0.0F;
+            case MAX_SPEED -> {
+                FireworkGlidePlan cycle = getPlan();
+                yield cycle == null ? MAX_GLIDE_SPEED_PITCH : cycle.glidePitch();
+            }
+        };
+    }
+
+    private void faceTarget() {
+        Vec3 towards = getInfo().getCurrentFlyingTarget().subtract(mc.player.position());
+        PlayerStateManager.setPlayerYawSafe(mc.player, EntityUtils.rotationToPitchYaw(towards).y);
+    }
+
     private float getBoostPitch() {
         if (!getInfo().getBoolean(USE_FIREWORKS_BOOST_ANGLE, false)) {
             EntityUtils.setEntityPitchSafe(mc.player, -90);
@@ -235,22 +322,23 @@ public class TravelElytraFireworkGlide extends AbstractElytraGlideTravel {
             machine.markForEndState();
             return STATE_REPLENISH;
         }
-        if (getInfo().getBoolean(USE_FIREWORKS_BOOST_ANGLE, false)) {
-            float pitch = getBoostPitch();
-            launchFireworks(pitch, mc.player.getYRot());
+        Float climbPitch = getClimbPitch();
+        float pitch;
+        if (climbPitch != null) {
+            faceTarget();
+            pitch = climbPitch;
+            EntityUtils.setEntityPitchSafe(mc.player, pitch);
         } else {
-            EntityUtils.setEntityPitchSafe(mc.player, -90);
-            submitFireworkPullupMotion(
-                    getInfo().getOr(FIREWORK_PULLUP_AL, ElytraExtra.Al.VANILLA), -90, mc.player.getYRot());
+            pitch = getBoostPitch();
         }
+        launchFireworks(pitch, mc.player.getYRot());
         machine.markForEndState();
         return STATE_ASCEND;
     }
 
     public int onStateGlide(StateMachine machine) {
-        Vec3 towards = getInfo().getCurrentFlyingTarget().subtract(mc.player.position());
-        PlayerStateManager.setPlayerYawSafe(mc.player, EntityUtils.rotationToPitchYaw(towards).y);
-        EntityUtils.setEntityPitchSafe(mc.player, getInfo().getInt(GLIDE_PITCH, 15));
+        faceTarget();
+        EntityUtils.setEntityPitchSafe(mc.player, getGlidePitch());
         machine.markForEndState();
         return STATE_DESCEND;
     }

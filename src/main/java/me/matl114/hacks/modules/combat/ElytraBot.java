@@ -169,6 +169,7 @@ public class ElytraBot extends BaseModule {
     public final NBTRef<OptionalPrimitive<Double>> appendPostRotate = builder(
                     attackMace.add("mace-post-rotation-fix"), OptionalPrimitive.DOUBLE_TYPE)
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 6.0))
+            .show(() -> mode.get().isIn(Mode.MACE_ARUA))
             .build();
 
     public final FlagRef maceAttackConsiderUse = flagBuilder(attackMace.add("mace-combat-consider-use"))
@@ -1867,8 +1868,7 @@ public class ElytraBot extends BaseModule {
                     && (!base.ceilingSkipWhenSpear.get() || !SpearEnhance.isHoldingSpear(mc.player))) {
                 return STATE_CEILING_FOLLOW;
             }
-            double horizontalMovement = targetPos.subtract(base.getCurrentPos()).horizontalDistance();
-            currentTargetUpFly = base.getCurrentPos().y + horizontalMovement * 1.0F < targetPos.y;
+            currentTargetUpFly = base.getCurrentPos().y <= targetPos.y;
             tryPreSwapArmorForAttack();
             boolean mayAttack = shouldAttackSimple() || shouldAttackMace();
             // use real bounding box for hit

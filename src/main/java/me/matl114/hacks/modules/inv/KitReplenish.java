@@ -1681,14 +1681,16 @@ public class KitReplenish extends BaseModule {
             int dblank,
             ElementFactory factory) {
         super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        var layout = customWidgetLayout(dx);
         SubScreenWidget kitEditEntry = new SubScreenWidget(0, dblank, dx, dy);
-        kitEditEntry.addDrawableChild(factory.createLabel("widget.kit-manager.kit-save-map", 0, 0, indexWidth, dy));
+        kitEditEntry.addDrawableChild(
+                factory.createLabel("widget.kit-manager.kit-save-map", 0, 0, layout.indexWidth(), dy));
         kitEditEntry.addDrawableChild(factory.createExecuteButton(
                 "widget.kit-manager.open-kit-list",
                 ButtonAction.run(() -> openKitEditScreen(factory)),
-                indexWidth + blankWidth,
+                layout.indexWidth() + layout.blankWidth(),
                 0,
-                dx - indexWidth - blankWidth,
+                layout.buttonWidth(),
                 dy));
         acceptor.accept(kitEditEntry);
         acceptor.accept(factory.createExecuteButton(

@@ -10,6 +10,10 @@ public enum GhostHandMode implements ConfigEnum {
     HOT_BAR_ONLY(9),
     // 主手：快捷栏内的物品切换快捷栏，其余物品走物品栏切换；副手照旧
     MIXED(InventoryUtils.getPlayerInvSize()),
+    // FIXME: 有 bug，待分析：用于假方块放置（FakeBlockMode.INV_SWAP）时，鼠标光标上会残留物品。
+    // 推测：客户端模拟放置后方块比服务端少一个，还原时方块经过光标，服务端发 SetCursorItem 纠正数量；
+    // 下一次点击后两端都认为光标为空，不会再发清空包，迟到的纠正包就把物品留在客户端光标上。
+    // 验证：在 PacketDebugger 中记录 SetCursorItemS2CPacket
     INV_CLICK(InventoryUtils.getPlayerInvSize()),
     HOT_BAR_CACHED(InventoryUtils.getPlayerInvSize());
     ;

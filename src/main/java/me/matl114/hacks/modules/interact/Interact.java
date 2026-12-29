@@ -531,8 +531,7 @@ public class Interact extends BaseModule {
         Vec3 top = movementStack.peekLast().vec3d();
         if (alreadyAtTarget) {
             vanillaSuccessful = true;
-        } else if (target.getBoundingBox().distanceToSqr(top.add(0, mc.player.getEyeHeight(), 0))
-                <= MathUtils.s2(CombatTasks.getCombatExtra().getAttackRange())) {
+        } else if (TargetSelector.INSTANCE.isWithinAttackRange(top, target, attackRange)) {
             vanillaSuccessful = true;
         }
         // exact attack

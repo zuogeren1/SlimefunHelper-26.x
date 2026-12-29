@@ -3,6 +3,8 @@ package me.matl114.hacks.modules.move;
 import java.util.function.DoubleSupplier;
 import java.util.function.Predicate;
 import me.matl114.events.Listener;
+import me.matl114.events.PacketManager;
+import me.matl114.events.packets.PacketStorage;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.inv.InvExtra;
@@ -12,7 +14,10 @@ import me.matl114.hacks.utils.NetworkUtils;
 import me.matl114.hacks.utils.config.*;
 import me.matl114.hacks.utils.enums.GhostHandMode;
 import me.matl114.hacks.utils.move.ElytraMotion;
+import me.matl114.hacks.utils.move.FireworkDelayManager;
+import me.matl114.hacks.utils.move.Rotation;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
+import me.matl114.hacks.utils.transaction.DelayHandler;
 import me.matl114.managers.Configs;
 import me.matl114.managers.Tasks;
 import me.matl114.managers.config.*;
@@ -162,10 +167,17 @@ public class FireworkExtra extends BaseModule {
             .validator(Configs.intRange(0, 3600))
             .build();
 
+    public final FireworkLagHandler fireworkLagHandler = new FireworkLagHandler();
+
     public boolean canFireworkCancelVelocity(boolean shouldCancel) {
         return fireworkBoxEnabled.get()
                 && fireworkVelocityEnable.get()
                 && (shouldCancel || !fireworkVelocityOnlyHitKb.get());
+    }
+
+    /** An empty component of {@code rotation} falls back to the player's current client rotation. */
+    public void sendUsePacket(Rotation rotation, Predicate<ItemStack> predicate) {
+        sendUsePacket(rotation.getPitch(mc.player.getXRot()), rotation.getYaw(mc.player.getYRot()), predicate);
     }
 
     public void sendUsePacket(float pitch, float yaw, Predicate<ItemStack> predicate) {
@@ -253,8 +265,15 @@ public class FireworkExtra extends BaseModule {
     }
 
     @Override
+    public void unregisterAll() {
+        super.unregisterAll();
+        ElytraExtra.INSTANCE.fireworkDelayManager.unregisterHandler(fireworkLagHandler);
+    }
+
+    @Override
     public void registerAll() {
         super.registerAll();
+        ElytraExtra.INSTANCE.fireworkDelayManager.registerHandler(fireworkLagHandler);
         registerListener(Listener.getPreTick(), this::onPreTick, Integer.MAX_VALUE - 1);
     }
 
@@ -271,6 +290,52 @@ public class FireworkExtra extends BaseModule {
                 mc.player.getYRot(),
                 rocketBoostSpeed.get(),
                 rocketBoostSpeed.get()));
+    }
+
+    /** 烟花延时：从收到烟花移除包算起，最多延后 {@link #fireworksDelayMS}，之前被 FakeLag 等扣着的时间也计入。 */
+    public class FireworkLagHandler implements DelayHandler<FireworkDelayManager> {
+        // 两次延后之间的间隔，从上一次延后到期时算起
+        private static final long RESTART_INTERVAL_MS = 50L;
+        // 延后到期前多久可以提前补烟花
+        private static final long LAUNCH_AHEAD_MS = 50L;
+
+        @Override
+        public boolean isEnabled(FireworkDelayManager manager) {
+            return fireworksLagDelay.get();
+        }
+
+        @Override
+        public boolean shouldStartDelay(FireworkDelayManager manager, PacketStorage.Recv removal) {
+            Long start = manager.getDelayStartNanos();
+            // 被 FakeLag 等扣到超时的不再延后
+            return isEnabled(manager)
+                    && PacketManager.getFlushInBoundNanos() - removal.timestampNanos() <= delayNanos(0L)
+                    && (start == null || removal.timestampNanos() - start > delayNanos(RESTART_INTERVAL_MS));
+        }
+
+        // manager 的滑翔条件只管进入，所以延后途中停止滑翔要在这里放行
+        @Override
+        public boolean canStopDelay(FireworkDelayManager manager) {
+            Long start = manager.getDelayStartNanos();
+            return !isEnabled(manager)
+                    || !mc.player.isFallFlying()
+                    || start == null
+                    || PacketManager.getFlushInBoundNanos() - start > delayNanos(0L);
+        }
+
+        /** 正在延后，并且烟花延时快要到期，可以提前补烟花。任意线程可读。 */
+        public boolean canLaunchAhead() {
+            FireworkDelayManager manager = ElytraExtra.INSTANCE.fireworkDelayManager;
+            Long start = manager.getDelayStartNanos();
+            return isEnabled(manager)
+                    && manager.isDelaying()
+                    && start != null
+                    && System.nanoTime() - start > delayNanos(-LAUNCH_AHEAD_MS);
+        }
+
+        private long delayNanos(long offsetMs) {
+            return (fireworksDelayMS.get() + offsetMs) * 1_000_000L;
+        }
     }
 
     public static class FireworkTimer {

@@ -81,6 +81,9 @@ public class ExtraTasks {
     @Getter
     public static FakeLag fakeLag;
 
+    @Getter
+    private static AutoVisit autoVisit;
+
     private static void initModules(ModuleManager m) {
         clientExtra = new ClientExtra().register(m);
         packetDebugger = new PacketDebugger().register(m);
@@ -107,6 +110,7 @@ public class ExtraTasks {
         timer = new Timer().register(m);
         fakePlayer = new FakePlayer().register(m);
         fakeLag = new FakeLag().register(m);
+        autoVisit = new AutoVisit().register(m);
     }
 
     static {

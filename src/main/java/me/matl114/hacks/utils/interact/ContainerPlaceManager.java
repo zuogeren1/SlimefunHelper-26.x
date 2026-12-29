@@ -75,7 +75,6 @@ public abstract class ContainerPlaceManager {
     /** One caller request: its target position and callbacks, shared by its place and open requests. */
     private static final class Target {
         private BlockPos pos;
-        private BlockHitResult placeHit;
         private final Slot itemSlot;
         private final boolean openSameTick;
         // positions this target may place at or open an existing container at; checked again before each packet
@@ -279,6 +278,7 @@ public abstract class ContainerPlaceManager {
 
     private void tryPlace(Request request) {
         Target target = request.target;
+        BlockHitResult hit;
         if (target.pos == null) {
             if (request.openExisting) {
                 BlockPos existing =
@@ -301,9 +301,15 @@ public abstract class ContainerPlaceManager {
                 return;
             }
             target.pos = placement.getFirst().immutable();
-            target.placeHit = placement.getSecond();
+            hit = placement.getSecond();
+        } else {
+            // a retry in a later tick: the previous hit may be outdated, e.g. it relied on a recent non-air block
+            hit = findPlaceHit(mc.player.position(), target.pos);
+            if (hit == null) {
+                fail(request);
+                return;
+            }
         }
-        BlockHitResult hit = target.placeHit;
         BlockState targetState = getBlockPlacement(hit);
         if (!InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), target.pos)
                 || !InteractExtra.INSTANCE.isWithinInteractRange(mc.player.position(), hit.getBlockPos())
@@ -446,27 +452,32 @@ public abstract class ContainerPlaceManager {
         BlockPos origin = mc.player.blockPosition();
         return InteractExtra.INSTANCE.getCurrentInteractBlocksAround(feet).stream()
                 .map(pos -> {
-                    BlockState state = mc.level.getBlockState(pos);
-                    if (!state.isAir() && !state.liquid() && !state.canBeReplaced()) return null;
-                    if (!InteractExtra.INSTANCE.isWithinInteractRange(feet, pos)) return null;
-
-                    List<FlagEntry<BlockHitResult>> candidates =
-                            Interact.INSTANCE.getAllPlaceSupportingResult(feet, pos, mc.player.getNearestViewDirection());
-                    BlockHitResult hit = candidates.stream()
-                            .filter(candidate -> InteractUtils.canInteractAndPlace(mc.player, candidate))
-                            .map(FlagEntry::val)
-                            .filter(candidate ->
-                                    InteractExtra.INSTANCE.isWithinInteractRange(feet, candidate.getBlockPos()))
-                            .filter(candidate -> {
-                                BlockState targetState = getBlockPlacement(candidate);
-                                return targetState != null && canOpen(pos, targetState);
-                            })
-                            .findFirst()
-                            .orElse(null);
+                    BlockHitResult hit = findPlaceHit(feet, pos);
                     return hit == null ? null : Pair.of(pos, hit);
                 })
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparingDouble(pair -> pair.getFirst().distSqr(origin)));
+    }
+
+    /** The hit that places an openable container at {@code pos} now, or {@code null} when there is none. */
+    @Nullable
+    private BlockHitResult findPlaceHit(Vec3 feet, BlockPos pos) {
+        BlockState state = mc.level.getBlockState(pos);
+        if (!state.isAir() && !state.liquid() && !state.canBeReplaced()) return null;
+        if (!InteractExtra.INSTANCE.isWithinInteractRange(feet, pos)) return null;
+
+        List<FlagEntry<BlockHitResult>> candidates =
+                Interact.INSTANCE.getAllPlaceSupportingResult(feet, pos, mc.player.getNearestViewDirection());
+        return candidates.stream()
+                .filter(candidate -> InteractUtils.canInteractAndPlace(mc.player, candidate))
+                .map(FlagEntry::val)
+                .filter(candidate -> InteractExtra.INSTANCE.isWithinInteractRange(feet, candidate.getBlockPos()))
+                .filter(candidate -> {
+                    BlockState targetState = getBlockPlacement(candidate);
+                    return targetState != null && canOpen(pos, targetState);
+                })
+                .findFirst()
+                .orElse(null);
     }
 
     private void fail(Request request) {

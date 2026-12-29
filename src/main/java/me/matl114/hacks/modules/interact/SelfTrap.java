@@ -291,6 +291,9 @@ public class SelfTrap extends BaseModule {
         boolean offhandOk = offhand.get();
 
         for (BlockPos target : getTargetingPos()) {
+            if (!PlayerStateManager.INSTANCE.canSendInteractPacket()) {
+                break;
+            }
             BlockState state = mc.level.getBlockState(target);
             if (!state.isAir() && !state.canBeReplaced()) {
                 continue;

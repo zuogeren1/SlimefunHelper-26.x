@@ -228,22 +228,20 @@ public class CombatManager extends BaseModule {
         }
     }
 
-    // return whether wait attack
-    public boolean attackCrystal(Entity entity) {
-        if (!checkAttack()) return false;
+    // SUCCESS: attacked, PENDING_SUCCESS: attack is delayed, others: attack failed
+    public InteractResult attackCrystal(Entity entity) {
+        if (!checkAttack()) return InteractResult.UNREACHABLE_STATE;
         InteractResult result = Attack.INSTANCE.attackEntity(entity);
         if (result.isFinished()) {
             pendingCrystalRemovals.put(entity, Tasks.getTick());
-            return true;
         } else if (result.isDelayedFinish()) {
             Tasks.scheduleDelayed(
                     () -> {
                         pendingCrystalRemovals.put(entity, Tasks.getTick());
                     },
                     0);
-            return false;
         }
-        return true;
+        return result;
     }
 
     public void markCrystalPlace(BlockPos pos) {

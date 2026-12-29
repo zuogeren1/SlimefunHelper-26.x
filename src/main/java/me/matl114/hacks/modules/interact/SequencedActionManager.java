@@ -13,6 +13,7 @@ import me.matl114.events.Listener;
 import me.matl114.events.annotations.Broadcast;
 import me.matl114.events.channels.EventChannelDispatcher;
 import me.matl114.events.impl.BlockBreak;
+import me.matl114.events.impl.BlockUpdate;
 import me.matl114.events.impl.SequencedAction;
 import me.matl114.events.impl.UseItem;
 import me.matl114.events.impl.UseItemOnBlock;
@@ -60,6 +61,7 @@ public class SequencedActionManager extends BaseModule {
                 Integer.MAX_VALUE);
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundBlockChangedAckPacket.class), this::onAck);
+        registerListener(Listener.getBlockAckUpdate(), this::onBlockAckUpdate);
     }
 
     int maxSeq = 0;
@@ -71,6 +73,12 @@ public class SequencedActionManager extends BaseModule {
     public int lastBlockPlaceTick;
     public IndexEntry<UseItem> lastItemUse;
     public int lastItemUseTick;
+
+    /** BlockAck 的保留时长（tick） */
+    private static final int BLOCK_ACK_KEEP_TICKS = 20;
+
+    /** 按时间升序，只在主线程访问 */
+    private final Deque<BlockAck> blockAcks = new ArrayDeque<>();
 
     @Broadcast
     @Getter
@@ -86,6 +94,7 @@ public class SequencedActionManager extends BaseModule {
         blockPlaceSequences.clear();
         itemUsageSequences.clear();
         blockBreakSequences.clear();
+        blockAcks.clear();
         lastBlockPlace = null;
         lastItemUse = null;
     }
@@ -176,8 +185,8 @@ public class SequencedActionManager extends BaseModule {
     }
 
     private <W extends SequencedAction> void updateACK(Deque<IndexEntry<W>> ackList, int ack) {
-        IndexEntry<W> val;
-        while ((val = ackList.peek()) != null && val.index() <= ack) {
+        IndexEntry<W> value;
+        while ((value = ackList.peek()) != null && value.index() <= ack) {
             var pollOut = ackList.pollFirst();
             if (pollOut != null) {
                 sequencedActionResponse.broadcast(pollOut);
@@ -347,4 +356,47 @@ public class SequencedActionManager extends BaseModule {
             return Optional.empty();
         }
     }
+
+    /** 每个由 ack 引起的方块更新调用一次（无论 setBlockState 是否成功），早于 {@link #onAck}。 */
+    private void onBlockAckUpdate(Event<BlockUpdate> event) {
+        removeExpiredBlockAcks();
+        BlockUpdate update = event.context;
+        blockAcks.addLast(
+                new BlockAck(update.pos().immutable(), update.oldState(), update.newState(), Tasks.getTick()));
+    }
+
+    /** 最近 {@link #BLOCK_ACK_KEEP_TICKS} tick 内由 ack 引起的方块更新，按时间升序。 */
+    public Iterable<BlockAck> getRecentBlockAcks() {
+        removeExpiredBlockAcks();
+        return blockAcks;
+    }
+
+    /** {@code pos} 当前既不是空气也不是液体，或者最近 1 tick 内有 ack 把它从这样的方块更新成了其他状态。 */
+    public boolean isRecentNonAirLiquid(BlockPos pos) {
+        if (isNonAirLiquid(mc.level.getBlockState(pos))) return true;
+        int minTick = Tasks.getTick() - 1;
+        for (BlockAck ack : blockAcks) {
+            if (ack.tick() >= minTick
+                    && ack.oldState() != ack.newState()
+                    && isNonAirLiquid(ack.oldState())
+                    && ack.pos().equals(pos)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNonAirLiquid(BlockState state) {
+        return !state.isAir() && !state.liquid();
+    }
+
+    private void removeExpiredBlockAcks() {
+        int now = Tasks.getTick();
+        while (!blockAcks.isEmpty() && now - blockAcks.peekFirst().tick() >= BLOCK_ACK_KEEP_TICKS) {
+            blockAcks.pollFirst();
+        }
+    }
+
+    /** ack 引起的方块更新：oldState 为更新前的客户端（预测）状态，newState 为更新后的状态，没有更新成功时与 oldState 相同。 */
+    public record BlockAck(BlockPos pos, BlockState oldState, BlockState newState, int tick) {}
 }

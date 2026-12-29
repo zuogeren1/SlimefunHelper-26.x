@@ -28,7 +28,7 @@ public class UnbreakableElytraHandler implements ElytraHandler {
 
     @Override
     public int priority() {
-        return 200;
+        return -100;
     }
 
     public boolean shouldElytraUnbreakable() {

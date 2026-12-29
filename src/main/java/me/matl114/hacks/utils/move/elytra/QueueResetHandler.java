@@ -1,7 +1,7 @@
 package me.matl114.hacks.utils.move.elytra;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import me.matl114.accessors.hacks.EntityInternalAccess;
 import me.matl114.events.Event;
 import me.matl114.events.impl.MetadataUpdate;
@@ -13,7 +13,8 @@ import net.minecraft.client.Minecraft;
 public class QueueResetHandler implements ElytraHandler {
     private static final Minecraft mc = Minecraft.getInstance();
     private final ElytraExtra extra;
-    private final Deque<Integer> nextPacketResetFallFlying = new ArrayDeque<>();
+    // expire ticks of the requests; accessed on the main thread and on the network event loop
+    private final Queue<Integer> nextPacketResetFallFlying = new ConcurrentLinkedQueue<>();
 
     public QueueResetHandler(ElytraExtra extra) {
         this.extra = extra;
@@ -22,7 +23,7 @@ public class QueueResetHandler implements ElytraHandler {
 
     @Override
     public int priority() {
-        return 100;
+        return Integer.MIN_VALUE / 2;
     }
 
     public boolean requestManualResetFallFlying(int effectiveTicks) {
@@ -35,16 +36,19 @@ public class QueueResetHandler implements ElytraHandler {
     }
 
     public boolean hasResetFallFlyingQueue() {
-        while (!nextPacketResetFallFlying.isEmpty() && nextPacketResetFallFlying.peekFirst() <= Tasks.getTick()) {
-            nextPacketResetFallFlying.pollFirst();
-        }
-        return !nextPacketResetFallFlying.isEmpty()
-                && nextPacketResetFallFlying.stream().anyMatch(s -> s > Tasks.getTick());
+        int tick = Tasks.getTick();
+        nextPacketResetFallFlying.removeIf(expireTick -> expireTick <= tick);
+        return !nextPacketResetFallFlying.isEmpty();
     }
 
     @Override
     public boolean hasPendingFallFlyingReset() {
         return hasResetFallFlyingQueue();
+    }
+
+    @Override
+    public boolean shouldDelayOnFallFlyingReset() {
+        return extra.fallFlyingResetDelayArmorSwap.get() && hasResetFallFlyingQueue();
     }
 
     @Override
@@ -63,8 +67,8 @@ public class QueueResetHandler implements ElytraHandler {
     }
 
     private boolean handlePendingFallFlyingReset() {
-        while (!nextPacketResetFallFlying.isEmpty()) {
-            var resetTick = nextPacketResetFallFlying.poll();
+        Integer resetTick;
+        while ((resetTick = nextPacketResetFallFlying.poll()) != null) {
             if (resetTick > Tasks.getTick()) {
                 if (ElytraExtra.canContinueGliding()) {
                     if (ElytraExtra.hasGlidingEquipments()) {

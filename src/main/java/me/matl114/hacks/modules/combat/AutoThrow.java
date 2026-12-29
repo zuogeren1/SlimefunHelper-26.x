@@ -318,11 +318,14 @@ public class AutoThrow extends BaseModule {
             pitch = -90.0F;
         }
         var entry = InventoryUtils.findBestPlayerItem(stackPredicate, mode.getSearchSize(off), false, false);
-        if (entry == null) return;
+        if (entry == null || !PlayerStateManager.INSTANCE.canSendInteractPacket()) return;
         int mul = Math.min(multiply, entry.val().getCount());
         var cb = InvExtra.INSTANCE.swapItemToHand(entry.index(), off, mode);
         if (cb != null) {
             for (var re = 0; re < mul; ++re) {
+                if (!PlayerStateManager.INSTANCE.canSendInteractPacket()) {
+                    break;
+                }
                 if (needSpeed) {
                     mc.gameMode.startPrediction(
                             mc.level,

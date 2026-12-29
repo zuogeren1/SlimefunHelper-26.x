@@ -35,7 +35,7 @@ public class ArmorGlideHandler implements ElytraHandler {
 
     @Override
     public int priority() {
-        return 300;
+        return 0;
     }
 
     public boolean isCurrentArmorGlidingEnable() {
@@ -308,7 +308,7 @@ public class ArmorGlideHandler implements ElytraHandler {
     }
 
     @Override
-    public void onPostMove(Event<LegalMovementManager> movementManagerEvent, boolean startFallFlyingThisTick) {
+    public void onBeforePacket(Event<LegalMovementManager> movementManagerEvent, boolean startFallFlyingThisTick) {
         // using elytra glide
         if (startFallFlyingThisTick
                 && extra.armorFly.get()

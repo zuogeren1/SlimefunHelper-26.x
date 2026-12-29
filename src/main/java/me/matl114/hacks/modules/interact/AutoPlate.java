@@ -13,6 +13,7 @@ import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.inv.InvExtra;
+import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.task.DisablerManager;
 import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.PlaceOption;
@@ -165,7 +166,7 @@ public class AutoPlate extends BaseModule {
     public void onInput() {
         if (!checkInteract()) return;
         if (enable.get()) {
-            if (++timer >= delay.get()) {
+            if (++timer >= delay.get() && PlayerStateManager.INSTANCE.canSendInteractPacket()) {
                 timer = 0;
                 refreshState();
                 if (!placeList.isEmpty()) {
@@ -196,6 +197,9 @@ public class AutoPlate extends BaseModule {
                 : 1;
 
         for (var bp : placeList) {
+            if (!PlayerStateManager.INSTANCE.canSendInteractPacket()) {
+                break;
+            }
             BlockState clientState = mc.level.getBlockState(bp);
             if (!clientState.isAir() && !clientState.liquid() && !clientState.canBeReplaced()) {
                 continue;

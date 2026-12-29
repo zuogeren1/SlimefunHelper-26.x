@@ -9,17 +9,18 @@ import me.matl114.events.Listener;
 import me.matl114.events.PacketManager;
 import me.matl114.events.RenderListener;
 import me.matl114.events.impl.Render3D;
-import me.matl114.events.packets.PacketGateOut;
-import me.matl114.events.packets.PacketQueueStatus;
-import me.matl114.events.packets.PacketStorage;
-import me.matl114.events.packets.PacketStorageRecvImpl;
 import me.matl114.gui.basic.DrawableWidget;
 import me.matl114.gui.interfaces.ElementFactory;
+import me.matl114.hacks.InteractionTasks;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.modules.interact.Interact;
+import me.matl114.hacks.modules.inv.InvExtra;
+import me.matl114.hacks.modules.mine.FakeBlockManager;
 import me.matl114.hacks.modules.task.MovementManager;
 import me.matl114.hacks.utils.EntityUtils;
+import me.matl114.hacks.utils.InteractUtils;
 import me.matl114.hacks.utils.PlayerInputUtils;
 import me.matl114.hacks.utils.RaycastUtils;
 import me.matl114.hacks.utils.config.NBTTypes;
@@ -27,35 +28,37 @@ import me.matl114.hacks.utils.config.OptionalPrimitive;
 import me.matl114.hacks.utils.config.Pos3;
 import me.matl114.hacks.utils.entity.EntityMovementStatus;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
+import me.matl114.hacks.utils.enums.FakeBlockMode;
+import me.matl114.hacks.utils.enums.GhostHandMode;
+import me.matl114.hacks.utils.enums.LegalInteractMode;
+import me.matl114.hacks.utils.move.Rotation;
+import me.matl114.hacks.utils.move.elytra.LandingDelayResetHandler;
 import me.matl114.hacks.utils.move.goal.GoalNearBlockPos;
 import me.matl114.hacks.utils.render.RenderCollectors;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
+import me.matl114.hacks.utils.transaction.PacketGateOut;
 import me.matl114.hooks.BaritoneHooks;
 import me.matl114.managers.Configs;
 import me.matl114.managers.FileManager;
 import me.matl114.managers.Tasks;
-import me.matl114.managers.config.DoubleRef;
-import me.matl114.managers.config.FlagRef;
-import me.matl114.managers.config.KeyBindRef;
-import me.matl114.managers.config.NBTRef;
+import me.matl114.managers.config.*;
 import me.matl114.managers.file.FileStorage;
 import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.utils.CollisionUtil;
-import me.matl114.utils.Debug;
+import me.matl114.utils.InventoryUtils;
 import me.matl114.utils.render.RenderCollector;
-import me.matl114.versioned.api.VDataFlag;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.SlimeBlock;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.EntityEvent;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.common.ServerboundPongPacket;
-import net.minecraft.network.protocol.common.ClientboundPingPacket;
-import net.minecraft.network.protocol.game.ClientboundBundlePacket;
-import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
-import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.EmptyBlockGetter;
 
 public class ElytraJump extends BaseModule implements LegalMovementManager.MovementModifier {
     public ElytraJump() {
@@ -106,6 +109,9 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
             .validator(Configs.doubleRange(-90.0D, 90.0D))
             .build();
 
+    public final FlagRef conditionalSprint =
+            flagBuilder(root.add("conditional-sprint"), true).build();
+
     public final FlagRef sneak = flagBuilder(root.add("sneak")).build();
 
     public final DoubleRef groundHeight = doubleBuilder(root.add("ground-height"))
@@ -123,25 +129,70 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
             })
             .build();
 
+    public final FlagRef keepServerGliding = flagBuilder(root.add("keep-server-gliding"))
+            .updateListener(s -> {
+                if (!s && !usePacketQueue.get()) {
+                    flushImmediately();
+                }
+            })
+            .build();
+
     public final NBTRef<OptionalPrimitive<Integer>> glideResetMaxDelayTicks = builder(
                     root.add("max-delay-ticks"), OptionalPrimitive.INT_TYPE)
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.INT_TYPE, 5))
             .validator(value -> value.getValue() >= 0)
             .build();
 
-    public final FlagRef ghostLanding =
-            flagBuilder(root.add("ghost-landing")).hideConfig().build();
+    public final ModulePath ghostLanding = root.add("ghost-landing");
 
-    private static final int LANDING_HISTORY_SIZE = 32;
-    private final Deque<Double> landingHeights = new ArrayDeque<>(LANDING_HISTORY_SIZE);
+    public final FlagRef ghostLandingEnable =
+            flagBuilder(ghostLanding.addEnable()).build();
+
+    public final KeyBindRef ghostLandingHotkey = toggleHotkey(
+                    ghostLanding.addHotkey(), new MultiKeyBind(), ghostLanding.addEnable())
+            .build();
+
+    public final FlagRef ghostLandingAllowRise =
+            flagBuilder(ghostLanding.add("allow-rise")).build();
+
+    public final NBTRef<OptionalPrimitive<Double>> climbHeight = builder(
+                    ghostLanding.add("climb-height"), OptionalPrimitive.DOUBLE_TYPE)
+            .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 320.0D))
+            .build();
+
+    public final FlagRef spaceClimb =
+            flagBuilder(ghostLanding.add("space-climb")).build();
+
+    public final DoubleRef climbPitch = doubleBuilder(ghostLanding.add("climb-pitch"))
+            .defaultValue(45.0D)
+            .validator(Configs.doubleRange(-90.0D, 90.0D))
+            .build();
+
+    public final EnumRef<FakeBlockMode> ghostLandingMode = builder(ghostLanding.add("fake-mode"), FakeBlockMode.class)
+            .defaultValue(FakeBlockMode.OFFHAND_SWAP)
+            .build();
+
+    public final EnumRef<GhostHandMode> ghostLandingHandMode = builder(
+                    ghostLanding.add("ghost-hand-mode"), GhostHandMode.class)
+            .defaultValue(GhostHandMode.MIXED)
+            .build();
+
+    public final FlagRef ghostLandingOffHand =
+            flagBuilder(ghostLanding.add("offhand")).build();
+
+    // 当前落地高度（落地时脚所在的 blockY），MAX_VALUE 表示还没有记录，见 updateLandingHeight
+    private int landingHeight = Integer.MAX_VALUE;
+    // 最近每一刻的落地高度，取众数
+    private static final int LANDING_HISTORY_TICKS = 100;
+    private final Deque<Integer> landingHistory = new ArrayDeque<>(LANDING_HISTORY_TICKS);
     private BlockPos pendingPlace;
-    // 本 tick 移动之后的 onGround，给 event loop 上的滑翔重置延迟判定读取。主线程写：本 tick 移动之前沿用上一刻 postModify
-    // 算出的预测值，移动之后（applyAfterTravelTick）改为真实值，postModify 再换成下一 tick 的预测值
+    // 下面两个字段在主线程写，给 event loop 判断玩家是否着地，见 isOnGroundOrPredicted。写的时候先写 tick 再写预测值：event loop
+    // 看到新的预测值时，一定也能看到新的 tick
+    // 最近一次 postModify 的 tick：还是当前 tick 时，直接读玩家真实的 onGround
+    private volatile int onGroundUpdateTick;
+    // postModify 算出的下一 tick 的 onGround，从下一 tick 开始用到它的 postModify
     private volatile boolean nextWillOnGround;
-    private boolean delayingGlideReset;
-    private int glideResetStartTick;
-    private volatile Integer lastTransactionRecv = Integer.MIN_VALUE;
-    private volatile Integer delayingLastTransaction;
+    private final LandingDelayResetHandler landingDelayReset = new LandingDelayResetHandler(this);
 
     private boolean workThisTick;
     private static final int AVOID_OBSTACLE_YAW_RANGE = 50;
@@ -182,11 +233,13 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
     public void addCustomWidgets(
             Consumer<DrawableWidget> acceptor, int dx, int dy, int dblank, ElementFactory factory) {
         super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        acceptor.accept(factory.createTitle("widget.interact.interact-block.use-argument", 0, dblank, dx, dy));
+        // 用标题隔开，避免目的地看起来属于上面的子分组
+        acceptor.accept(factory.createTitle("widget.elytra-jump.destination-settings", 0, dblank, dx, dy));
         NBTRef<OptionalPrimitive<Pos3>> destinationRef = new NBTRef<>(goals.optionalDestination());
         destinationRef.addUpdateListener(this::setDestination);
-        acceptor.accept(destinationRef
-                .createKeyValue(DESTINATION_TRANSLATION_KEY)
-                .generateKeyValueInput(factory, 0, dblank, indexWidth, blankWidth, dx - indexWidth - blankWidth, dy));
+        acceptor.accept(createCustomKeyValueInput(
+                destinationRef.createKeyValue(DESTINATION_TRANSLATION_KEY), 0, dblank, dx, dy, factory));
     }
 
     @Override
@@ -194,18 +247,8 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
         super.registerAll();
         MovementManager.registerMovementPipeline(this);
         packetGate.registerAll();
-        // run after ElytraExtra#onArmorGlideDelay so an armor glide delay already in progress takes precedence
-        registerListener(PacketManager.getPacketQueueInEvent(), this::onGlideResetDelay, 1);
-        registerListener(
-                Listener.getPacketPreHandlePoint().getChannel(ClientboundPingPacket.class),
-                this::onTransactionPing,
-                Integer.MIN_VALUE);
-        registerListener(
-                Listener.getPacketPoint().getChannel(ServerboundPongPacket.class),
-                this::onTransactionPong,
-                Integer.MIN_VALUE);
+        ElytraExtra.INSTANCE.delayResetManager.registerHandler(landingDelayReset);
         registerListener(Listener.getTeleportationConfirm(), this::onTeleportConfirm);
-        registerListener(PacketManager.getWorldShutdownEvent(), this::onPacketFlush);
         registerListener(RenderListener.getRender3DEvent(), this::onRender3D);
         registerListener(Listener.getPreHandleInputEvents(), this::onPreInputEvents);
     }
@@ -214,6 +257,7 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
     public void unregisterAll() {
         super.unregisterAll();
         packetGate.unregisterAll();
+        ElytraExtra.INSTANCE.delayResetManager.unregisterHandler(landingDelayReset);
     }
 
     private void onRender3D(Event<Render3D> event) {
@@ -225,12 +269,41 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
     public void onDisableModule() {
         super.onDisableModule();
         nextWillOnGround = false;
-        landingHeights.clear();
         pendingPlace = null;
         climbingStep = false;
+        glideQueuePending = false;
         clearRoadPath();
-        if (usePacketQueue.get()) {
+        flushImmediately();
+    }
+
+    // 只在没有开启 usePacketQueue 时生效
+    private boolean useGlideQueue() {
+        return keepServerGliding.get() && !usePacketQueue.get();
+    }
+
+    // 已经离地，等开始滑翔后就开始扣包，见 updateGlideQueue
+    private boolean glideQueuePending;
+
+    /**
+     * 离地并且开始滑翔后开始扣包，空中和着地的包都扣住，到下一次起跳离地的移动包发出后一起放行，并重新开始扣包。服务端在同一
+     * tick 内处理完，停留的状态一直是刚离地、正在滑翔，看不到玩家着地。着地后没有跳起来时直接放行。
+     *
+     * <p>在这一 tick 的移动包和起飞包发出之后调用，所以它们不会被这次开始的扣包扣住。
+     */
+    private void updateGlideQueue(LegalMovementManager movement) {
+        if (!workThisTick) {
+            glideQueuePending = false;
             flushImmediately();
+            return;
+        }
+        boolean onGround = mc.player.onGround();
+        if (movement.playerStatus != null && movement.playerStatus.onGround) {
+            flushImmediately();
+            glideQueuePending = !onGround;
+        }
+        if (glideQueuePending && !onGround && mc.player.isFallFlying() && !isMovementPaused(movement)) {
+            glideQueuePending = false;
+            startQueue();
         }
     }
 
@@ -241,13 +314,6 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
         flushImmediately();
     }
 
-    // 扣包状态由 packetGate 自己在离开世界时复位
-    public void onPacketFlush() {
-        delayingGlideReset = false;
-        lastTransactionRecv = Integer.MIN_VALUE;
-        delayingLastTransaction = null;
-    }
-
     // 这个模块的出站层优先级：模块级分段里按模块名取的固定值
     private static final int PACKET_QUEUE_PRIORITY = PacketManager.pseudoRandom(
             "ElytraJump", PacketManager.MODULE_LEVEL_QUEUE, PacketManager.GLOBAL_LEVEL_QUEUE);
@@ -256,7 +322,8 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
     // startQueue 重新开始，不需要额外处理
     final PacketGateOut packetGate = new PacketGateOut(
             PacketManager.getPacketQueue(PACKET_QUEUE_PRIORITY),
-            send -> usePacketQueue.get() && PacketGateOut.DEFAULT_QUEUE_PREDICATE.test(send));
+            send -> (usePacketQueue.get() || keepServerGliding.get())
+                    && PacketGateOut.DEFAULT_QUEUE_PREDICATE.test(send));
 
     private List<BlockPos> checkForObstacles(Vec3 horizontalDirection, double min, double max, int baseY, int height) {
         Vec3 center = mc.player.position().with(Direction.Axis.Y, baseY);
@@ -304,161 +371,181 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
     @Override
     public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
         lineCollector.clear();
-        workThisTick = false;
-        BlockPos currentLandingBlock = null;
         if (!routeLock.get()) {
             if (route != null) clearRoute();
         } else if (route == null) {
             enable.set(true);
         }
 
-        if (enable.get()) {
-            // set the pitch first to avoid conflict with other mode
-            List<BlockPos> groundings = CollisionUtil.getIntersectingBlockPositions(
-                    mc.level, mc.player.getBoundingBox().expandTowards(0, -groundHeight.get(), 0), false);
-            workThisTick = !groundings.isEmpty();
-            if (workThisTick) {
-                currentLandingBlock = groundings.stream()
-                        .max(Comparator.comparingDouble(BlockPos::getY))
-                        .orElseThrow();
-            }
-        }
-
-        BaritoneHooks baritone = BaritoneHooks.getInstance();
-        boolean baritonePathing =
-                routeLock.get() && (baritone.isBaritoneGoalPathingActive() || baritone.isBaritoneElytraProcessing());
+        BlockPos currentLandingBlock = updateWorkThisTick();
+        boolean baritonePathing = routeLock.get() && isBaritoneWorking();
         if (baritonePathing) {
             climbingStep = false;
             workThisTick = false;
         }
 
-        // 2 blocks lower
-        if (workThisTick) {
-            if (mc.player.isFallFlying() || lastFallFly) {
-                if (mc.player.getDeltaMovement().y >= 0) {
-                    mc.player.setXRot((float) pitch.get());
-                } else {
-                    mc.player.setXRot((float) pitch.get());
-                }
-            }
-            if (axisStrict.get()) {
-                PlayerStateManager.setPlayerYawSafe(mc.player, axis(mc.player.getYRot()));
-            }
-            movementManagerEvent.context.markForResetRot();
-        }
+        // set the pitch first to avoid conflict with other mode
+        pushGlideRotation();
 
-        if (routeLock.get() && route == null) {
-            initializeRoute(currentLandingBlock, !baritonePathing);
-        }
-
-        Vec3 routeProjection = null;
-        boolean routeInRange = false;
-        if (routeLock.get() && route != null) {
-            routeProjection = route.project(mc.player.position());
-            double horizontalProjectionDistanceSquared =
-                    mc.player.position().subtract(routeProjection).horizontalDistanceSqr();
-            routeInRange = horizontalProjectionDistanceSquared < 100.0D;
-            if (horizontalProjectionDistanceSquared <= 256.0D * 256.0D) {
-                lineCollector.submit(
-                        List.of(
-                                routeProjection,
-                                routeProjection.add(route.direction().scale(256.0D))),
-                        0xFF00FF00);
+        if (routeLock.get()) {
+            if (route == null) {
+                initializeRoute(currentLandingBlock, !baritonePathing);
             }
-        }
-
-        if (routeInRange) {
-            if (hasReachedDestination(mc.player.position())) {
-                if (enable.get()) enable.set(false);
-                routeLock.set(false);
-                workThisTick = false;
-                clearRoute();
-                return;
-            }
-            float routeYaw = EntityUtils.rotationToYaw(route.direction());
-            if (!baritonePathing) mc.player.setYRot(routeYaw);
-
-            if (climbingStep && mc.player.getY() > route.origin().y) {
-                climbingStep = false;
-            }
-            boolean forwardBlocked = !baritonePathing && enable.get() && mc.player.onGround() && hasForwardObstacle();
-            boolean blockedStep = false;
-            if (!climbingStep && forwardBlocked && currentLandingBlock != null) {
-                int currentPlaneY = currentLandingBlock.getY() + 1;
-                if (currentPlaneY == route.origin().y || currentPlaneY == route.origin().y - 1.0D) {
-                    climbingStep = canStepForward(currentPlaneY);
-                    blockedStep = !climbingStep;
-                }
-            }
-            if (climbingStep) {
-                workThisTick = false;
-                routeSafeTarget = null;
-                clearRoadPath();
-                if (!baritonePathing) movementManagerEvent.context.markForResetRot();
-                return;
-            }
-
-            if (!blockedStep && currentLandingBlock != null) {
-                int groundY = currentLandingBlock.getY();
-                float maxYaw = routeYaw;
-                int maxLen = 0;
-                for (var i = 0; i < AVOID_OBSTACLE_YAW_RANGE; i += 2) {
-                    float newYaw = routeYaw + i;
-                    int len = searchRayLength(newYaw, groundY);
-                    if (len >= OBSTACLE_SEARCH_TICKS) {
-                        maxYaw = newYaw;
-                        maxLen = len;
-                        break;
-                    } else if (maxLen < len) {
-                        maxLen = len;
-                        maxYaw = newYaw;
-                    }
-                    if (i == 0) continue;
-                    newYaw = routeYaw - i;
-                    len = searchRayLength(newYaw, groundY);
-                    if (len >= OBSTACLE_SEARCH_TICKS) {
-                        maxYaw = newYaw;
-                        maxLen = len;
-                        break;
-                    } else if (maxLen < len) {
-                        maxLen = len;
-                        maxYaw = newYaw;
-                    }
-                }
-                if (!baritonePathing) mc.player.setYRot(maxYaw);
-            }
-            if (!baritonePathing) movementManagerEvent.context.markForResetRot();
-            updateRouteRecovery(routeProjection, currentLandingBlock, forwardBlocked, blockedStep);
+            if (!tickRoute(movementManagerEvent.context, currentLandingBlock, baritonePathing)) return;
         } else {
             climbingStep = false;
             clearRoadPath();
         }
 
-        var re = PlayerInputUtils.of(mc.player);
-        if (climbingStep && !mc.player.isFallFlying()) {
-            // do not start fallflying
-        } else if (workThisTick) {
-            if (!mc.player.isFallFlying()) {
-                // take off again; the elytra swapped in for it stays on the chest (the switch transaction is
-                // not kept)
-                if (!mc.player.onGround()) {
-                    ElytraExtra.INSTANCE.checkStartFallFlying(false);
-                } else {
-                    Debug.info("still onGround");
+        if (workThisTick && !mc.player.isFallFlying() && !mc.player.onGround()) {
+            // take off again; the elytra swapped in for it stays on the chest (the switch transaction is not kept)
+            ElytraExtra.INSTANCE.checkStartFallFlying(false);
+        }
+        flushQueueBeforeMove();
+        lastFallFly = mc.player.isFallFlying();
+    }
+
+    /** 判断这一 tick 是否工作，写入 {@link #workThisTick}。返回脚下 groundHeight 范围内最高的方块，没有时为 null。 */
+    private BlockPos updateWorkThisTick() {
+        workThisTick = false;
+        if (!enable.get()) return null;
+        List<BlockPos> groundings = CollisionUtil.getIntersectingBlockPositions(
+                mc.level, mc.player.getBoundingBox().expandTowards(0, -groundHeight.get(), 0), false);
+        if (!groundings.isEmpty()) {
+            workThisTick = true;
+            return groundings.stream()
+                    .max(Comparator.comparingDouble(BlockPos::getY))
+                    .orElseThrow();
+        }
+        // 空中没有真实地面，但离幽灵落地的高度足够近，仍然要继续起跳和滑翔
+        workThisTick = ghostLandingEnable.get()
+                && landingHeight != Integer.MAX_VALUE
+                && mc.player.getY() - landingHeight <= groundHeight.get();
+        return null;
+    }
+
+    private static boolean isBaritoneWorking() {
+        BaritoneHooks baritone = BaritoneHooks.getInstance();
+        return baritone.isBaritoneGoalPathingActive() || baritone.isBaritoneElytraProcessing();
+    }
+
+    private void pushGlideRotation() {
+        if (!workThisTick || !(mc.player.isFallFlying() || lastFallFly)) return;
+        // compat RotationManager utils
+        Float yaw = null;
+        if (axisStrict.get()) {
+            yaw = PlayerStateManager.getPlayerYawSafe(mc.player, axis(mc.player.getYRot()));
+        }
+        RotationManager.INSTANCE.push(RotationManager.ofDirection(new Rotation(getGlidePitch(), yaw)));
+    }
+
+    /** 移动前的扣包处理：usePacketQueue 着地后放行；useGlideQueue 由 postModify 放行；其他情况不应该扣包。 */
+    private void flushQueueBeforeMove() {
+        boolean keepQueue = workThisTick && (usePacketQueue.get() ? !mc.player.onGround() : useGlideQueue());
+        if (!keepQueue) {
+            flushImmediately();
+        }
+    }
+
+    /**
+     * 路线锁定时沿路线前进：到达目的地、上台阶、避障和回到路线。离路线太远时不处理。
+     *
+     * @return false 表示这一 tick 不再继续后面的起飞和扣包处理（已到达目的地，或者正在上台阶）
+     */
+    private boolean tickRoute(LegalMovementManager movement, BlockPos currentLandingBlock, boolean baritonePathing) {
+        Vec3 routeProjection = route.project(mc.player.position());
+        double distanceSquared = mc.player.position().subtract(routeProjection).horizontalDistanceSqr();
+        if (distanceSquared <= 256.0D * 256.0D) {
+            lineCollector.submit(
+                    List.of(
+                            routeProjection,
+                            routeProjection.add(route.direction().scale(256.0D))),
+                    0xFF00FF00);
+        }
+        if (distanceSquared >= 100.0D) {
+            climbingStep = false;
+            clearRoadPath();
+            return true;
+        }
+
+        if (hasReachedDestination(mc.player.position())) {
+            if (enable.get()) enable.set(false);
+            routeLock.set(false);
+            workThisTick = false;
+            clearRoute();
+            return false;
+        }
+        float routeYaw = EntityUtils.rotationToYaw(route.direction());
+        if (!baritonePathing) mc.player.setYRot(routeYaw);
+
+        if (climbingStep && mc.player.getY() > route.origin().y) {
+            climbingStep = false;
+        }
+        boolean forwardBlocked = !baritonePathing && enable.get() && mc.player.onGround() && hasForwardObstacle();
+        boolean blockedStep = false;
+        if (!climbingStep && forwardBlocked && currentLandingBlock != null) {
+            int currentPlaneY = currentLandingBlock.getY() + 1;
+            if (currentPlaneY == route.origin().y || currentPlaneY == route.origin().y - 1.0D) {
+                climbingStep = canStepForward(currentPlaneY);
+                blockedStep = !climbingStep;
+            }
+        }
+        if (climbingStep) {
+            workThisTick = false;
+            routeSafeTarget = null;
+            clearRoadPath();
+            if (!baritonePathing) movement.markForResetRot();
+            return false;
+        }
+
+        if (!baritonePathing) {
+            if (!blockedStep && currentLandingBlock != null) {
+                mc.player.setYRot(findClearestYaw(routeYaw, currentLandingBlock.getY()));
+            }
+            movement.markForResetRot();
+        }
+        updateRouteRecovery(routeProjection, currentLandingBlock, forwardBlocked, blockedStep);
+        return true;
+    }
+
+    /** 从路线方向开始向两侧搜索，返回第一个没有障碍的方向；都有障碍时返回障碍最远的方向。 */
+    private float findClearestYaw(float routeYaw, int groundY) {
+        float bestYaw = routeYaw;
+        int bestLength = 0;
+        for (int offset = 0; offset < AVOID_OBSTACLE_YAW_RANGE; offset += 2) {
+            for (float yaw :
+                    offset == 0 ? new float[] {routeYaw} : new float[] {routeYaw + offset, routeYaw - offset}) {
+                int length = searchRayLength(yaw, groundY);
+                if (length >= OBSTACLE_SEARCH_TICKS) return yaw;
+                if (length > bestLength) {
+                    bestLength = length;
+                    bestYaw = yaw;
                 }
             }
         }
-        if (workThisTick && usePacketQueue.get()) {
-            if (mc.player.onGround()) {
-                flushImmediately();
-            }
-            if (re.jump()) {
-                startQueue();
-            }
-        } else {
-            flushImmediately();
-        }
-        lastFallFly = mc.player.isFallFlying();
+        return bestYaw;
+    }
+
+    private float getGlidePitch() {
+        return (float) (shouldClimb() ? climbPitch.get() : pitch.get());
+    }
+
+    /**
+     * 幽灵落地在空中是否要使用爬坡角度。默认的 pitch 太陡，一次起跳升不到 1 格，落地高度就无法升高。
+     *
+     * <ul>
+     *   <li>路线锁定时：低于锁定高度。
+     *   <li>允许升高时：低于爬坡高度，或者按住空格且低于世界限高。
+     * </ul>
+     */
+    private boolean shouldClimb() {
+        if (!ghostLandingEnable.get() || mc.player.onGround()) return false;
+        double currentY = mc.player.getY();
+        if (routeLock.get() && route != null && blockYOf(currentY) < blockYOf(route.origin().y)) return true;
+        if (!ghostLandingAllowRise.get()) return false;
+        OptionalPrimitive<Double> height = climbHeight.get();
+        return (height.isPresent() && currentY < height.getValue())
+                || (spaceClimb.get() && mc.options.keyJump.isDown() && currentY < mc.level.getMaxY() + 1);
     }
 
     private boolean hasForwardObstacle() {
@@ -625,139 +712,70 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
         return diff <= 10 ? nearest : yaw;
     }
 
-    private void onGlideResetDelay(Event<PacketStorage.Recv> event) {
-        if (PacketManager.isAsyncOrNotTransactionS2CPacket(event.context.packetType())) return;
-        if (event.context instanceof PacketStorageRecvImpl impl
-                && impl.packet() instanceof ClientboundPingPacket pingPacket) {
-            lastTransactionRecv = pingPacket.getId();
-        }
-
-        boolean notWorking = !shouldDelayGlideReset();
-        if (delayingGlideReset) {
-            event.cancel();
-            boolean continueDelay = Tasks.getTick() - glideResetStartTick
-                    < glideResetMaxDelayTicks.get().getValue();
-            if (notWorking
-                    || !continueDelay
-                    || PacketManager.isDisconnectOrRespawn(event.context.packetType())
-                    || (event.context instanceof PacketStorageRecvImpl impl
-                            && impl.packet() instanceof ClientboundEntityEventPacket status
-                            && status.getEntity(mc.level) == mc.player
-                            && status.getEventId() == EntityEvent.PROTECTED_FROM_DEATH)) {
-                delayingGlideReset = false;
-                delayingLastTransaction = null;
-                PacketManager.scheduleImmediateFlush();
-            }
-            return;
-        }
-        // only a true -> false transition is a glide reset; ElytraExtra handles it if it is already delaying
-        if (notWorking || !mc.player.isFallFlying() || ElytraExtra.INSTANCE.currentDelayingArmorGlide) return;
-
-        // give enough time to peek the transaction packet before metadata update comes, and 10ms isn't a big deal
-        if (event.context.timestampMS() > System.currentTimeMillis() - 10) {
-            event.cancel();
-        }
-        // only capture fresh packets, so a packet released by this module is not captured again
-        if (event.context.getStatus() == PacketQueueStatus.FLUSH
-                && event.context instanceof PacketStorageRecvImpl impl
-                && Boolean.FALSE.equals(readGlideFlag(impl.packet(), mc.player.getId()))) {
-            delayingGlideReset = true;
-            glideResetStartTick = Tasks.getTick();
-            Integer lastTransaction = lastTransactionRecv;
-            if (lastTransaction != null) {
-                PacketManager.addToQueueIn(new PacketStorageRecvImpl(
-                        new ClientboundPingPacket(lastTransaction),
-                        event.context.timestampMS(),
-                        impl.connection(),
-                        impl.callback()));
-                delayingLastTransaction = lastTransaction;
-            }
-            event.cancel();
-        }
-    }
-
-    private void onTransactionPing(Event<ClientboundPingPacket> event) {
-        if (checkNull() || event.isCancelled()) return;
-        Integer delayingTransaction = delayingLastTransaction;
-        if (delayingTransaction != null && event.context.getId() == delayingTransaction) {
-            delayingLastTransaction = null;
-            event.cancel();
-        }
-    }
-
-    private void onTransactionPong(Event<ServerboundPongPacket> event) {
-        if (checkNull() || event.isCancelled()) return;
-        Integer lastTransaction = lastTransactionRecv;
-        if (lastTransaction != null && lastTransaction == event.context.getId()) {
-            lastTransactionRecv = null;
-        }
-    }
-
-    private static Boolean readGlideFlag(Packet<?> packet, int playerId) {
-        Boolean flag = null;
-        if (packet instanceof ClientboundSetEntityDataPacket update && update.id() == playerId) {
-            for (var entry : update.packedItems()) {
-                if (entry.id() == VDataFlag.ID_FLAGS && entry.value() instanceof Byte flags) {
-                    flag = (flags & (1 << VDataFlag.FALL_FLYING_FLAG_INDEX)) != 0;
-                }
-            }
-        } else if (packet instanceof ClientboundBundlePacket bundle) {
-            for (var child : bundle.subPackets()) {
-                Boolean childFlag = readGlideFlag(child, playerId);
-                if (childFlag != null) flag = childFlag;
-            }
-        }
-        return flag;
-    }
-
-    private boolean shouldDelayGlideReset() {
+    /** 给 {@link LandingDelayResetHandler} 读取：延迟落地重飞是否生效，并且 {@link #isOnGroundOrPredicted}。 */
+    public boolean shouldDelayGlideReset() {
         return !checkNull()
                 && enable.get()
                 && workThisTick
                 && glideResetMaxDelayTicks.get().isPresent()
-                && nextWillOnGround;
+                && isOnGroundOrPredicted();
+    }
+
+    // 任意线程可读：当前 tick 已经 postModify 就用真实的 onGround，已经进入新的 tick 但还没 postModify 就用上一 tick 对它的预测
+    private boolean isOnGroundOrPredicted() {
+        if (Tasks.getTick() != onGroundUpdateTick) return nextWillOnGround;
+        var player = mc.player;
+        return player != null && player.onGround();
     }
 
     @Override
     public void postModify(Event<LegalMovementManager> movementManagerEvent) {
-        var player = mc.player;
         if (!enable.get() || checkNull()) {
             nextWillOnGround = false;
             pendingPlace = null;
-            landingHeights.clear();
+            landingHeight = Integer.MAX_VALUE;
+            landingHistory.clear();
             return;
         }
 
+        updateQueueAfterMove(movementManagerEvent.context);
+
+        var player = mc.player;
+        updateLandingHeight(player);
+        // next tick's gliding movement, shared by the glide reset delay and ghost landing predictions
+        Vec3 nextMove = predictGlidingMove(player);
+        updateGhostLanding(player, nextMove);
+        updateGroundPrediction(player, nextMove);
+    }
+
+    private void updateQueueAfterMove(LegalMovementManager movement) {
         // 这一 tick 的移动没有推进：放行扣下的包并停止扣包，本 tick 之前请求的 startQueue 也随之作废。扣包要到落地才放行，移动
         // 被暂停时可能永远到不了地面；而暂停移动的操作往往在等服务端的回应，扣着包只会一直等到超时
-        if (isMovementPaused(movementManagerEvent.context)) {
+        if (isMovementPaused(movement)) {
             flushImmediately();
         }
-
-        if (player.onGround()) {
-            if (landingHeights.size() == LANDING_HISTORY_SIZE) {
-                landingHeights.removeFirst();
-            }
-            landingHeights.addLast(player.getY());
+        if (useGlideQueue()) {
+            updateGlideQueue(movement);
         }
+    }
 
-        // next tick's gliding movement, shared by the glide reset delay and ghost landing predictions
-        Vec3 nextMove = null;
-        if (player.isFallFlying()) {
-            var state = PlayerStateManager.INSTANCE;
-            nextMove = EntityUtils.calculateGlidingVelocity(state.lastPitch, state.lastYaw);
-        }
-        updateGhostLanding(player, nextMove);
+    // 没有在滑翔时返回 null
+    private static Vec3 predictGlidingMove(LocalPlayer player) {
+        if (!player.isFallFlying()) return null;
+        var state = PlayerStateManager.INSTANCE;
+        return EntityUtils.calculateGlidingVelocity(state.lastPitch, state.lastYaw);
+    }
 
-        if (workThisTick && nextMove != null && glideResetMaxDelayTicks.get().isPresent()) {
-            nextWillOnGround = new EntityMovementStatus<>(player).absMove(nextMove).onGround;
-        } else {
-            nextWillOnGround = false;
-        }
+    // 预测下一 tick 是否着地，见 isOnGroundOrPredicted
+    private void updateGroundPrediction(LocalPlayer player, Vec3 nextMove) {
         // the ghost block placed next tick makes us land on it
-        if (pendingPlace != null) {
-            nextWillOnGround = true;
-        }
+        boolean willOnGround = pendingPlace != null
+                || (workThisTick
+                        && nextMove != null
+                        && glideResetMaxDelayTicks.get().isPresent()
+                        && new EntityMovementStatus<>(player).absMove(nextMove).onGround);
+        onGroundUpdateTick = Tasks.getTick();
+        nextWillOnGround = willOnGround;
     }
 
     // postModify 时判断这一 tick 的移动是否被暂停：位置和 tick 开始时相同，即移动被取消（FloatingUtils 等取消了 travel），
@@ -767,35 +785,64 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
         return start != null && start.pos != null && mc.player.position().distanceToSqr(start.pos) < 1.0E-10D;
     }
 
-    // 本 tick 的移动已经完成：判定改用真实的 onGround
-    @Override
-    public void applyAfterTravelTick(Event<LegalMovementManager> movementManagerEvent, Event<Vec3> moveEvent) {
-        if (!enable.get() || checkNull()) return;
-        nextWillOnGround = mc.player.onGround();
-    }
-
     private void updateGhostLanding(LocalPlayer player, Vec3 nextMove) {
         pendingPlace = null;
-        if (!ghostLanding.get() || player.onGround() || nextMove == null) return;
-        Double landingHeight =
-                routeLock.get() && route != null ? (Double) route.origin().y : mostFrequentLandingHeight();
-        if (landingHeight == null) return;
+        if (!ghostLandingEnable.get() || player.onGround() || nextMove == null) return;
 
-        double velocityY = nextMove.y;
         double currentY = player.getY();
         // vanilla resolves the y axis first, so next tick's landing happens at the current x/z column
-        if (currentY > landingHeight && currentY + velocityY <= landingHeight) {
-            pendingPlace = player.blockPosition().atY(Mth.ceil(landingHeight) - 1);
+        // 落地高度会跟着玩家下降，玩家可能正好在落地面上，所以要包含相等的情况
+        // 下一 tick 向下移动的范围内已有碰撞时，会落在真实方块上，不需要补偿方块
+        if (currentY >= landingHeight - LANDING_EPSILON
+                && currentY + nextMove.y <= landingHeight
+                && !CollisionUtil.isBoxCollided(
+                        mc.level, player, player.getBoundingBox().expandTowards(0, nextMove.y, 0))) {
+            pendingPlace = player.blockPosition().atY(landingHeight - 1);
         }
     }
 
-    private Double mostFrequentLandingHeight() {
-        Map<Double, Integer> counts = new HashMap<>();
-        Double best = null;
+    private static final double LANDING_EPSILON = 1.0E-5D;
+
+    /**
+     * 更新当前落地高度，不会高于玩家的 blockY。
+     *
+     * <ul>
+     *   <li>路线锁定或允许升高时：等于玩家的 blockY，最高到锁定高度（路线锁定时）或世界顶层。
+     *   <li>否则取最近 {@link #LANDING_HISTORY_TICKS} 刻的众数，所以经过小坑时高度不变，经过大坑时会降下去。每刻记录附近的地面高度；
+     *       附近没有地面时只降不升，记录当前的落地高度。玩家比它高出 groundHeight 格以上时，说明已经离开原来的高度，重新记录。
+     * </ul>
+     */
+    private void updateLandingHeight(LocalPlayer player) {
+        // 补偿方块在落地高度下面一格，最高只能放在世界顶层
+        int blockY = Math.min(blockYOf(player.getY()), mc.level.getMaxY() + 1);
+        if (routeLock.get() && route != null) {
+            landingHistory.clear();
+            landingHeight = Math.min(blockY, blockYOf(route.origin().y));
+            return;
+        }
+        if (ghostLandingAllowRise.get()) {
+            landingHistory.clear();
+            landingHeight = blockY;
+            return;
+        }
+        if (blockY > landingHeight + groundHeight.get()) {
+            landingHistory.clear();
+            landingHeight = Integer.MAX_VALUE;
+        }
+        if (landingHistory.size() == LANDING_HISTORY_TICKS) {
+            landingHistory.removeFirst();
+        }
+        landingHistory.addLast(Math.min(blockY, findNearbyGroundHeight(player).orElse(landingHeight)));
+        landingHeight = Math.min(blockY, mostFrequentLandingHeight());
+    }
+
+    // 次数相同时取较新的
+    private int mostFrequentLandingHeight() {
+        Map<Integer, Integer> counts = new HashMap<>();
+        int best = Integer.MAX_VALUE;
         int bestCount = 0;
-        // iterate from newest so ties prefer the most recent landing height
-        for (Iterator<Double> it = landingHeights.descendingIterator(); it.hasNext(); ) {
-            Double height = it.next();
+        for (Iterator<Integer> it = landingHistory.descendingIterator(); it.hasNext(); ) {
+            int height = it.next();
             int count = counts.merge(height, 1, Integer::sum);
             if (count > bestCount) {
                 best = height;
@@ -805,12 +852,58 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
         return best;
     }
 
+    // 脚下 groundHeight 范围内最高的碰撞箱顶面
+    private OptionalInt findNearbyGroundHeight(LocalPlayer player) {
+        return CollisionUtil.getIntersectingBlockPositions(
+                        mc.level, player.getBoundingBox().expandTowards(0, -groundHeight.get(), 0), false)
+                .stream()
+                .mapToInt(pos -> blockYOf(pos.getY()
+                        + mc.level
+                                .getBlockState(pos)
+                                .getCollisionShape(mc.level, pos)
+                                .max(Direction.Axis.Y)))
+                .max();
+    }
+
+    private static int blockYOf(double y) {
+        return Mth.floor(y + LANDING_EPSILON);
+    }
+
     private void onPreInputEvents() {
         BlockPos pos = pendingPlace;
         if (pos == null) return;
         pendingPlace = null;
-        if (checkNull() || !enable.get() || !ghostLanding.get()) return;
-        // FakeBlockManager.INSTANCE.placeCompensateBlock(pos);
+        if (!checkInteract() || !enable.get() || !ghostLandingEnable.get()) return;
+        // 没有碰撞但不可替换的方块（例如火把）占着位置时，也放不了
+        if (!mc.level.getBlockState(pos).canBeReplaced()) return;
+        var result = InteractionTasks.getPlaceSupportingResult(pos, Interact.INSTANCE.blockPlaceOption.get());
+        if (!InteractUtils.canInteractAndPlace(mc.player, result)) return;
+        if (!InteractUtils.canCubePlace(mc.player, pos)) return;
+        boolean offhand = ghostLandingOffHand.get();
+        var entry = InventoryUtils.findPlayerItem(
+                ElytraJump::isGhostLandingBlock, ghostLandingHandMode.get().getSearchSize(offhand), false, false);
+        if (entry == null) return;
+        LegalInteractMode interactMode = Interact.INSTANCE.blockMode.get();
+        FakeBlockMode fakeMode = ghostLandingMode.get();
+        // INV_SWAP 固定使用 INV_CLICK 切换
+        GhostHandMode swapMode =
+                fakeMode == FakeBlockMode.INV_SWAP ? GhostHandMode.INV_CLICK : ghostLandingHandMode.get();
+        // 切换失败时交互会使用手上原来的物品，所以要提前检查能否切换和转头
+        if (!InteractionTasks.canHandleInteract(interactMode, result.val())
+                || !InvExtra.INSTANCE.canSwapItemToHand(entry.index(), offhand, swapMode)) return;
+        InteractionHand hand = offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        FakeBlockManager.INSTANCE
+                .createCompensateStatePlacement(hand, entry, swapMode, fakeMode)
+                .useOn(interactMode, hand, result.val(), false);
+    }
+
+    // 不会真实放置，所以会下落的方块也可以；排除潜影盒和会影响移动的方块（粘液块、冰等）
+    private static boolean isGhostLandingBlock(ItemStack stack) {
+        if (!(stack.getItem() instanceof BlockItem blockItem)) return false;
+        Block block = blockItem.getBlock();
+        return !(block instanceof ShulkerBoxBlock)
+                && !(block instanceof SlimeBlock)
+                && block.defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
     boolean lastFallFly = false;
@@ -819,15 +912,24 @@ public class ElytraJump extends BaseModule implements LegalMovementManager.Movem
     public void applyAfterInputTick(Event<LegalMovementManager> movementManagerEvent) {
         var re = PlayerInputUtils.of(mc.player);
         if (climbingStep && !mc.player.isFallFlying()) {
-            re.jump(true).sprint(true).forward(true).sneak(false).applyInput(mc.player);
-            mc.player.setSprinting(true);
+            // do not sprint when climbing, may trigger simulation
+            re.jump(true).forward(true).sneak(false).applyInput(mc.player);
         } else if (workThisTick) {
             if (mc.player.onGround()) {
                 re.jump(true).sprint(true).forward(true).sneak(sneak.get()).applyInput(mc.player);
                 mc.player.setSprinting(true);
+                if (usePacketQueue.get()) {
+                    startQueue();
+                }
             } else {
-                re.sprint(true).jump(false).forward(true).sneak(sneak.get()).applyInput(mc.player);
+                re.sprint(!conditionalSprint.get())
+                        .jump(false)
+                        .forward(!conditionalSprint.get())
+                        .sneak(sneak.get())
+                        .applyInput(mc.player);
             }
         }
+        // leaving ground tick
+
     }
 }

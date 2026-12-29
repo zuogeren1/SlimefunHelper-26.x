@@ -1629,34 +1629,6 @@ public class MovTasks {
         return false;
     }
 
-    // copied from wurst
-    // seems not work
-    // shit
-    public void onSpeedUp(LocalPlayer player) {
-        // return if sneaking or not walking
-        if (player.isShiftKeyDown() || player.zza == 0 && player.xxa == 0) return;
-
-        // activate sprint if walking forward
-        if (player.zza > 0 && !player.horizontalCollision) player.setSprinting(true);
-
-        // activate mini jump if on ground
-        if (!player.onGround()) return;
-
-        Vec3 v = player.getDeltaMovement();
-        player.setDeltaMovement(v.x * 1.8, v.y + 0.1, v.z * 1.8);
-
-        v = player.getDeltaMovement();
-        double currentSpeed = Math.sqrt(Math.pow(v.x, 2) + Math.pow(v.z, 2));
-
-        // limit speed to highest value that works on NoCheat+ version
-        // 3.13.0-BETA-sMD5NET-b878
-        // UPDATE: Patched in NoCheat+ version 3.13.2-SNAPSHOT-sMD5NET-b888
-        double maxSpeed = 0.66F;
-
-        if (currentSpeed > maxSpeed)
-            player.setDeltaMovement(v.x / currentSpeed * maxSpeed, v.y, v.z / currentSpeed * maxSpeed);
-    }
-
     private static boolean noBlocksAround(Entity entity) {
         // Paper start - stop using streams, this is already a known fixed problem in Entity#move
         AABB box = entity.getBoundingBox().inflate(0.0625D).expandTowards(0.0D, -0.55D, 0.0D);

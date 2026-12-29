@@ -22,7 +22,7 @@ import net.minecraft.world.entity.EquipmentSlot;
  * cannot glide on; on a reset the pre handler queued, it then keeps or sends the queue.
  */
 public class ElytraGlideBlinkPostHandler implements ElytraHandler {
-    public static final int PRIORITY = 500;
+    public static final int PRIORITY = Integer.MAX_VALUE;
     private static final Minecraft mc = Minecraft.getInstance();
 
     private final ElytraExtra extra;
@@ -123,10 +123,11 @@ public class ElytraGlideBlinkPostHandler implements ElytraHandler {
 
     /**
      * Ends the blink queue after {@code maxBlinkTicks}: sends the queue, then swaps an elytra in and waits for the
-     * server to resync the state; sends the queue when the player cannot glide on or stopped gliding.
+     * server to resync the state; sends the queue when the player cannot glide on or stopped gliding. Nothing is held
+     * after that, so the packets of this movement tick are sent right behind the queue and the swap.
      */
     @Override
-    public void onPostMove(Event<LegalMovementManager> event, boolean startFallFlyingThisTick) {
+    public void onBeforePacket(Event<LegalMovementManager> event, boolean startFallFlyingThisTick) {
         if (extra.elytraBlinkEnable.get() && mc.player.isFallFlying()) {
             if (extra.canContinueArmorGliding()) {
                 int queueStartTick = extra.getElytraGlideBlinkQueueStartTick();

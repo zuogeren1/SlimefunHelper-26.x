@@ -21,6 +21,7 @@ import me.matl114.hacks.modules.interact.SequencedActionManager;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.PacketMine;
 import me.matl114.hacks.modules.mine.QueueMine;
+import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.task.DisablerManager;
 import me.matl114.hacks.utils.*;
 import me.matl114.hacks.utils.config.AnimationOption;
@@ -32,6 +33,7 @@ import me.matl114.hacks.utils.enums.MultiTaskMode;
 import me.matl114.hacks.utils.interact.InteractRequest;
 import me.matl114.hacks.utils.interact.InteractRequestImpl;
 import me.matl114.hacks.utils.interact.InteractionQueue;
+import me.matl114.hacks.utils.player.InteractResult;
 import me.matl114.hacks.utils.render.RenderCollectors;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
 import me.matl114.managers.Configs;
@@ -465,6 +467,8 @@ public class CrystalAura extends BaseModule {
         boolean attack = false;
 
         List<Map.Entry<EndCrystal, Map<Player, Double>>> candidates = new ArrayList<>();
+        // raw damage of all existing crystals, attacked ones will be removed
+        Map<EndCrystal, Double> existingDamages = new HashMap<>();
         for (EndCrystal crystal : findAttackableCrystals()) {
             if (CombatManager.INSTANCE.isPendingCrystalRemoval(crystal)) {
                 continue;
@@ -476,11 +480,9 @@ public class CrystalAura extends BaseModule {
             Map<Player, Double> attackDamageMap =
                     considerInvulnerability.get() ? calculateInvulnerabilityDamageMap(damageMap) : damageMap;
             if (isSuitableExplodePos(damageMap)) {
-                if ((skipTick || isSuitableAttackExplodePos(attackDamageMap))) {
+                existingDamages.put(crystal, getBestEnemyDamage(damageMap));
+                if (skipTick || isSuitableAttackExplodePos(attackDamageMap)) {
                     candidates.add(Map.entry(crystal, attackDamageMap));
-                } else {
-                    // use raw damage
-                    maxExistingDamageValue = Math.max(maxExistingDamageValue, getBestEnemyDamage(damageMap));
                 }
             }
         }
@@ -489,14 +491,51 @@ public class CrystalAura extends BaseModule {
             for (var crystalEntry : candidates) {
                 EndCrystal crystal = crystalEntry.getKey();
                 debugRender.submit(crystal.getBoundingBox(), ColorUtils.withAlphaInt(Color.MAGENTA, 255));
+                InteractResult result = CombatManager.INSTANCE.attackCrystal(crystal);
+                if (result != InteractResult.ROTATION_CONFLICT) {
+                    // only rotation conflict can be retried soon, unreachable crystals should not prevent placing
+                    existingDamages.remove(crystal);
+                }
+                if (!result.isSuccess()) {
+                    // failed, do not consume the attack delay
+                    continue;
+                }
                 tickAttackExecutor.mark();
-                if (!CombatManager.INSTANCE.attackCrystal(crystal)) {
+                if (result.isDelayedFinish()) {
                     break;
                 }
                 attack = true;
             }
         }
+        // crystals not attacked in this tick still exist, count them to avoid wasting crystals
+        for (double damage : existingDamages.values()) {
+            maxExistingDamageValue = Math.max(maxExistingDamageValue, damage);
+        }
+        // crystals placed but not spawned yet will be attackable soon, count them as existing
+        for (var pending : CombatManager.INSTANCE.pendingCrystalSummons) {
+            BlockPos basePos = pending.val();
+            if (!isBasePlacedCrystalInAttackRange(basePos)) {
+                continue;
+            }
+            Map<Player, Double> damageMap = calculateCrystalDamage(getCrystalExplosionPos(basePos));
+            if (isSuitableExplodePos(damageMap)) {
+                maxExistingDamageValue = Math.max(maxExistingDamageValue, getBestEnemyDamage(damageMap));
+            }
+        }
         return attack;
+    }
+
+    // return true only when all crystals are attacked immediately
+    private boolean attackCrystals(Collection<EndCrystal> crystals) {
+        boolean allAttacked = true;
+        for (var crystal : crystals) {
+            InteractResult result = CombatManager.INSTANCE.attackCrystal(crystal);
+            if (result.isDelayedFinish()) {
+                return false;
+            }
+            allAttacked &= result.isFinished();
+        }
+        return allAttacked;
     }
 
     public void refreshTargets() {
@@ -529,14 +568,17 @@ public class CrystalAura extends BaseModule {
     }
 
     public boolean tickPlace() {
-        if (currentTarget.isEmpty()) {
+        if (currentTarget.isEmpty() || !PlayerStateManager.INSTANCE.canSendInteractPacket()) {
             return false;
         }
         CrystalPlan bestPlan = null;
         double bestEnemyDamage = considerInvulnerability.get() && considerExistingDamage.get()
                 ? Math.max(maxExistingDamageValue, Double.NEGATIVE_INFINITY)
                 : Double.NEGATIVE_INFINITY;
-        double bestSelfDamage = Double.POSITIVE_INFINITY;
+        // a new crystal must be strictly better than the existing one, equal damage is a waste
+        // set damage to NEGATIVE to avoid calculation same bestEnemyDamage as existing one
+        double bestSelfDamage =
+                bestEnemyDamage == Double.NEGATIVE_INFINITY ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
         Map<Player, Double> bestDamageMap = Map.of();
         Set<EndCrystal> currentPreRemovals = Set.of();
         BlockPos bestLiquidPos = null;
@@ -552,7 +594,6 @@ public class CrystalAura extends BaseModule {
                 canAutoBase = false;
             }
         }
-        List<EndCrystal> currentInAttackRange = findAttackableCrystals();
         BlockPos currentPlayerPos = mc.player.blockPosition();
         double collisionDamage = -1.0D;
         List<BlockPos> searchBlockPos = interactRangeBlocks.stream()
@@ -694,19 +735,15 @@ public class CrystalAura extends BaseModule {
         if (!isSuitableAttackExplodePos(bestDamageMap)) {
             if (collisionDamage > bestEnemyDamage) {
                 if (!currentPreRemovals.isEmpty()) {
-                    for (var re : currentPreRemovals) {
-                        if (!CombatManager.INSTANCE.attackCrystal(re)) {
-                            return liquidPlaced;
-                        }
-                    }
+                    attackCrystals(currentPreRemovals);
                     return liquidPlaced;
                 }
-                if (!currentInAttackRange.isEmpty()) {
-                    for (var re : currentInAttackRange) {
-                        if (!CombatManager.INSTANCE.attackCrystal(re)) {
-                            return liquidPlaced;
-                        }
-                    }
+                // never explode crystals which hurt ourselves too much
+                List<EndCrystal> safeCrystals = findAttackableCrystals().stream()
+                        .filter(crystal -> isSuitableExplodePos(calculateCrystalDamage(crystal.position())))
+                        .toList();
+                if (!safeCrystals.isEmpty()) {
+                    attackCrystals(safeCrystals);
                     return liquidPlaced;
                 }
                 nextHitSkipDamageTest = true;
@@ -722,12 +759,9 @@ public class CrystalAura extends BaseModule {
         }
 
         debugRender.submit(new AABB(bestPlan.option().basePos()), ColorUtils.withAlphaInt(Color.MAGENTA, 255));
-        if (!currentPreRemovals.isEmpty()) {
-            for (var re : currentPreRemovals) {
-                if (!CombatManager.INSTANCE.attackCrystal(re)) {
-                    return liquidPlaced;
-                }
-            }
+        // the place position is still blocked if any crystal is not attacked
+        if (!attackCrystals(currentPreRemovals)) {
+            return liquidPlaced;
         }
         if (bestPlan.option().needBase()) {
             placeBase(bestPlan);
@@ -1006,12 +1040,12 @@ public class CrystalAura extends BaseModule {
             }
             Double damage = entry.getValue();
             if (damage == null) continue;
+            // only the damage exceeding the last hit is dealt during invulnerability
+            // not positive when the new damage does not exceed the last one
             double adjustedDamage = Math.min(
-                    Math.min(
-                            (damage.floatValue() - DamageUtils.getRawDamageByDifficulty(mc.level, tracker.lastDamage))
-                                    * invulnerabilityDamageMultiplier.get(),
-                            damage),
-                    0);
+                    (damage.floatValue() - DamageUtils.getRawDamageByDifficulty(mc.level, tracker.lastDamage))
+                            * invulnerabilityDamageMultiplier.get(),
+                    damage);
             entry.setValue(adjustedDamage);
         }
         return adjustedDamageMap;
@@ -1021,8 +1055,7 @@ public class CrystalAura extends BaseModule {
         Vec3 place = Vec3.atBottomCenterOf(basePos.above());
         AABB estimatedEndCrystalBox =
                 new AABB(place.x - 1, place.y, place.z - 1, place.x + 1, place.y + 2, place.z + 1);
-        return estimatedEndCrystalBox.distanceToSqr(mc.player.getEyePosition())
-                <= MathUtils.s2(CombatExtra.INSTANCE.getAttackRange());
+        return TargetSelector.INSTANCE.isWithinAttackRange(mc.player.position(), estimatedEndCrystalBox);
     }
 
     private boolean isCrystalBase(BlockState state) {

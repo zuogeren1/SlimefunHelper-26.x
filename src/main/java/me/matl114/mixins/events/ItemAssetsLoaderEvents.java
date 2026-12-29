@@ -1,11 +1,15 @@
 package me.matl114.mixins.events;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Function;
 import me.matl114.events.RenderListener;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -16,18 +20,26 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Environment(EnvType.CLIENT)
 @Mixin(ClientItemInfoLoader.class)
 public abstract class ItemAssetsLoaderEvents {
-    @Inject(method = "scheduleLoad", at = @At("RETURN"), cancellable = true)
-    private static void onItemAssetLoad(
-            ResourceManager resourceManager,
-            Executor executor,
-            CallbackInfoReturnable<CompletableFuture<ClientItemInfoLoader.LoadedClientInfos>> cir) {
-        CompletableFuture<ClientItemInfoLoader.LoadedClientInfos> future = cir.getReturnValue();
+    // Wrap the future where it is created instead of injecting at RETURN: other mods may cancel at the RETURN of scheduleLoad,
+    // which skips every later injector there, but they still receive the future that already contains our assets.
+    @WrapOperation(
+            method = "scheduleLoad",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Ljava/util/concurrent/CompletableFuture;thenCompose(Ljava/util/function/Function;)Ljava/util/concurrent/CompletableFuture;"))
+    private static CompletableFuture<ClientItemInfoLoader.LoadedClientInfos> onItemAssetLoad(
+            CompletableFuture<?> instance,
+            Function<?, ?> function,
+            Operation<CompletableFuture<ClientItemInfoLoader.LoadedClientInfos>> original,
+            @Local(argsOnly = true) ResourceManager resourceManager,
+            @Local(argsOnly = true) Executor executor) {
+        CompletableFuture<ClientItemInfoLoader.LoadedClientInfos> future = original.call(instance, function);
         CompletableFuture<Map<Identifier, ClientItem>> customLoadingAssets = CompletableFuture.supplyAsync(
                 () -> {
                     Collection<Identifier> ids = RenderListener.getReloadingResources(resourceManager);
@@ -43,14 +55,15 @@ public abstract class ItemAssetsLoaderEvents {
                     return autoAssets;
                 },
                 executor);
-        cir.setReturnValue(CompletableFuture.allOf(future, customLoadingAssets).thenApplyAsync((async) -> {
-            ClientItemInfoLoader.LoadedClientInfos result = future.join();
-            Map<Identifier, ClientItem> autoAssets = customLoadingAssets.join();
-            for (var entry : autoAssets.entrySet()) {
-                // do not override models that already exists
-                result.contents().putIfAbsent(entry.getKey(), entry.getValue());
-            }
-            return result;
-        }));
+        return future.thenCombineAsync(
+                customLoadingAssets,
+                (result, autoAssets) -> {
+                    // other mods may have replaced the result with an immutable map
+                    Map<Identifier, ClientItem> contents = new HashMap<>(result.contents());
+                    // do not override models that already exists
+                    autoAssets.forEach(contents::putIfAbsent);
+                    return new ClientItemInfoLoader.LoadedClientInfos(contents);
+                },
+                executor);
     }
 }

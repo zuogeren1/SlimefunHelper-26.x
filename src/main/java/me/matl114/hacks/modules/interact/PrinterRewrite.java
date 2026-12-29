@@ -250,7 +250,7 @@ public class PrinterRewrite extends BaseModule {
     }
 
     public void onPreInputEvent() {
-        if (++countDown >= delay.get()) {
+        if (++countDown >= delay.get() && PlayerStateManager.INSTANCE.canSendInteractPacket()) {
             countDown = 0;
         } else {
             return;
@@ -268,6 +268,9 @@ public class PrinterRewrite extends BaseModule {
                     : 1;
             int placeCount = 0;
             for (var offset : blocksSeq) {
+                if (!PlayerStateManager.INSTANCE.canSendInteractPacket()) {
+                    break;
+                }
                 BlockPos checkPos = posCenter.offset(offset);
                 if (LitematicaHooks.getInstance().isPositionWithinRange(checkPos)) {
                     BlockState state = litematicaWorld.getBlockState(checkPos);

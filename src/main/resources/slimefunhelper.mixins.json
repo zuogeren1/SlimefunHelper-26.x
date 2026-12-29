@@ -113,6 +113,7 @@
 		"hack.InGameHudMixin",
 		"hack.InGameOverlayRendererMixin",
 		"hack.ItemInHandRendererMixin",
+		"hack.ItemStackMixin",
 		"hack.LightMapTextureMixin",
 		"hack.LivingEntityMixin",
 		"hack.PlayerEntityMixin",

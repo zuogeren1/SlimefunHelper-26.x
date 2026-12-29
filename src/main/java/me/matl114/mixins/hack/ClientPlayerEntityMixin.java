@@ -4,6 +4,7 @@ import me.matl114.accessors.events.ClientPlayerEntityAccess;
 import me.matl114.hacks.modules.move.Flight;
 import me.matl114.accessors.hacks.PlayerNoFallStatusAccess;
 import me.matl114.hacks.utils.ClientUtils;
+import me.matl114.hacks.utils.entity.CameraEntity;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -19,6 +20,7 @@ import me.matl114.hacks.modules.move.MoveTimer;
 import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.move.Sprint;
 import me.matl114.hacks.modules.render.NoRender;
+import me.matl114.hacks.modules.task.DisablerManager;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -108,9 +110,6 @@ public abstract class ClientPlayerEntityMixin extends AbstractClientPlayer
     public abstract boolean isUsingItem();
 
     @Shadow
-    private boolean startedUsingItem;
-
-    @Shadow
     public abstract void resetPos();
 
     @Shadow
@@ -156,73 +155,14 @@ public abstract class ClientPlayerEntityMixin extends AbstractClientPlayer
         return super.getAttributeValue(attribute);
     }
 
-    @ModifyExpressionValue(
-            method = "modifyInput",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
-    private boolean noSlowUsingItem(boolean original) {
-        if (MovTasks.getNoSlowDown().workNoSlowItemThisTick) {
-            return false;
-        }
-        return original;
-    }
-
-    @ModifyExpressionValue(
-            method = "isSlowDueToUsingItem",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
-    private boolean noSlowUsingItemDoNotBlockSprint(boolean original) {
-        if (MovTasks.getNoSlowDown().workNoSlowItemThisTick) {
-            return false;
-        }
-        return original;
-    }
-
     @WrapOperation(
             method = "aiStep",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;canStartSprinting()Z"))
-    private boolean noSlowUsingItemDoNotBlockSprint1(LocalPlayer instance, Operation<Boolean> original) {
-        // fix viafabric
-        if (MovTasks.getNoSlowDown().workNoSlowItemThisTick) {
-            boolean v = startedUsingItem;
-            startedUsingItem = false;
-            try {
-                return original.call(instance);
-            } finally {
-                startedUsingItem = v;
-            }
-        }
-        return original.call(instance);
-    }
-
-    @WrapOperation(
-            method = "aiStep",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;shouldStopRunSprinting()Z"))
-    private boolean noSlowUsingItemDoNotBlockSprint2(LocalPlayer instance, Operation<Boolean> original) {
-        // fix viafabric
-        if (MovTasks.getNoSlowDown().workNoSlowItemThisTick) {
-            boolean v = startedUsingItem;
-            startedUsingItem = false;
-            try {
-                return original.call(instance);
-            } finally {
-                startedUsingItem = v;
-            }
-        }
-        return original.call(instance);
-    }
-
-    @WrapOperation(
-            method = "aiStep",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;shouldStopSwimSprinting()Z"))
-    private boolean nnoSlowUsingItemDoNotBlockSprint3(LocalPlayer instance, Operation<Boolean> original) {
-        // fix viafabric
-        if (MovTasks.getNoSlowDown().workNoSlowItemThisTick) {
-            boolean v = startedUsingItem;
-            startedUsingItem = false;
-            try {
-                return original.call(instance);
-            } finally {
-                startedUsingItem = v;
-            }
+    private boolean fixDuplicateSprintPacketTicks(LocalPlayer instance, Operation<Boolean> original) {
+        if (DisablerManager.INSTANCE.duplicatedSprintFix.get()
+                && DisablerManager.INSTANCE.hasAnySprintPacketAlreadyOrPending
+                && !PlayerStateManager.INSTANCE.lastSprint) {
+            return false;
         }
         return original.call(instance);
     }
@@ -320,6 +260,15 @@ public abstract class ClientPlayerEntityMixin extends AbstractClientPlayer
                 super.travel(movementInput);
             }
         }
+    }
+
+    // Vanilla only turns the input into movement while the player is the camera. In freecam the user's keys are already
+    // taken out of the input, what is left comes from modules (PlayerInputManager) and has to move the player.
+    @ModifyExpressionValue(
+            method = "applyInput",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isControlledCamera()Z"))
+    private boolean applyModuleInputInFreecam(boolean original) {
+        return original || CameraEntity.isDetachedFrom(this);
     }
 
     @Unique

@@ -19,6 +19,7 @@ import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.inv.InvExtra;
 import me.matl114.hacks.modules.mine.QueueMine;
+import me.matl114.hacks.modules.move.PlayerStateManager;
 import me.matl114.hacks.modules.task.DisablerManager;
 import me.matl114.hacks.utils.WorldUtils;
 import me.matl114.hacks.utils.config.AnimationOption;
@@ -335,7 +336,7 @@ public class AutoSlab extends BaseModule {
         boxCollector.clear();
         if (enable.get()) {
             refreshBlocks();
-            if (++timer >= delay.get()) {
+            if (++timer >= delay.get() && PlayerStateManager.INSTANCE.canSendInteractPacket()) {
                 timer = 0;
                 tickPlace();
             }
@@ -363,6 +364,9 @@ public class AutoSlab extends BaseModule {
                 ? mul.get()
                 : 1;
         for (var testPos : fillBlockPoses) {
+            if (!PlayerStateManager.INSTANCE.canSendInteractPacket()) {
+                break;
+            }
             var entry = supplyItem();
             if (entry != null && entry.val().getItem() instanceof BlockItem bl) {
                 BlockState targetState = bl.getBlock().defaultBlockState();

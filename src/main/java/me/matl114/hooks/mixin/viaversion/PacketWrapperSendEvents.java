@@ -36,9 +36,9 @@ public abstract class PacketWrapperSendEvents implements PacketWrapper {
                     ViaFabricPlusHooks.getViaPacketSendPoint().handleValue(sendEvent);
                     if (sendEvent.isCancelled()) return;
                 }
-                long timestamp = System.currentTimeMillis();
+                long timestampNanos = System.nanoTime();
                 PacketWrapperSendStorageImpl storageImpl = new PacketWrapperSendStorageImpl(
-                        timestamp,
+                        timestampNanos,
                         this,
                         this.user().getChannel(),
                         (bl) -> operation.call(protocol, skipCurrentPipeline, true));

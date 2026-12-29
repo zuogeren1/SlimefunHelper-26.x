@@ -5,13 +5,20 @@ import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hooks.ViaFabricPlusHooks;
+import me.matl114.managers.Tasks;
 import net.minecraft.network.protocol.game.*;
 import net.minecraft.network.protocol.game.ServerboundAttackPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
+//#if MC >= 260300
+//$$ import net.minecraft.network.protocol.game.ServerboundPunchPacket;
+//#else
+import net.minecraft.network.protocol.game.ServerboundSwingPacket;
+//#endif
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 
 public class PacketOrderManager extends BaseModule {
     public boolean swapping;
@@ -24,6 +31,9 @@ public class PacketOrderManager extends BaseModule {
     public boolean placing;
     public boolean using;
     public boolean startingToGlide;
+    // the swing of the last attack was already sent by swingAfterAttack, the regular one must be skipped
+    private boolean attackPostWaitSwing;
+    private int attackSwingTick;
     public static PacketOrderManager INSTANCE;
 
     public PacketOrderManager() {
@@ -45,6 +55,10 @@ public class PacketOrderManager extends BaseModule {
                 this::onInteractBlock,
                 Integer.MAX_VALUE);
         registerListener(
+                Listener.getPacketPoint().getChannel(ServerboundUseItemPacket.class),
+                this::onInteractItem,
+                Integer.MAX_VALUE);
+        registerListener(
                 Listener.getPacketPoint().getChannel(ServerboundPlayerActionPacket.class),
                 this::onPlayerAction,
                 Integer.MAX_VALUE);
@@ -56,20 +70,59 @@ public class PacketOrderManager extends BaseModule {
                 Listener.getPacketPoint().getChannel(ServerboundMovePlayerPacket.class),
                 this::onPacketTick,
                 Integer.MAX_VALUE);
+        //#if MC >= 260300
+        //$$ registerListener(
+        //$$         Listener.getPacketPoint().getChannel(ServerboundPunchPacket.class), this::onSwing, Integer.MIN_VALUE);
+        //#else
+        registerListener(
+                Listener.getPacketPoint().getChannel(ServerboundSwingPacket.class), this::onSwing, Integer.MIN_VALUE);
+        //#endif
         registerListener(Listener.getPostGameTick(), this::onTickEnd, Integer.MAX_VALUE);
     }
 
     public void onAttack(Event<ServerboundAttackPacket> event) {
         // 26.2: 攻击语义由独立的 ServerboundAttackPacket 承载
         attacking = true;
+        attackPostWaitSwing = true;
+        attackSwingTick = Tasks.getTick();
     }
 
     public void onInteract(Event<ServerboundInteractPacket> event) {
         interacting = true;
     }
 
+    //#if MC >= 260300
+    //$$ public void onSwing(Event<ServerboundPunchPacket> event) {
+    //$$     onSwingEvent(event);
+    //$$ }
+    //#else
+    public void onSwing(Event<ServerboundSwingPacket> event) {
+        onSwingEvent(event);
+    }
+    //#endif
+
+    private void onSwingEvent(Event<?> event) {
+        // the swing of a vanilla attack, which does not ask before it swings
+        attackPostWaitSwing = false;
+        attackSwingTick = 0;
+    }
+
+    /** Whether the swing of the attack just sent was already sent. Answers true only once per attack. */
+    public boolean shouldAddAttackPostSwing() {
+        return attackPostWaitSwing;
+    }
+
     public void onInteractBlock() {
         placing = true;
+    }
+
+    public void onInteractItem() {
+        using = true;
+    }
+
+    /** Grim (PacketOrderG) cancels a hand swap while this is true, see {@link #onTick} for when it ends. */
+    public boolean isRightClicking() {
+        return placing || using || interacting;
     }
 
     public void onPlayerAction(Event<ServerboundPlayerActionPacket> event) {

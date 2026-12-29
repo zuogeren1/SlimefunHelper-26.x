@@ -8,6 +8,7 @@ import me.matl114.events.PacketManager;
 import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
+import me.matl114.hacks.modules.mine.MineExtra;
 import me.matl114.managers.Configs;
 import me.matl114.managers.config.FlagRef;
 import me.matl114.managers.config.KeyBindRef;
@@ -16,6 +17,7 @@ import me.matl114.hacks.utils.InteractUtils;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityEvent;
@@ -41,6 +43,8 @@ public class InvDesyncFix extends BaseModule {
 
     public final FlagRef finishUseFix = flagBuilder(root.add("finish-use")).build();
 
+    public final FlagRef finishMineFix = flagBuilder(root.add("finish-mine")).build();
+
     public final FlagRef totemFix = flagBuilder(root.add("totem-fix")).build();
 
     public final FlagRef fastSync = flagBuilder(root.add("fast-sync")).build();
@@ -51,6 +55,10 @@ public class InvDesyncFix extends BaseModule {
         registerListener(
                 Listener.getPacketPoint().getChannel(ServerboundUseItemPacket.class),
                 this::onUseItem,
+                Integer.MAX_VALUE - 10);
+        registerListener(
+                Listener.getPacketPoint().getChannel(ServerboundPlayerActionPacket.class),
+                this::onFinishMine,
                 Integer.MAX_VALUE - 10);
         registerListener(
                 Listener.getPacketPoint().getChannel(ClientboundContainerSetSlotPacket.class),
@@ -65,9 +73,10 @@ public class InvDesyncFix extends BaseModule {
         serverHandler.incrementStateId();
     }
 
-    private void makeDesync() {
+    /** 把当前界面的 revision 偏移 {@code offset}，与服务端不一致时，下一次点击会让服务端重发整个界面。 */
+    public static void makeDesync(int offset) {
         var serverHandler = InvTasks.getCurrentHandler();
-        serverHandler.stateId = (serverHandler.stateId - 2) & 32767;
+        serverHandler.stateId = (serverHandler.stateId + offset) & 32767;
     }
 
     public void onUseItem(Event<ServerboundUseItemPacket> event) {
@@ -87,8 +96,24 @@ public class InvDesyncFix extends BaseModule {
             if (!ItemStack.isSameItemSameComponents(stack, currentStack)
                     || InteractUtils.isInteractAcceptable(mc.level, mc.player, stack)) {
                 PacketManager.schedulePostScheduleCallback(
-                        event.context, useItemFix.get() ? this::nextRevision : this::makeDesync);
+                        event.context, useItemFix.get() ? this::nextRevision : () -> makeDesync(-2));
             }
+        }
+    }
+
+    /** The server damages the tool when a block breaks: on STOP, or already on START for an instant break. */
+    private void onFinishMine(Event<ServerboundPlayerActionPacket> event) {
+        if (checkNull() || event.isCancelled()) return;
+        if (!enable.get() || !finishMineFix.get()) return;
+        boolean finished =
+                switch (event.context.getAction()) {
+                        // the server ignores a STOP for any other block, e.g. the ones of FakeBlockManager
+                    case STOP_DESTROY_BLOCK -> MineExtra.INSTANCE.isCurrentMiningPos(event.context.getPos());
+                    case START_DESTROY_BLOCK -> MineExtra.isInstantBreak(event.context);
+                    default -> false;
+                };
+        if (finished) {
+            PacketManager.schedulePostScheduleCallback(event.context, () -> makeDesync(-2));
         }
     }
 
@@ -98,10 +123,10 @@ public class InvDesyncFix extends BaseModule {
             if (event.context.getEventId() == EntityEvent.USE_ITEM_COMPLETE && finishUseFix.get()) {
                 // abort revision, force desync
                 // fix grim shit.
-                makeDesync();
+                makeDesync(-2);
             }
             if (event.context.getEventId() == EntityEvent.PROTECTED_FROM_DEATH && totemFix.get()) {
-                makeDesync();
+                makeDesync(-2);
             }
         }
     }

@@ -170,6 +170,10 @@ public class InteractExtra extends BaseModule implements RayCastCalculator<Block
     public final FlagRef grimExpandEyeHeight =
             flagBuilder(interactFix.add("use-grim-expand-eye-height")).build();
 
+    public final FlagRef recentNonAirDetection = builder(interactFix.add("recent-non-air-detection"), FlagRef.TYPE)
+            .defaultValue(true)
+            .build();
+
     public final DoubleRef reachDistance = builder(interactFix.add("reach-distance"), Double.class)
             .defaultValue(0.0)
             .build();

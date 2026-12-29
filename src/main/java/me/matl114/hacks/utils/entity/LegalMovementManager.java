@@ -7,6 +7,7 @@ import lombok.Getter;
 import me.matl114.events.Event;
 import me.matl114.hacks.utils.EntityUtils;
 import me.matl114.hacks.utils.PlayerInputUtils;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -257,7 +258,26 @@ public class LegalMovementManager {
         }
         if (resetRot) {
             playerStatus.restoreRotation();
+            restoreHandRotation();
         }
+    }
+
+    /**
+     * yBob / xBob 只用于第一人称手部晃动，在 applyInput 中按修改后的角度更新，这里用还原后的角度重新计算。
+     * 头部和身体的角度不还原：第三人称下需要看到实际的转向。
+     */
+    private void restoreHandRotation() {
+        LocalPlayer player = playerStatus.entity;
+        // 还原后的 yaw 可能与原值相差整圈，手部角度需要同步平移，否则手会偏转整圈的 0.1 倍
+        float yawShift = Math.round((player.getYRot() - playerStatus.yaw) / 360.0F) * 360.0F;
+        player.yBobO += yawShift;
+        player.yBob += yawShift;
+        // 不是相机实体时 applyInput 不更新手部角度
+        if (Minecraft.getInstance().getCameraEntity() != player) {
+            return;
+        }
+        player.yBob = player.yBobO + (player.getYRot() - player.yBobO) * 0.5F;
+        player.xBob = player.xBobO + (player.getXRot() - player.xBobO) * 0.5F;
     }
 
     // functions:

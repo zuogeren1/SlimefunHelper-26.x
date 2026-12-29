@@ -13,7 +13,6 @@ import me.matl114.hacks.modules.move.TravelManager.ReplenishAction;
 import me.matl114.hacks.utils.HotKeyUtils;
 import me.matl114.hacks.utils.config.NBTTypes;
 import me.matl114.hacks.utils.config.OptionalPrimitive;
-import me.matl114.hacks.utils.config.WrapEnum;
 import me.matl114.hacks.utils.move.travel.AbstractElytraGlideTravel;
 import me.matl114.hacks.utils.move.travel.AbstractMotionTravel;
 import me.matl114.hacks.utils.move.travel.AbstractPitch40Travel;
@@ -111,17 +110,31 @@ public class TravellingControl extends BaseModule {
             .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE))
             .build();
 
-    public NBTRef<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>> fireworkPullupAl = builder(
-                    fireworkGlide.add("firework-pullup-al"), OptionalPrimitive.configEnum(ElytraExtra.Al.class))
-            .defaultValue(
-                    new OptionalPrimitive<>(true, NBTTypes.CONFIG_ENUM_TYPE.cast(), new WrapEnum<>(ElytraExtra.Al.V5)))
+    public EnumRef<ElytraExtra.Al> fireworkPullupAl = builder(
+                    fireworkGlide.add("firework-pullup-al"), ElytraExtra.Al.class)
+            .defaultValue(ElytraExtra.Al.VANILLA)
             .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE))
+            .build();
+
+    public EnumRef<TravelElytraFireworkGlide.GlideMode> glideMode = builder(
+                    fireworkGlide.add("glide-mode"), TravelElytraFireworkGlide.GlideMode.class)
+            .defaultValue(TravelElytraFireworkGlide.GlideMode.CUSTOM)
+            .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE))
+            .build();
+
+    public IntRef climbPitch = builder(fireworkGlide.add("climb-pitch"), IntRef.TYPE)
+            .defaultValue(90)
+            .validator(Configs.intRange(1, 90))
+            .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE)
+                    && glideMode.get() == TravelElytraFireworkGlide.GlideMode.CUSTOM
+                    && !useFireworksBoostAngle.get())
             .build();
 
     public IntRef glidePitch = builder(fireworkGlide.add("glide-pitch"), IntRef.TYPE)
             .defaultValue(15)
             .validator(Configs.INT_POSITIVE)
-            .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE))
+            .show(() -> controlType.get().isIn(Type.ELYTRA_FIREWORK_GLIDE)
+                    && glideMode.get() == TravelElytraFireworkGlide.GlideMode.CUSTOM)
             .build();
 
     public EnumRef<ReplenishAction> replenishAction = builder(
@@ -194,10 +207,9 @@ public class TravellingControl extends BaseModule {
                     controlType.get().isIn(Type.ELYTRA_PITCH40, Type.ELYTRA_PITCH40_OPTIMIZED, Type.ELYTRA_GRIM_FLY40))
             .build();
 
-    public NBTRef<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>> pitch40FireworkPullupAl = builder(
-                    pitch40.add("pitch-40-firework-pullup-al"), OptionalPrimitive.configEnum(ElytraExtra.Al.class))
-            .defaultValue(
-                    new OptionalPrimitive<>(true, NBTTypes.CONFIG_ENUM_TYPE.cast(), new WrapEnum<>(ElytraExtra.Al.V5)))
+    public EnumRef<ElytraExtra.Al> pitch40FireworkPullupAl = builder(
+                    pitch40.add("pitch-40-firework-pullup-al"), ElytraExtra.Al.class)
+            .defaultValue(ElytraExtra.Al.VANILLA)
             .show(() ->
                     controlType.get().isIn(Type.ELYTRA_PITCH40, Type.ELYTRA_PITCH40_OPTIMIZED, Type.ELYTRA_GRIM_FLY40))
             .build();
@@ -245,10 +257,6 @@ public class TravellingControl extends BaseModule {
             .defaultValue(new OptionalPrimitive<>(false, NBTTypes.DOUBLE_TYPE, 900.0D))
             .show(() -> controlType.get().isIn(Type.ELYTRA_PITCH40, Type.ELYTRA_GRIM_FLY40))
             .build();
-
-    private static ElytraExtra.Al fireworkAl(NBTRef<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>> algorithm) {
-        return algorithm.get().asOptional().map(WrapEnum::get).orElse(ElytraExtra.Al.VANILLA);
-    }
 
     public FlagRef clearTargetWhenExit =
             flagBuilder(travellingControl.add("clear-target-when-exit")).build();
@@ -317,10 +325,12 @@ public class TravellingControl extends BaseModule {
                                         Type.ELYTRA_FIREWORK_GLIDE, Type.ELYTRA_GRIM_FLY40))
                 .liveParam(TravelElytraFireworkGlide.MAX_FIREWORK_HEIGHT, maxFireworkHeight::get)
                 .liveParam(TravelElytraFireworkGlide.USE_FIREWORKS_BOOST_ANGLE, useFireworksBoostAngle::get)
-                .liveParam(TravelElytraFireworkGlide.FIREWORK_PULLUP_AL, () -> fireworkAl(fireworkPullupAl))
+                .liveParam(TravelElytraFireworkGlide.FIREWORK_PULLUP_AL, fireworkPullupAl::get)
+                .liveParam(TravelElytraFireworkGlide.GLIDE_MODE, glideMode::get)
+                .liveParam(TravelElytraFireworkGlide.CLIMB_PITCH, climbPitch::get)
                 .liveParam(TravelElytraFireworkGlide.GLIDE_PITCH, glidePitch::get)
                 .liveParam(AbstractPitch40Travel.PITCH_40_FIREWORK_PULLUP, pitch40FireworkPullup::get)
-                .liveParam(AbstractPitch40Travel.PITCH_40_FIREWORK_PULLUP_AL, () -> fireworkAl(pitch40FireworkPullupAl))
+                .liveParam(AbstractPitch40Travel.PITCH_40_FIREWORK_PULLUP_AL, pitch40FireworkPullupAl::get)
                 .liveParam(TravelPitch40.PITCH_40_PITCH_POSITIVE, pitch40Pitch::get)
                 .liveParam(TravelPitch40.PITCH_40_PITCH_NEGATIVE, pitch40Negative::get)
                 .liveParam(TravelPitch40.PITCH_40_NEGATIVE_DELTA, negativeArgument::get)
