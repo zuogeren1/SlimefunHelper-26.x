@@ -1,3 +1,8 @@
+# 📦 UPDATE 1.2.3.1-fix4
+
+- 🐛 修复睡眠模式（`SleepMode`）长时间挂机后退出/唤醒卡死（未响应）的问题：
+  - 睡眠期间拦截声音字幕（`SoundAddToHudEvent`）避免持续堆积、定期清空 Minecraft `26.3+` 渲染提取器的瞬态方块队列（`transientBlockQueue`），并在唤醒前同步依赖 HUD 渲染回调计时的外部模组（如 `FlightAssistant`），防止唤醒首帧按累计刻数一次性补跑导致冻结
+
 # 📦 UPDATE 1.2.3.1-fix3
 
 - 🐛 修复 Minecraft **26.x** 开启睡眠模式（`SleepMode`）后内存持续飙升的内存泄漏问题：
