@@ -3,9 +3,12 @@ package me.matl114.hacks.modules.survival;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Consumer;
 import javax.annotation.Nullable;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
+import me.matl114.gui.basic.DrawableWidget;
+import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.MainTasks;
 import me.matl114.hacks.MovTasks;
 import me.matl114.hacks.api.BaseModule;
@@ -46,6 +49,13 @@ public class ElytraReplenish extends BaseModule {
             .defaultValue(ElytraReplenishManager.DEFAULT_TOTEM_THRESHOLD)
             .validator(Configs.intRange(0, 9))
             .build();
+
+    @Override
+    public void addCustomWidgets(
+            Consumer<DrawableWidget> acceptor, int dx, int dy, int dblank, ElementFactory factory) {
+        super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        acceptor.accept(factory.createTitle("widget.interact.interact-block.use-argument", 0, dblank, dx, dy));
+    }
 
     @Override
     public void registerAll() {

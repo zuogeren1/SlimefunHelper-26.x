@@ -148,6 +148,7 @@ public class PearlBot extends BaseModule {
     public void addCustomWidgets(
             Consumer<DrawableWidget> acceptor, int dx, int dy, int dblank, ElementFactory factory) {
         super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        acceptor.accept(factory.createTitle("widget.interact.interact-block.use-argument", 0, dblank, dx, dy));
         acceptor.accept(factory.createTitle("widget.remote-command.use-arguments", 0, dblank, dx, dy));
     }
 

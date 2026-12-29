@@ -46,6 +46,13 @@ public class FakeLag extends BaseModule {
         super.unregisterAll();
     }
 
+    @Override
+    public void onDisableModule() {
+        super.onDisableModule();
+        // release the held packets before the next packet arrives, so that it cannot overtake them
+        PacketManager.scheduleImmediateFlush();
+    }
+
     int joinServerTick;
 
     public void onPacketInBound(Event<PacketStorage.Recv> event) {
@@ -62,8 +69,7 @@ public class FakeLag extends BaseModule {
             if (PacketManager.isDisconnectOrRespawn(type)) {
                 return;
             }
-            long systemMs = System.currentTimeMillis();
-            if (systemMs > event.context.timestampMS() + delayMs.get() - 1) {
+            if (PacketManager.getFlushInBoundNanos() - storage.timestampNanos() >= delayMs.get() * 1_000_000L) {
                 return;
             }
             event.cancel();

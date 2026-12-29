@@ -20,6 +20,7 @@ import me.matl114.hacks.api.ModuleGroup;
 import me.matl114.hacks.api.ModulePreset;
 import me.matl114.hacks.api.WrapperConfigRef;
 import me.matl114.hacks.modules.HackModules;
+import me.matl114.hacks.modules.move.ElytraExtra;
 import me.matl114.hacks.utils.config.AnimationOption;
 import me.matl114.hacks.utils.config.PlaceOption;
 import me.matl114.hacks.utils.enums.BypassMode;
@@ -80,6 +81,7 @@ public class ConfigPreset extends BaseModule {
         addEnumEntry("attackrotation", LegalTargetingMode.class);
         addEnumEntry("placerotation", LegalInteractMode.class);
         addEnumEntry("minerotation", LegalMiningMode.class);
+        addEnumEntry("fireworkal", ElytraExtra.Al.class);
     }
 
     private static Map<String, ModulePreset> acPresetMap() {
@@ -160,6 +162,7 @@ public class ConfigPreset extends BaseModule {
         registerEnumPreset(preset, "attackrotation", LegalTargetingMode.class);
         registerEnumPreset(preset, "placerotation", LegalInteractMode.class);
         registerEnumPreset(preset, "minerotation", LegalMiningMode.class);
+        registerEnumPreset(preset, "fireworkal", ElytraExtra.Al.class);
     }
 
     private void registerNoSwingPreset(TreeSubCommand preset, String name, AnimationOption.Type source) {

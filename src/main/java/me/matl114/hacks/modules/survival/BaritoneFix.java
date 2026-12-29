@@ -12,9 +12,6 @@ import me.matl114.hacks.api.ModulePath;
 import me.matl114.hacks.modules.move.ElytraExtra;
 import me.matl114.hacks.modules.move.FloatingUtils;
 import me.matl114.hacks.modules.move.PlayerStateManager;
-import me.matl114.hacks.utils.config.NBTTypes;
-import me.matl114.hacks.utils.config.OptionalPrimitive;
-import me.matl114.hacks.utils.config.WrapEnum;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
 import me.matl114.hacks.utils.move.ElytraMotion;
 import me.matl114.hacks.utils.tasks.TimerExecutor;
@@ -71,11 +68,9 @@ public class BaritoneFix extends BaseModule {
     public final FlagRef baritoneUseRocketBoost =
             flagBuilder(fix.add("baritone-use-rocket-boost")).build();
 
-    public final NBTRef<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>> baritoneUseRocketBoostMode = builder(
-                    fix.add("baritone-use-rocket-boost-mode"),
-                    (Class<OptionalPrimitive<WrapEnum<ElytraExtra.Al>>>) (Class) OptionalPrimitive.class)
-            .defaultValue(
-                    new OptionalPrimitive<>(true, NBTTypes.CONFIG_ENUM_TYPE.cast(), new WrapEnum<>(ElytraExtra.Al.V2)))
+    public final EnumRef<ElytraExtra.Al> baritoneUseRocketBoostMode = builder(
+                    fix.add("baritone-use-rocket-boost-mode"), ElytraExtra.Al.class)
+            .defaultValue(ElytraExtra.Al.VANILLA)
             .build();
 
     public final FlagRef enableBaritoneCommandProtect =
@@ -139,8 +134,7 @@ public class BaritoneFix extends BaseModule {
             return;
         }
         ElytraMotion motion = event.context();
-        motion.algorithm(
-                baritoneUseRocketBoostMode.get().asOptional().map(WrapEnum::get).orElse(ElytraExtra.Al.VANILLA));
+        motion.algorithm(baritoneUseRocketBoostMode.get());
         var rotation = hooks.getBaritoneCurrentMoveRot(mc.player);
         if (rotation.hasRotate()) {
             float pitch = rotation.getPitch(mc.player.getXRot());

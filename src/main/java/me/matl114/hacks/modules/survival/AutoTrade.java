@@ -3,6 +3,7 @@ package me.matl114.hacks.modules.survival;
 import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import me.matl114.accessors.access.MerchantScreenAccess;
 import me.matl114.accessors.events.EntityAccess;
 import me.matl114.accessors.interfaces.EntityInventory;
@@ -11,6 +12,8 @@ import me.matl114.events.Listener;
 import me.matl114.events.RenderListener;
 import me.matl114.events.impl.Render3D;
 import me.matl114.events.impl.SlotUpdate;
+import me.matl114.gui.basic.DrawableWidget;
+import me.matl114.gui.interfaces.ElementFactory;
 import me.matl114.hacks.InvTasks;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
@@ -179,6 +182,13 @@ public class AutoTrade extends BaseModule {
 
     private boolean storeWarned;
     private final StateMachine machine = createStateMachine();
+
+    @Override
+    public void addCustomWidgets(
+            Consumer<DrawableWidget> acceptor, int dx, int dy, int dblank, ElementFactory factory) {
+        super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        acceptor.accept(factory.createTitle("widget.interact.interact-all.use-argument", 0, dblank, dx, dy));
+    }
 
     @Override
     public void registerAll() {

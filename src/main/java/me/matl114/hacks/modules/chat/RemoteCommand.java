@@ -148,9 +148,8 @@ public class RemoteCommand extends BaseModule {
             String key = component.getFirst();
             Ref<?> ref = Refs.wrapInstance(component.getSecond());
             ref.addUpdateListener(updated -> updateConfig(mutable, key, updated));
-            acceptor.accept(ref.createKeyValue("widget.remote-command." + key)
-                    .generateKeyValueInput(
-                            factory, 0, dblank, indexWidth, blankWidth, dx - indexWidth - blankWidth, dy));
+            acceptor.accept(createCustomKeyValueInput(
+                    ref.createKeyValue("widget.remote-command." + key), 0, dblank, dx, dy, factory));
         }
         acceptor.accept(factory.createTitle("widget.remote-command.command", 0, dblank, dx, dy));
     }

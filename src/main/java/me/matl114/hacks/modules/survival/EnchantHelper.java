@@ -217,6 +217,7 @@ public class EnchantHelper extends BaseModule {
     public void addCustomWidgets(
             Consumer<DrawableWidget> acceptor, int dx, int dy, int dblank, ElementFactory factory) {
         super.addCustomWidgets(acceptor, dx, dy, dblank, factory);
+        acceptor.accept(factory.createTitle("widget.interact.interact-block.use-argument", 0, dblank, dx, dy));
         acceptor.accept(factory.createExecuteButton(
                 () -> Component.translatableWithFallback("widget.enchant-helper.set-best-enchantments", "一键设置最佳附魔"),
                 List::of,

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import me.matl114.events.Event;
 import me.matl114.events.Listener;
@@ -71,9 +72,18 @@ public class SoundNotify extends BaseModule {
         INSTANCE = this;
         bindFlag(enable);
         for (NBTRef<AssetPath> soundRef : soundRefs()) {
-            soundRef.addUpdateListener(ignored -> preloadConfiguredSound(soundRef));
+            soundRef.addUpdateListener(sound -> {
+                undecodableSounds.remove(sound.id());
+                requestPreload();
+            });
         }
     }
+
+    /** Sounds that failed to decode and were reported: neither decoded nor played again while recorded. */
+    private final Set<Identifier> undecodableSounds = ConcurrentHashMap.newKeySet();
+
+    // done in the post tick, once there is a player to tell about broken sounds
+    private volatile boolean preloadPending = true;
 
     public final FlagRef enable = flagBuilder(path.addEnable()).build();
 
@@ -205,20 +215,38 @@ public class SoundNotify extends BaseModule {
                 attackSound);
     }
 
-    public void preloadConfiguredSounds() {
+    @Override
+    public void onEnableModule() {
+        super.onEnableModule();
+        requestPreload();
+    }
+
+    @Override
+    public void onDisableModule() {
+        super.onDisableModule();
+        undecodableSounds.clear();
+    }
+
+    private void requestPreload() {
+        preloadPending = true;
+    }
+
+    private void preloadConfiguredSounds() {
+        if (!preloadPending) return;
+        preloadPending = false;
         for (NBTRef<AssetPath> soundRef : soundRefs()) {
-            preloadConfiguredSound(soundRef);
+            AssetPath sound = soundRef.get();
+            if (undecodableSounds.contains(sound.id())) continue;
+            CustomResources.preloadSound(sound, error -> onUndecodable(sound));
         }
     }
 
-    private void preloadConfiguredSound(NBTRef<AssetPath> soundRef) {
-        AssetPath sound = soundRef.get();
-        if (sound.isEmpty()) return;
-        CustomResources.preloadSound(sound, error -> {
-            if (sound.equals(soundRef.get())) {
-                soundRef.set(AssetPath.EMPTY);
-            }
-        });
+    private void onUndecodable(AssetPath sound) {
+        // the player has left meanwhile: not recorded, so the next use in a world reports it
+        if (checkNull()) return;
+        if (undecodableSounds.add(sound.id())) {
+            logI18N("message.module.sound-notify.undecodable", sound.id().toString());
+        }
     }
 
     private enum Cue {
@@ -251,7 +279,7 @@ public class SoundNotify extends BaseModule {
     @Override
     public void registerAll() {
         super.registerAll();
-        registerListener(RenderListener.getSoundApply(), this::preloadConfiguredSounds);
+        registerListener(RenderListener.getSoundApply(), this::requestPreload);
         registerListener(
                 Listener.getPacketPostHandlePoint().getChannel(ClientboundAddEntityPacket.class), this::onEntitySpawn);
         registerListener(
@@ -330,6 +358,7 @@ public class SoundNotify extends BaseModule {
     public void onPostTick() {
         if (soundPlaybackPaused) playingNotifySounds.forEach(CustomResources::pauseSound);
         if (checkNull()) return;
+        preloadConfiguredSounds();
         if (!enable.get()) {
             alertedEffects.clear();
             resetDurabilityTracking();
@@ -497,16 +526,12 @@ public class SoundNotify extends BaseModule {
 
     public void playSound(AssetPath sound) {
         if (checkNull() || soundPlaybackPaused || sound == null || sound.isEmpty()) return;
-        trackNotifySound(CustomResources.playSoundInstance(sound, null));
+        if (undecodableSounds.contains(sound.id())) return;
+        trackNotifySound(CustomResources.playSoundInstance(sound, error -> onUndecodable(sound)));
     }
 
     private void playSound(NBTRef<AssetPath> soundRef) {
-        if (checkNull() || soundPlaybackPaused) return;
-        AssetPath sound = soundRef.get();
-        if (sound.isEmpty()) return;
-        trackNotifySound(CustomResources.playSoundInstance(sound, error -> {
-            if (sound.equals(soundRef.get())) soundRef.set(AssetPath.EMPTY);
-        }));
+        playSound(soundRef.get());
     }
 
     private void trackNotifySound(SoundInstance sound) {

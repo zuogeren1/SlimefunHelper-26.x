@@ -5,7 +5,7 @@ import me.matl114.events.Event;
 import me.matl114.events.Listener;
 import me.matl114.hacks.api.BaseModule;
 import me.matl114.hacks.api.ModulePath;
-import me.matl114.hacks.modules.combat.CombatExtra;
+import me.matl114.hacks.modules.combat.TargetSelector;
 import me.matl114.hacks.modules.mine.FakeBlockManager;
 import me.matl114.hacks.modules.task.MovementManager;
 import me.matl114.hacks.utils.entity.LegalMovementManager;
@@ -65,8 +65,8 @@ public class BoatVClip extends BaseModule implements LegalMovementManager.Moveme
     public void applyPreTickModify(Event<LegalMovementManager> movementManagerEvent) {
         if (enable.get()) {
             if (!EntityUtils.isEntityValid(lastVehicle)
-                    || lastVehicle.getBoundingBox().distanceToSqr(mc.player.getEyePosition())
-                            > CombatExtra.INSTANCE.getAttackRange()) {
+                    // use client side box, the synced position may fall behind when riding
+                    || !TargetSelector.INSTANCE.isWithinAttackRange(mc.player.position(), lastVehicle.getBoundingBox())) {
                 lastVehicle = null;
             }
             if (lastVehicle == null) {
