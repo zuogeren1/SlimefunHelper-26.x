@@ -314,6 +314,26 @@ public class PacketManager {
         return null;
     }
 
+    /**
+     * 入站时钟，扣包判断到期的基准时间（{@link System#nanoTime()}），只在 event loop 上读写，严格递增：每轮 flush 开始时推进一次，
+     * 整轮不变；收到新包时先推进，再用它作为新包的时间戳。所以任何入站包的 {@code timestampNanos() <= flushInBoundNanos} 恒成立。
+     *
+     * <p>{@link #packetQueueInEvent} 的 handler 按时间扣包时必须和它比较，不能自己取当前时间，否则同一轮里前一个包还没到期、
+     * 后一个包却已到期，后到的包会先放行。
+     */
+    @Getter
+    private static long flushInBoundNanos = System.nanoTime();
+
+    // 推进入站时钟并返回新值。nanoTime 的精度有限，可能取到相同的值：强制严格递增
+    private static long advanceFlushInBoundNanos() {
+        long now = System.nanoTime();
+        if (now - flushInBoundNanos <= 0) {
+            now = flushInBoundNanos + 1;
+        }
+        flushInBoundNanos = now;
+        return now;
+    }
+
     private static void receiveInPacket(Packet<?> packet, Consumer<Packet<?>> callback, Connection connection) {
         LeaveWorld leave = leaveWorldOf(packet);
         if (leave != null) {
@@ -322,8 +342,9 @@ public class PacketManager {
         checkImmediatelyFlush();
         // todo: what about BundlePacket
         if (connection.getPacketListener() instanceof ClientGamePacketListener play) {
-            PacketStorage.Recv storage =
-                    new PacketStorageRecvImpl(packet, System.currentTimeMillis(), connection, callback);
+            // 先推进入站时钟，再创建包
+            long timestampNanos = advanceFlushInBoundNanos();
+            PacketStorage.Recv storage = new PacketStorageRecvImpl(packet, timestampNanos, connection, callback);
             storage.setStatus(PacketQueueStatus.FLUSH);
             Event<PacketStorage.Recv> queueEvent = new Event<>(storage, true, false, connection);
             packetQueueInEvent.handleValue(queueEvent);
@@ -405,6 +426,7 @@ public class PacketManager {
             Connection connection = currentConnection();
             if (connection != null && connection.isConnected()) {
                 immediatelyFlush = false;
+                advanceFlushInBoundNanos();
                 var oldQueue = packetQueueIn;
                 packetQueueIn = new ConcurrentLinkedQueue<>();
                 var iter = oldQueue.iterator();
@@ -532,7 +554,7 @@ public class PacketManager {
         if (connection.isConnected()
                 && connection.channel.eventLoop().inEventLoop()
                 && connection.getPacketListener() instanceof ClientGamePacketListener play) {
-            queueNew(new PacketStorageSendImpl(packet, System.currentTimeMillis(), callback));
+            queueNew(new PacketStorageSendImpl(packet, System.nanoTime(), callback));
             return true;
         }
         return false;

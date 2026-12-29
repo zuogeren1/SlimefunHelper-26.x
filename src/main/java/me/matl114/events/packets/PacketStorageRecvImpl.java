@@ -7,16 +7,16 @@ import net.minecraft.network.protocol.PacketType;
 
 public class PacketStorageRecvImpl implements PacketStorage.Recv {
     private final Packet<?> packet;
-    private final long timestampMS;
+    private final long timestampNanos;
     private final Connection connection;
     // 处理包的原始操作，由调用方注入（例如 WrapOperation 的 original.call）
     private final Consumer<Packet<?>> callback;
     private PacketQueueStatus status = PacketQueueStatus.FLUSH;
 
     public PacketStorageRecvImpl(
-            Packet<?> packet, long timestampMS, Connection connection, Consumer<Packet<?>> callback) {
+            Packet<?> packet, long timestampNanos, Connection connection, Consumer<Packet<?>> callback) {
         this.packet = packet;
-        this.timestampMS = timestampMS;
+        this.timestampNanos = timestampNanos;
         this.connection = connection;
         this.callback = callback;
     }
@@ -26,8 +26,8 @@ public class PacketStorageRecvImpl implements PacketStorage.Recv {
     }
 
     @Override
-    public long timestampMS() {
-        return timestampMS;
+    public long timestampNanos() {
+        return timestampNanos;
     }
 
     public Connection connection() {
@@ -63,6 +63,7 @@ public class PacketStorageRecvImpl implements PacketStorage.Recv {
 
     @Override
     public String toString() {
-        return "PacketStorageRecvImpl{packet=" + packet + ", timestampMS=" + timestampMS + ", status=" + status + "}";
+        return "PacketStorageRecvImpl{packet=" + packet + ", timestampNanos=" + timestampNanos + ", status=" + status
+                + "}";
     }
 }

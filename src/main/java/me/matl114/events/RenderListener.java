@@ -2,6 +2,7 @@ package me.matl114.events;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.*;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.Setter;
 import me.matl114.events.annotations.Broadcast;
@@ -62,14 +63,16 @@ public class RenderListener {
         return Optional.ofNullable(getModelOf(id));
     }
 
+    @Nullable
     public static ItemModel getModelOf(Identifier modeled) {
         return getCustomModelOf(modeled);
     }
 
+    @Nullable
     public static ItemModel getCustomModelOf(Identifier identifier) {
         net.minecraft.client.renderer.item.ItemModel model =
                 mc.getModelManager().getItemModel(identifier);
-        return model == mc.getModelManager().missingModels.item() ? null : new ItemModel(model);
+        return model == null || model == mc.getModelManager().missingModels.item() ? null : new ItemModel(model);
     }
 
     public static final String RESOURCE_SPECIAL_VARIANT = "fabric_resource";

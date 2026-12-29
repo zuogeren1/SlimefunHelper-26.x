@@ -7,13 +7,13 @@ import org.jetbrains.annotations.Nullable;
 
 public class PacketStorageSendImpl implements PacketStorage.Send {
     private final Packet<?> packet;
-    private final long timestampMS;
+    private final long timestampNanos;
     private final BiConsumer<Packet<?>, Boolean> callback;
     private PacketQueueStatus status = PacketQueueStatus.FLUSH;
 
-    public PacketStorageSendImpl(Packet<?> packet, long timestampMS, BiConsumer<Packet<?>, Boolean> callback) {
+    public PacketStorageSendImpl(Packet<?> packet, long timestampNanos, BiConsumer<Packet<?>, Boolean> callback) {
         this.packet = packet;
-        this.timestampMS = timestampMS;
+        this.timestampNanos = timestampNanos;
         this.callback = callback;
     }
 
@@ -22,8 +22,8 @@ public class PacketStorageSendImpl implements PacketStorage.Send {
     }
 
     @Override
-    public long timestampMS() {
-        return timestampMS;
+    public long timestampNanos() {
+        return timestampNanos;
     }
 
     public BiConsumer<Packet<?>, Boolean> callback() {
@@ -53,6 +53,7 @@ public class PacketStorageSendImpl implements PacketStorage.Send {
 
     @Override
     public String toString() {
-        return "PacketStorageSendImpl{packet=" + packet + ", timestampMS=" + timestampMS + ", status=" + status + "}";
+        return "PacketStorageSendImpl{packet=" + packet + ", timestampNanos=" + timestampNanos + ", status=" + status
+                + "}";
     }
 }

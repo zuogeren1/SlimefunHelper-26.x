@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 import lombok.Getter;
 import me.matl114.events.channels.ListenerPoint;
+import me.matl114.gui.WidgetUtils;
 import me.matl114.gui.basic.*;
 import me.matl114.gui.complex.config.DefaultedKeyValueInputWidget;
 import me.matl114.gui.interfaces.CustomElementFactory;
@@ -27,6 +28,7 @@ import me.matl114.managers.input.MultiKeyBind;
 import me.matl114.managers.input.SimpleHotKey;
 import me.matl114.managers.input.SimpleInputManager;
 import me.matl114.utils.Debug;
+import me.matl114.utils.config.AttrKeyValue;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.GameType;
@@ -494,6 +496,22 @@ public abstract class BaseModule
     protected static ElementFactory ELEMENT_FACTORY = new CustomElementFactory(() -> CustomGuiConfig.DEFAULT);
     protected static ElementFactory CONFIG_FACTORY = new CustomElementFactory(() -> CustomGuiConfig.DEFAULT);
 
+    /**
+     * Splits the width given to {@link #addCustomWidgets} into label, gap and editor. Use this instead of
+     * {@link #indexWidth}: a ClickGui style may show the settings in a panel much narrower than the default one.
+     */
+    protected static WidgetUtils.ConfigScreenLayout customWidgetLayout(int dx) {
+        return WidgetUtils.DEFAULT_CONFIG_SCREEN_LAYOUT.forWidth(dx);
+    }
+
+    /** A label and editor row for {@link #addCustomWidgets}, {@code dx} wide. */
+    protected static DrawableWidget createCustomKeyValueInput(
+            AttrKeyValue<?> keyValue, int x, int y, int dx, int dy, ElementFactory factory) {
+        var layout = customWidgetLayout(dx);
+        return keyValue.generateKeyValueInput(
+                factory, x, y, layout.indexWidth(), layout.blankWidth(), layout.buttonWidth(), dy);
+    }
+
     // 宿主插件/模块仍以继承方式直接调用 createTitle / createElement，故保留这两个工厂。
     public static DrawableWidget createTitle(String translationKey, int x, int y, int dx, int dy) {
         return ELEMENT_FACTORY.createTitle(translationKey, x, y, dx, dy);
@@ -527,8 +545,9 @@ public abstract class BaseModule
     // 否则链式调用后无法再匹配 ElementHandler 版本。
     public static DrawableWidget createRefEditor(
             String path, Ref<?> ref, int x, int y, int dx, int dy, ElementFactory factory) {
+        var layout = customWidgetLayout(dx);
         return new DefaultedKeyValueInputWidget(
-                x, y, dx, dy, indexWidth, blankWidth, dx - indexWidth - blankWidth - y, ref, path, factory) {
+                x, y, dx, dy, layout.indexWidth(), layout.blankWidth(), layout.buttonWidth(), ref, path, factory) {
             @Override
             public DrawableWidget createKeyLabel() {
                 return factory.createLabel(this::getTranslationName, this::getTooltips, 0, 0, dkey, dy);

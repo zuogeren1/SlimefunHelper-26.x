@@ -10,7 +10,7 @@ import net.minecraft.network.protocol.PacketType;
 import org.jetbrains.annotations.Nullable;
 
 public class PacketWrapperSendStorageImpl implements PacketStorage.Send {
-    long timeStamp;
+    long timestampNanos;
     PacketType<?> type0;
 
     PacketWrapper wrapper;
@@ -18,8 +18,8 @@ public class PacketWrapperSendStorageImpl implements PacketStorage.Send {
     Consumer<Boolean> sendOperation;
 
     public PacketWrapperSendStorageImpl(
-            long timeStamp, PacketWrapper wrapper, Channel channel, Consumer<Boolean> sendOperation) {
-        this.timeStamp = timeStamp;
+            long timestampNanos, PacketWrapper wrapper, Channel channel, Consumer<Boolean> sendOperation) {
+        this.timestampNanos = timestampNanos;
         this.wrapper = wrapper;
         this.channel = channel;
         this.sendOperation = sendOperation;
@@ -28,8 +28,8 @@ public class PacketWrapperSendStorageImpl implements PacketStorage.Send {
     PacketQueueStatus status = PacketQueueStatus.FLUSH;
 
     @Override
-    public long timestampMS() {
-        return this.timeStamp;
+    public long timestampNanos() {
+        return this.timestampNanos;
     }
 
     @Override
