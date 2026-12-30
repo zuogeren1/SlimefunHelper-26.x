@@ -89,6 +89,9 @@ public abstract class ClientPlayerEntityEvents extends AbstractClientPlayer impl
     @Shadow
     protected abstract float itemUseSpeedMultiplier();
 
+    @Shadow
+    private boolean startedUsingItem;
+
     @Unique
     private ItemSlowDown itemSlowDown;
 
@@ -239,13 +242,6 @@ public abstract class ClientPlayerEntityEvents extends AbstractClientPlayer impl
         }
     }
 
-    @Inject(method = "isSlowDueToUsingItem", at = @At("HEAD"), cancellable = true)
-    private void noSlowUsingItemDoNotBlockSprint(CallbackInfoReturnable<Boolean> cir) {
-        if (isItemSlowDownDisabled()) {
-            cir.setReturnValue(false);
-        }
-    }
-
     @ModifyExpressionValue(
             method = "modifyInput",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
@@ -254,6 +250,73 @@ public abstract class ClientPlayerEntityEvents extends AbstractClientPlayer impl
             return false;
         }
         return original;
+    }
+
+    @ModifyExpressionValue(
+            method = "isSlowDueToUsingItem",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;isUsingItem()Z"))
+    private boolean noSlowUsingItemDoNotBlockSprint(boolean original) {
+        if (isItemSlowDownDisabled()) {
+            return false;
+        }
+        return original;
+    }
+
+    @WrapOperation(
+            method = "aiStep",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/player/LocalPlayer;canStartSprinting()Z"))
+    private boolean onCanStartSprintUsingItemSlowDownOverride(
+            LocalPlayer instance, Operation<Boolean> original) {
+        boolean v = startedUsingItem;
+        if (isItemSlowDownDisabled()) {
+            startedUsingItem = false;
+        }
+        try {
+            return original.call(instance);
+        } finally {
+            startedUsingItem = v;
+        }
+    }
+
+    @WrapOperation(
+            method = "aiStep",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/player/LocalPlayer;shouldStopRunSprinting()Z"))
+    private boolean onShouldStopSprintUsingItemSlowDownOverride(
+            LocalPlayer instance, Operation<Boolean> original) {
+        boolean v = startedUsingItem;
+        if (isItemSlowDownDisabled()) {
+            startedUsingItem = false;
+        }
+        try {
+            return original.call(instance);
+        } finally {
+            startedUsingItem = v;
+        }
+    }
+
+    @WrapOperation(
+            method = "aiStep",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/player/LocalPlayer;shouldStopSwimSprinting()Z"))
+    private boolean onShouldStopSwimSprintUsingItemSlowDownOverride(
+            LocalPlayer instance, Operation<Boolean> original) {
+        boolean v = startedUsingItem;
+        if (isItemSlowDownDisabled()) {
+            startedUsingItem = false;
+        }
+        try {
+            return original.call(instance);
+        } finally {
+            startedUsingItem = v;
+        }
     }
 
     @Inject(
